@@ -15,6 +15,27 @@
 
 ---
 
+## [v2026.12.08.7](https://github.com/wwwwwwwwwwwwwwy/silverfox-process-sentinel/releases/tag/v2026.12.08.7) — 2026-12-08
+
+**国味主题 + 启动修复**
+
+### 界面
+
+- 去掉 macOS 悬浮窗口、红黄绿交通灯、桌面壁纸、毛玻璃。
+- 改为国产政企后台（Ant Design Pro / 政务蓝）：
+  深蓝侧边菜单 + 白色顶栏 + 浅灰内容区 + 白卡片 + 蓝色主按钮 + 红色告警。
+- 8px 小圆角、1px 边框、密集表格、Ant Design 风格标签/按钮/分页控件。
+- 窄屏侧栏折叠为 64px 图标栏，hover 显示中文 tooltip。
+- 保留大标题、Hero 风险环和页签切换回顶；窗口最大化/最小化/关闭交给系统原生按钮，不再自绘。
+
+### 启动
+
+- `启动银狐监视器.bat` 恢复“始终调用 `启动界面.bat`”：
+  服务已在跑但窗口被关掉时，双击能重新打开现有窗口，而不是什么都不发生。
+- 看门狗增加 12 秒启动宽限，避免启动器和看门狗同时拉起两个 monitor（双开/点不开的根因之一）。
+
+---
+
 ## [v2026.12.08.6](https://github.com/wwwwwwwwwwwwwwy/silverfox-process-sentinel/releases/tag/v2026.12.08.6) — 2026-12-08
 
 **界面：macOS 窗口外壳 + 侧边栏**

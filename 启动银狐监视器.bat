@@ -19,11 +19,9 @@ if defined PYW (
   start "" /b pyw -3 "%~dp0watchdog.py"
 )
 
-rem The watchdog starts 启动界面.bat when the monitor is not running.
-rem Do NOT call it here too: two launchers racing can start two monitors
-rem before single-instance detection sees the first one.
-if not defined PYW (
-  rem No pythonw found: fall back to the plain UI launcher.
-  call "%~dp0启动界面.bat"
-)
+rem Always open/attach the UI. 启动界面.bat checks for an existing instance:
+rem if the server is already running (window closed), it opens that window
+rem instead of doing nothing. The watchdog has a 12s startup grace so it
+rem won't start a second monitor while this call is booting the first one.
+call "%~dp0启动界面.bat"
 endlocal

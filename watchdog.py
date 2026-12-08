@@ -207,9 +207,16 @@ def main():
     log("看门狗启动 (pid=%d)" % os.getpid())
     restarts: list[float] = []
     was_down = False
+    # 启动器会紧接着调用 启动界面.bat。先等 12 秒，避免看门狗和启动器
+    # 同时拉起两个 monitor（这是“双开/点不开”的根因之一）。
+    first_check_at = time.time() + 12.0
+    log("启动宽限期 12 秒，等待启动器拉起界面")
     try:
         while True:
             if os.path.isfile(PAUSE_FILE):
+                time.sleep(CHECK_INTERVAL)
+                continue
+            if time.time() < first_check_at:
                 time.sleep(CHECK_INTERVAL)
                 continue
             port = read_port()
