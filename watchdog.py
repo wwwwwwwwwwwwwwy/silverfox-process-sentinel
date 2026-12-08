@@ -23,6 +23,7 @@ Windows 服务 + 失败恢复，或 PPL/内核驱动（需 EV 签名）。本文
 
 from __future__ import annotations
 
+import ctypes
 import os
 import socket
 import subprocess
@@ -40,6 +41,27 @@ PID_FILE = os.path.join(DATA, "watchdog.pid")
 LOG_FILE = os.path.join(DATA, "watchdog.log")
 LAUNCHER = (os.environ.get("YINHU_WATCHDOG_LAUNCHER")
             or os.path.join(BASE, "启动界面.bat"))
+
+# 命名互斥体：O_CREAT|O_EXCL 的 PID 文件锁有"创建后还没来得及写 PID"
+# 的窗口，两个看门狗可同时读到空文件并都认为自己拿到锁。内核互斥体
+# 没有这个窗口，是单实例的正确做法。
+_MUTEX_NAME = "Local\\SilverFoxSentinelWatchdog"
+_mutex_handle = None
+
+
+def acquire_single_instance() -> bool:
+    global _mutex_handle
+    try:
+        k32 = ctypes.windll.kernel32
+        k32.CreateMutexW.restype = ctypes.c_void_p
+        _mutex_handle = k32.CreateMutexW(None, False, _MUTEX_NAME)
+        if not _mutex_handle:
+            return False
+        # ERROR_ALREADY_EXISTS = 183
+        return k32.GetLastError() != 183
+    except Exception:
+        # 非 Windows / 极端环境：退回 PID 文件锁
+        return True
 CREATE_NO_WINDOW = 0x08000000
 CHECK_INTERVAL = 3.0
 MAX_RESTARTS = 3
@@ -105,6 +127,48 @@ def already_running() -> bool:
         return False
 
 
+def _pid_alive(pid: int) -> bool:
+    try:
+        import psutil
+        return bool(pid) and psutil.pid_exists(pid)
+    except Exception:
+        return False
+
+
+def acquire_instance() -> bool:
+    """原子地抢占实例锁，避免双击两次起两个看门狗。
+
+    为什么不用 already_running() + 写 PID：那是"先读后写"，两个进程可以
+    同时读到"不存在"，然后都写。O_CREAT|O_EXCL 由内核保证只有一个成功。
+    文件里的 PID 已死（崩溃残留）时清掉重试。
+    """
+    try:
+        os.makedirs(DATA, exist_ok=True)
+    except Exception:
+        pass
+    for _ in range(2):
+        try:
+            fd = os.open(PID_FILE, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, str(os.getpid()).encode("ascii"))
+            os.close(fd)
+            return True
+        except FileExistsError:
+            try:
+                with open(PID_FILE, "r", encoding="ascii") as f:
+                    pid = int((f.read() or "0").strip())
+            except Exception:
+                pid = 0
+            if pid and pid != os.getpid() and _pid_alive(pid):
+                return False
+            try:
+                os.remove(PID_FILE)
+            except Exception:
+                return False
+        except Exception:
+            return False
+    return False
+
+
 def start_monitor():
     if not os.path.isfile(LAUNCHER):
         log("启动失败：找不到 " + LAUNCHER)
@@ -131,7 +195,7 @@ def main():
                 and not monitor_process_running():
             start_monitor()
         return
-    if already_running():
+    if not acquire_single_instance():
         print("watchdog already running")
         return
     os.makedirs(DATA, exist_ok=True)

@@ -15,6 +15,20 @@
 
 ---
 
+## [v2026.12.08.2](https://github.com/wwwwwwwwwwwwwwy/silverfox-process-sentinel/releases/tag/v2026.12.08.2) — 2026-12-08
+
+**启动器单实例修复（v2026.12.08.1 的回归）**
+
+- 默认 `启动银狐监视器.bat` 不再直接 `call 启动界面.bat`，改由看门狗拉起；
+  否则启动器和看门狗会同时起一个 monitor，单实例检测来不及看到对方。
+- 看门狗单实例改用命名互斥体 `Local\SilverFoxSentinelWatchdog`。
+  原 PID 文件用 `O_CREAT|O_EXCL` 仍有“创建成功、PID 还没写入”的窗口，
+  两个看门狗会同时认为自己拿到锁。
+- 修复 `启动银狐监视器.bat` 的 LF 行尾：cmd.exe 解析报“命令语法不正确”，
+  已改为 CRLF（GBK）。
+
+---
+
 ## [v2026.12.08.1](https://github.com/wwwwwwwwwwwwwwy/silverfox-process-sentinel/releases/tag/v2026.12.08.1) — 2026-12-08
 
 **红蓝对抗第 3 轮：自保护、已知项数据层、短命进程、同形字、抖动**
