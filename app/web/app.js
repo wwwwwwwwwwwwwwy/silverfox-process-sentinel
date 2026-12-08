@@ -832,8 +832,9 @@ const NET = {
 };
 
 const C = {
-  crit: '#ff5c5c', high: '#ffa53d', med: '#ffd666', low: '#63b3ff',
-  ok: '#3fb950', accent: '#60a5fa', dim: '#5d6f88', cyan: '#22d3ee', gold: '#ffc53d',
+  // Apple 浅色主题下的图表色：都能在白底上达到 4.5:1 左右的对比度
+  crit: '#d70015', high: '#a34a00', med: '#7a5a00', low: '#0066cc',
+  ok: '#248a3d', accent: '#0071e3', dim: '#6e6e73', cyan: '#0071a4', gold: '#b26a00',
 };
 
 function regClass(reg) {
@@ -1850,6 +1851,10 @@ document.addEventListener('DOMContentLoaded', () => {
     $$('.tabpane').forEach((x) => x.classList.remove('active'));
     t.classList.add('active');
     $('#pane-' + t.dataset.tab).classList.add('active');
+    // 切页回到顶部：否则从规则页滚到底再切回进程页，会停在中段，
+    // 用户看到的是半截 KPI + 半截表格。
+    const _main = document.querySelector('main');
+    if (_main) _main.scrollTop = 0;
     // 切到规则页时刷新已知项，保证刚增删的条目立即可见
     if (t.dataset.tab === 'rules') refreshWhitelist();
   }));

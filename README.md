@@ -10,6 +10,8 @@
 > **2026-12-08 安全修复**：已知项数据层校验、看门狗、P001B 同形字、200ms
 > 短命进程观察、抖动鲁棒规律性。详见《修复说明-20261208.md》。
 > 默认启动器 `启动银狐监视器.bat` 已内置看门狗；`启动界面.bat` 是内部纯界面启动器。
+>
+> **界面**：默认 Apple 浅色主题（`app/web/apple.css`），只改视觉层，不影响检测逻辑。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)

@@ -15,6 +15,18 @@
 
 ---
 
+## [v2026.12.08.3](https://github.com/wwwwwwwwwwwwwwy/silverfox-process-sentinel/releases/tag/v2026.12.08.3) — 2026-12-08
+
+**界面：Apple 浅色风格**
+
+- 新增 `app/web/apple.css`：macOS Sonoma / iOS 17 浅色语言 —— 半透明毛玻璃顶栏、
+  分段控件式标签页、18–20px 圆角卡片、hairline 分隔线、克制阴影、系统蓝强调色。
+- `index.html` 引入 `apple.css`，加 `theme-color`，logo 配色改为系统蓝/青/红。
+- `app.js` 图表色改为浅色背景可读版本；切换标签页自动回到顶部。
+- 不改后端、接口、检测逻辑。
+
+---
+
 ## [v2026.12.08.2](https://github.com/wwwwwwwwwwwwwwy/silverfox-process-sentinel/releases/tag/v2026.12.08.2) — 2026-12-08
 
 **启动器单实例修复（v2026.12.08.1 的回归）**
