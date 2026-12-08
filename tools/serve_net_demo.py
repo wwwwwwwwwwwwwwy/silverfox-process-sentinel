@@ -19,8 +19,8 @@ def _find_app() -> str:
     """定位 app/ 目录：优先环境变量，其次按脚本位置推导（tools/ 与 _dev/ 两种布局）。"""
     cands = [os.environ.get("YINHU_APP", "")]
     cands += [os.path.join(HERE, "..", "app"),        # 仓库 tools/ 布局
-              os.path.join(HERE, "..", "..", "app"),  # 会话工作区 _dev/ 布局
-              r"D:\银狐进程监视器\app"]                # 本机安装位置（最后兜底）
+              os.path.join(HERE, "..", "..", "app")]   # 会话工作区 _dev/ 布局
+    # 不再硬编码本机安装路径；需要时用 YINHU_APP 指定。
     for c in cands:
         if c and os.path.isfile(os.path.join(c, "server.py")):
             return os.path.abspath(c)
