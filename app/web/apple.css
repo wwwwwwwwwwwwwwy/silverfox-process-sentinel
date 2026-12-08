@@ -223,7 +223,12 @@ main{height:calc(100vh - 64px);padding:20px 24px 30px;overflow-y:auto}
 /* ---------------------------------------------------- 标签页：macOS 分段控件 */
 .tabs{
   display:inline-flex;gap:2px;padding:3px;margin:0 0 18px;
-  background:rgba(118,118,128,.10);border:none;border-radius:12px;
+  background:rgba(255,255,255,.32);
+  -webkit-backdrop-filter:blur(18px) saturate(180%);
+  backdrop-filter:blur(18px) saturate(180%);
+  border:1px solid rgba(255,255,255,.55);
+  border-radius:12px;
+  box-shadow:0 6px 20px rgba(0,31,68,.05),inset 0 1px 0 rgba(255,255,255,.85);
   max-width:100%;overflow-x:auto;scrollbar-width:none;
 }
 .tabs::-webkit-scrollbar{display:none}
@@ -284,7 +289,7 @@ main{height:calc(100vh - 64px);padding:20px 24px 30px;overflow-y:auto}
 table.grid{font-size:12.5px;border-collapse:separate;border-spacing:0}
 /* 窄屏（CSS 宽度 900–1100）下路径列最容易被挤没：给固定列减重，
    把空间留给路径和命中规则。 */
-table.grid thead th.c-risk{width:84px}
+table.grid thead th.c-risk{width:96px}
 table.grid thead th.c-name{width:168px}
 table.grid thead th.c-pid{width:52px}
 table.grid thead th.c-sig{width:128px}
@@ -677,3 +682,113 @@ dd.cmd{color:var(--text-2)}
     scroll-behavior:auto!important;
   }
 }
+
+/* ============================================================
+   Liquid Glass 层（iOS 26 / macOS 26 风格）
+   ------------------------------------------------------------
+   思路：不是把卡片做成半透明就完事，而是三层叠加——
+   1) 背景缓慢漂移的彩色光斑（玻璃后面的“液体”）
+   2) 半透明 + backdrop blur 的玻璃面（折射/模糊）
+   3) 指针跟随的高光 + 低透明度虹彩描边（玻璃边缘）
+   文字仍然压在足够白的玻璃层上，保证 4.5:1。
+   ============================================================ */
+
+@property --lg-angle{syntax:"<angle>";inherits:false;initial-value:0deg}
+
+body::before{
+  content:"";position:fixed;inset:-18%;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(36% 38% at 18% 20%,rgba(0,113,227,.34),transparent 68%),
+    radial-gradient(32% 34% at 82% 16%,rgba(175,82,222,.28),transparent 68%),
+    radial-gradient(40% 38% at 52% 84%,rgba(90,200,250,.30),transparent 70%),
+    radial-gradient(26% 26% at 72% 62%,rgba(255,149,0,.14),transparent 70%);
+  filter:blur(56px);opacity:.80;
+  animation:lgFloat 26s ease-in-out infinite alternate;
+}
+body > *{position:relative;z-index:1}
+@keyframes lgFloat{
+  0%{transform:translate3d(-2%,-1%,0) scale(1)}
+  100%{transform:translate3d(2%,2%,0) scale(1.06)}
+}
+
+/* ---- 玻璃面 ---- */
+.kpi,.panel.tabpane.active,.seccard,.netctl,.netverdict,.modal,.drawer{
+  position:relative;isolation:isolate;
+  background-color:rgba(255,255,255,.40);
+  background-image:
+    radial-gradient(520px circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.78),transparent 58%),
+    linear-gradient(135deg,rgba(255,255,255,.74),rgba(255,255,255,.38));
+  -webkit-backdrop-filter:blur(26px) saturate(200%);
+  backdrop-filter:blur(26px) saturate(200%);
+  border-color:rgba(255,255,255,.72);
+  box-shadow:
+    0 1px 2px rgba(0,0,0,.04),
+    0 14px 44px rgba(0,31,68,.07),
+    inset 0 1px 0 rgba(255,255,255,.98),
+    inset 0 -1px 0 rgba(255,255,255,.34),inset 0 0 28px rgba(255,255,255,.28);
+}
+/* KPI 单独加一道斜向高光，像玻璃边缘反光；面板太大，只保留指针高光 */
+.kpi{
+  background-image:
+    linear-gradient(125deg,rgba(255,255,255,.92) 0%,rgba(255,255,255,.30) 22%,transparent 48%),
+    radial-gradient(520px circle at var(--mx,30%) var(--my,0%),rgba(255,255,255,.82),transparent 58%),
+    linear-gradient(135deg,rgba(255,255,255,.68),rgba(255,255,255,.34));
+}
+.topbar{
+  background:linear-gradient(180deg,rgba(255,255,255,.82),rgba(255,255,255,.62));
+  -webkit-backdrop-filter:saturate(190%) blur(28px);
+  backdrop-filter:saturate(190%) blur(28px);
+  box-shadow:0 1px 0 rgba(255,255,255,.8),0 8px 30px rgba(0,0,0,.04);
+}
+.drawer{
+  /* 玻璃组里统一写了 position:relative，抽屉必须覆盖回 fixed，
+     否则它会掉到文档流底部、整页只剩一层模糊遮罩。 */
+  position:fixed;
+  background-color:rgba(255,255,255,.58);
+  background-image:linear-gradient(155deg,rgba(255,255,255,.82),rgba(255,255,255,.56));
+  -webkit-backdrop-filter:blur(32px) saturate(180%);
+  backdrop-filter:blur(32px) saturate(180%);
+}
+.modal{
+  background-color:rgba(255,255,255,.62);
+  background-image:linear-gradient(155deg,rgba(255,255,255,.88),rgba(255,255,255,.68));
+  -webkit-backdrop-filter:blur(30px) saturate(180%);
+  backdrop-filter:blur(30px) saturate(180%);
+}
+.artcard,.wcard,.iocgrp,.rulerow{
+  background-color:rgba(255,255,255,.70);
+  background-image:linear-gradient(135deg,rgba(255,255,255,.72),rgba(255,255,255,.52));
+  -webkit-backdrop-filter:blur(8px);
+  backdrop-filter:blur(8px);
+}
+
+/* ---- 虹彩玻璃边：低透明度旋转 conic 渐变，只保留 1px ---- */
+/* 旧版 KPI 左侧色条隐藏，避免和玻璃虹彩边打架 */
+.kpi::before,.kpi.crit::before,.kpi.high::before,.kpi.med::before,.kpi.ok::before{display:none}
+.kpi::after,.panel.tabpane.active::after,.seccard::after,
+.netctl::after,.modal::after,.drawer::after{
+  content:"";display:block;position:absolute;inset:0;border-radius:inherit;
+  padding:1px;pointer-events:none;z-index:3;opacity:.55;
+  background:conic-gradient(from var(--lg-angle),
+    rgba(255,255,255,.95),rgba(0,113,227,.55),rgba(90,200,250,.45),
+    rgba(255,255,255,.98),rgba(175,82,222,.34),rgba(255,255,255,.95));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude;
+  animation:lgSpin 18s linear infinite;
+}
+@keyframes lgSpin{to{--lg-angle:360deg}}
+
+/* ---- 表格保持实底，避免玻璃把文字对比度拖下去 ---- */
+.tablewrap{background:rgba(255,255,255,.72)}
+table.grid tbody tr{background:transparent}
+table.grid tbody tr:hover{background:rgba(0,0,0,.035)}
+
+/* ---- 指针跟随高光：JS 只更新 --mx/--my，不碰布局 ---- */
+@media (prefers-reduced-motion:reduce){
+  body::before{animation:none}
+  .kpi::after,.panel.tabpane.active::after,.seccard::after,
+  .netctl::after,.modal::after,.drawer::after{animation:none}
+}
+
+/* 风险列（徽章 + 分数）不换行 */
+table.grid td:first-child{white-space:nowrap}

@@ -2088,3 +2088,34 @@ document.addEventListener('DOMContentLoaded', () => {
                 () => setTimeout(pollLoop, POLL_MS));
   })();
 });
+
+/* ------------------------------------------------------------
+   Liquid Glass：指针跟随高光
+   只更新 CSS 变量 --mx/--my，不触发布局；用 rAF 合并高频事件。
+   ------------------------------------------------------------ */
+(function () {
+  function initLiquidGlass() {
+    let raf = 0;
+    let pending = null;
+    document.addEventListener('pointermove', (e) => {
+      const el = e.target && e.target.closest
+        ? e.target.closest('.kpi,.panel.tabpane.active,.seccard,.artcard,.netctl,.netverdict,.modal,.drawer')
+        : null;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      pending = { el, x: e.clientX - r.left, y: e.clientY - r.top };
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        if (!pending) return;
+        pending.el.style.setProperty('--mx', pending.x + 'px');
+        pending.el.style.setProperty('--my', pending.y + 'px');
+      });
+    }, { passive: true });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initLiquidGlass);
+  } else {
+    initLiquidGlass();
+  }
+})();

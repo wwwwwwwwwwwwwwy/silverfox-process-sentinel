@@ -15,6 +15,20 @@
 
 ---
 
+## [v2026.12.08.4](https://github.com/wwwwwwwwwwwwwwy/silverfox-process-sentinel/releases/tag/v2026.12.08.4) — 2026-12-08
+
+**界面：Liquid Glass 层**
+
+- 背景增加缓慢漂移的蓝/紫/青/橙光斑（`body::before`），玻璃面有真实内容可透。
+- KPI、面板、安全卡片、网络控制区、抽屉、弹窗、标签栏改为半透明 + `backdrop-filter` 毛玻璃；
+  加内高光、斜向反光、低透明度旋转虹彩边。
+- 指针在卡片上移动时，JS 用 `--mx/--my` 更新高光位置（rAF 合并，不触发布局）。
+- 表格保持半透明白底，避免玻璃把正文对比度拖下去。
+- 修复上一版玻璃组把 `drawer` 的 `position:fixed` 覆盖成 `relative`、抽屉掉到文档流底部的问题。
+- 切换标签页自动回到顶部。
+
+---
+
 ## [v2026.12.08.3](https://github.com/wwwwwwwwwwwwwwy/silverfox-process-sentinel/releases/tag/v2026.12.08.3) — 2026-12-08
 
 **界面：Apple 浅色风格**
