@@ -6,6 +6,23 @@
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
 
+/* 每个页签对应的大标题 / 副标题（Apple 大标题式导航） */
+const PAGE_META = {
+  proc: ['进程监控', '实时查看本机进程、签名与外联'],
+  net: ['网络监控', '识别周期性心跳与可疑外联'],
+  art: ['系统痕迹', '计划任务、服务、驱动、hosts 与注册表'],
+  alert: ['告警时间线', '按时间回看所有发现'],
+  rules: ['规则与 IOC', '检测规则、特征库与安全状态'],
+};
+function setPageMeta(tab) {
+  const m = PAGE_META[tab];
+  if (!m) return;
+  const t = $('#pageTitle');
+  const s = $('#pageSub');
+  if (t) t.textContent = m[0];
+  if (s) s.textContent = m[1];
+}
+
 /* ============================================================
    界面文案：专业用语版 / 大白话版
    ------------------------------------------------------------
@@ -120,7 +137,7 @@ const LANGS = {
     lv_critical: '严重', lv_high: '高危', lv_medium: '中危',
     lv_low: '低危', lv_clean: '正常',
 
-    kpi_total: '进程总数', kpi_crit: '严重风险进程', kpi_high: '高危进程',
+    kpi_total: '进程总数', kpi_risk_share: '异常占比', kpi_crit: '严重风险进程', kpi_high: '高危进程',
     kpi_med: '中危 / 可疑', kpi_art: '系统痕迹异常', kpi_conn: '网络连接',
     kpi_reg: '高规律性外联',
     kpi_total_sub: '扫描耗时 {ms} ms · 第 {n} 轮',
@@ -327,7 +344,7 @@ const LANGS = {
     lv_critical: '严重', lv_high: '可疑', lv_medium: '留意',
     lv_low: '轻微', lv_clean: '正常',
 
-    kpi_total: '程序总数', kpi_crit: '严重问题', kpi_high: '可疑问题',
+    kpi_total: '程序总数', kpi_risk_share: '有问题的比例', kpi_crit: '严重问题', kpi_high: '可疑问题',
     kpi_med: '需要留意', kpi_art: '系统里留下的异常', kpi_conn: '网络连接',
     kpi_reg: '很规律的联网',
     kpi_total_sub: '每轮约 {ms} 毫秒 · 第 {n} 次',
@@ -708,7 +725,28 @@ function render() {
       T('kpi_reg'),
       badN > 0 ? Tn('kpi_reg_sub_bad', { n: badN }) : Tn('kpi_reg_sub_ok', { n: regN })]);
   }
-  $('#kpis').innerHTML = kpi.map(([cls, v, label, sub]) => `
+  // 首张 KPI 的“风险分布环”：用真实等级计数画 Activity Ring，不是装饰假数据。
+  const _total = Math.max(1, Number(s.total) || 0);
+  const _risk = (L.critical || 0) + (L.high || 0) + (L.medium || 0) + (L.low || 0);
+  const _p = (n) => Math.max(0, Math.min(100, ((Number(n) || 0) / _total) * 100));
+  const _p1 = _p(L.critical), _p2 = _p1 + _p(L.high);
+  const _p3 = _p2 + _p(L.medium), _p4 = _p3 + _p(L.low);
+  const _riskPct = Math.round((_risk / _total) * 100);
+  const _ring = _risk > 0
+    ? `conic-gradient(var(--crit) 0 ${_p1}%,var(--high) ${_p1}% ${_p2}%,` +
+      `var(--med) ${_p2}% ${_p3}%,var(--low) ${_p3}% ${_p4}%,` +
+      `rgba(36,138,61,.55) ${_p4}% 100%)`
+    : 'conic-gradient(rgba(36,138,61,.55) 0 100%)';
+  $('#kpis').innerHTML = kpi.map(([cls, v, label, sub], i) => i === 0 ? `
+    <div class="kpi hero ${cls}">
+      <div class="kpi-copy">
+        <b>${esc(v)}</b><span>${esc(label)}</span><i>${esc(sub)}</i>
+      </div>
+      <div class="ring" style="background:${_ring}"
+           title="${esc(T('kpi_risk_share'))} ${_riskPct}%">
+        <span><b>${_riskPct}%</b><small>${esc(T('kpi_risk_share'))}</small></span>
+      </div>
+    </div>` : `
     <div class="kpi ${cls}">
       <b>${esc(v)}</b><span>${esc(label)}</span><i>${esc(sub)}</i>
     </div>`).join('');
@@ -1855,6 +1893,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // 用户看到的是半截 KPI + 半截表格。
     const _main = document.querySelector('main');
     if (_main) _main.scrollTop = 0;
+    setPageMeta(t.dataset.tab);
     // 切到规则页时刷新已知项，保证刚增删的条目立即可见
     if (t.dataset.tab === 'rules') refreshWhitelist();
   }));
@@ -1953,6 +1992,9 @@ document.addEventListener('DOMContentLoaded', () => {
       $$('.tabpane').forEach((x) => x.classList.remove('active'));
       $('.tab[data-tab="net"]').classList.add('active');
       $('#pane-net').classList.add('active');
+      setPageMeta('net');
+      const _m = document.querySelector('main');
+      if (_m) _m.scrollTop = 0;
       openNetDetail(k); }
   });
 

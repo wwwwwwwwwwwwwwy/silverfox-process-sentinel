@@ -181,16 +181,43 @@ body{
 /* ---------------------------------------------------- 布局 */
 main{height:calc(100vh - 64px);padding:20px 24px 30px;overflow-y:auto}
 
+/* ---------------------------------------------------- 大标题 */
+.pagehead{
+  display:flex;align-items:flex-end;justify-content:space-between;gap:16px;
+  margin:2px 0 18px;
+}
+.pagehead h1{
+  margin:0;font-family:var(--font-display);
+  font-size:30px;font-weight:700;letter-spacing:-.035em;line-height:1.1;
+  color:var(--text);
+}
+.pagehead p{margin:6px 0 0;font-size:12.5px;color:var(--muted);letter-spacing:.01em}
+.pagehead-live{
+  display:inline-flex;align-items:center;gap:6px;flex:none;
+  font-size:11.5px;color:var(--muted);padding:6px 11px;border-radius:999px;
+  background:rgba(255,255,255,.42);
+  border:1px solid rgba(255,255,255,.6);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+}
+.pagehead-live i{
+  width:6px;height:6px;border-radius:50%;background:var(--ok);
+  box-shadow:0 0 0 3px rgba(36,138,61,.12);
+}
+@media (max-width:700px){
+  .pagehead{align-items:flex-start;flex-direction:column;gap:8px}
+  .pagehead h1{font-size:26px}
+}
+
 /* ---------------------------------------------------- KPI */
 .kpis{
-  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));
+  display:grid;grid-template-columns:repeat(8,minmax(0,1fr));
   gap:14px;margin-bottom:18px;
 }
+/* 7 张卡 + 首张占两列 = 8 列，宽屏刚好一行；
+   窄屏 4 列时第一行 2+1+1、第二行 4 张，也不留空位。 */
+.kpi:first-child{grid-column:span 2}
 @media (max-width:1350px){
   .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
-  /* 7 张卡在 4 列里会剩一个空位：让“程序总数”占两列，
-     第一行 2+1+1、第二行 4 张，刚好填满。 */
-  .kpi:first-child{grid-column:span 2}
 }
 @media (max-width:900px){
   .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -220,6 +247,31 @@ main{height:calc(100vh - 64px);padding:20px 24px 30px;overflow-y:auto}
 .kpi.med b{color:var(--med)}
 .kpi.ok b{color:var(--ok)}
 
+/* 首张 KPI：总数 + 风险分布环（Activity Ring 风格） */
+.kpi.hero{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.kpi-copy{min-width:0;position:relative;z-index:1}
+.ring{
+  width:94px;height:94px;border-radius:50%;flex:none;position:relative;
+  display:grid;place-items:center;z-index:1;
+  box-shadow:0 8px 24px rgba(0,31,68,.10),inset 0 0 0 1px rgba(255,255,255,.5);
+}
+.ring::before{
+  content:"";position:absolute;inset:12px;border-radius:50%;
+  background:rgba(255,255,255,.90);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  box-shadow:inset 0 1px 3px rgba(0,0,0,.05),0 1px 0 rgba(255,255,255,.9);
+}
+.ring>span{position:relative;z-index:1;text-align:center;line-height:1.1}
+.ring b{
+  display:block;font-family:var(--font-display);
+  font-size:19px;font-weight:700;letter-spacing:-.03em;color:var(--text);
+}
+.ring small{display:block;margin-top:2px;font-size:9px;color:var(--dim);font-weight:500}
+@media (max-width:700px){
+  .ring{width:80px;height:80px}
+  .ring b{font-size:16px}
+}
+
 /* ---------------------------------------------------- 标签页：macOS 分段控件 */
 .tabs{
   display:inline-flex;gap:2px;padding:3px;margin:0 0 18px;
@@ -244,6 +296,12 @@ main{height:calc(100vh - 64px);padding:20px 24px 30px;overflow-y:auto}
   color:var(--text);background:#fff;border:none;
   box-shadow:0 1px 2px rgba(0,0,0,.08),0 1px 4px rgba(0,0,0,.05);
 }
+.tab svg{
+  width:17px;height:17px;flex:none;
+  fill:none;stroke:currentColor;stroke-width:1.8;
+  stroke-linecap:round;stroke-linejoin:round;opacity:.85;
+}
+.tab.active svg{opacity:1}
 .tab em{
   font-style:normal;font-size:11px;padding:1px 7px;border-radius:999px;
   background:rgba(0,0,0,.06);color:var(--muted);

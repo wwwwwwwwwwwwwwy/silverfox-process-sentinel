@@ -15,6 +15,19 @@
 
 ---
 
+## [v2026.12.08.5](https://github.com/wwwwwwwwwwwwwwy/silverfox-process-sentinel/releases/tag/v2026.12.08.5) — 2026-12-08
+
+**界面：Apple 大标题 + 图标导航 + 风险环**
+
+- 内容区加 macOS 式大标题/副标题，随标签页切换更新。
+- 五个标签页加 SF Symbols 风格线性图标（进程/网络/痕迹/告警/规则）。
+- 首张 KPI 改为 Hero 卡：左侧总数，右侧用真实等级计数画风险分布环
+  （严重/高危/中危/低危/正常），中心显示异常占比；不是装饰假数据。
+- KPI 改为 8 列网格，首卡占 2 列：宽屏 7 卡一行，窄屏 4 列两行，均不留空位。
+- 切标签页保持回到顶部；语言切换/数据刷新不受影响。
+
+---
+
 ## [v2026.12.08.4](https://github.com/wwwwwwwwwwwwwwy/silverfox-process-sentinel/releases/tag/v2026.12.08.4) — 2026-12-08
 
 **界面：Liquid Glass 层**
