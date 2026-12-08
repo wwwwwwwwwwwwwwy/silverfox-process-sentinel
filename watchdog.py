@@ -1,0 +1,183 @@
+# -*- coding: utf-8 -*-
+"""银狐进程监视器 · 看门狗（2026-12-08，红队 H-01）
+
+## 为什么需要它
+
+监视器是纯用户态进程，同权限攻击者一条 `taskkill /F` 就能结束它；
+原版没有服务、没有看门狗、没有自动重启，杀完就永久失效。
+用户态挡不住同权限 kill，但至少要做到"被杀后自己回来并留痕"。
+
+## 它怎么做
+
+- 每 3 秒检查一次 `runtime_port.txt` 指向的本地端口是否能连上；
+- 端口不通、且没有 `app/main.py` 进程 → 调 `启动银狐监视器.bat` 拉起；
+- 用户主动停止时，`停止监视器.bat` 会写 `watchdog.pause`，看门狗看到就暂停；
+- 10 分钟内最多重启 3 次，避免崩溃循环；每次重启写 `watchdog.log`。
+
+## 边界
+
+看门狗本身也是同权限进程，攻击者可以把它一起杀掉。真正的抗杀需要
+Windows 服务 + 失败恢复，或 PPL/内核驱动（需 EV 签名）。本文件解决的是
+"随手 taskkill 一下就永久失效"这个最低门槛，不是完整自保护。
+"""
+
+from __future__ import annotations
+
+import os
+import socket
+import subprocess
+import sys
+import time
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+DATA = (os.environ.get("YINHU_WATCHDOG_DATA")
+        or os.path.join(os.environ.get("LOCALAPPDATA") or
+                        os.path.join(os.path.expanduser("~"), "AppData", "Local"),
+                        "SilverFoxSentinel"))
+PORT_FILE = os.path.join(DATA, "runtime_port.txt")
+PAUSE_FILE = os.path.join(DATA, "watchdog.pause")
+PID_FILE = os.path.join(DATA, "watchdog.pid")
+LOG_FILE = os.path.join(DATA, "watchdog.log")
+LAUNCHER = (os.environ.get("YINHU_WATCHDOG_LAUNCHER")
+            or os.path.join(BASE, "启动界面.bat"))
+CREATE_NO_WINDOW = 0x08000000
+CHECK_INTERVAL = 3.0
+MAX_RESTARTS = 3
+RESTART_WINDOW = 600.0
+
+
+def log(msg: str):
+    try:
+        os.makedirs(DATA, exist_ok=True)
+        line = time.strftime("%Y-%m-%d %H:%M:%S") + "  " + msg + "\n"
+        with open(LOG_FILE, "a", encoding="utf-8") as f:
+            f.write(line)
+    except Exception:
+        pass
+
+
+def read_port() -> int:
+    try:
+        with open(PORT_FILE, "r", encoding="ascii") as f:
+            return int((f.read() or "0").strip())
+    except Exception:
+        return 0
+
+
+def port_open(port: int) -> bool:
+    if port <= 0:
+        return False
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.6):
+            return True
+    except Exception:
+        return False
+
+
+def monitor_process_running() -> bool:
+    """用 psutil 找 app/main.py 进程；没有 psutil 就退回 False（让端口判断兜底）。"""
+    try:
+        import psutil
+    except Exception:
+        return False
+    me = os.getpid()
+    try:
+        for p in psutil.process_iter(["pid", "cmdline"]):
+            if p.info.get("pid") == me:
+                continue
+            cmd = " ".join(p.info.get("cmdline") or [])
+            if "app" + os.sep + "main.py" in cmd or "app/main.py" in cmd:
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def already_running() -> bool:
+    try:
+        with open(PID_FILE, "r", encoding="ascii") as f:
+            pid = int((f.read() or "0").strip())
+        if pid <= 0:
+            return False
+        import psutil
+        return psutil.pid_exists(pid) and pid != os.getpid()
+    except Exception:
+        return False
+
+
+def start_monitor():
+    if not os.path.isfile(LAUNCHER):
+        log("启动失败：找不到 " + LAUNCHER)
+        return
+    try:
+        subprocess.Popen(["cmd.exe", "/c", LAUNCHER], cwd=BASE,
+                         creationflags=CREATE_NO_WINDOW,
+                         stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
+        log("已拉起监视器：" + LAUNCHER)
+    except Exception as e:
+        log("拉起监视器失败：" + repr(e))
+
+
+def main():
+    if "--status" in sys.argv:
+        print(f"data={DATA}\nport={read_port()}\nopen={port_open(read_port())}\n"
+              f"paused={os.path.isfile(PAUSE_FILE)}\n"
+              f"monitor_running={monitor_process_running()}")
+        return
+    if "--once" in sys.argv:
+        # 供安装/测试脚本调用：检查一次，必要时拉起，然后退出。
+        if not os.path.isfile(PAUSE_FILE) and not port_open(read_port()) \
+                and not monitor_process_running():
+            start_monitor()
+        return
+    if already_running():
+        print("watchdog already running")
+        return
+    os.makedirs(DATA, exist_ok=True)
+    try:
+        with open(PID_FILE, "w", encoding="ascii") as f:
+            f.write(str(os.getpid()))
+    except Exception:
+        pass
+    log("看门狗启动 (pid=%d)" % os.getpid())
+    restarts: list[float] = []
+    was_down = False
+    try:
+        while True:
+            if os.path.isfile(PAUSE_FILE):
+                time.sleep(CHECK_INTERVAL)
+                continue
+            port = read_port()
+            if port_open(port):
+                was_down = False
+                restarts = [t for t in restarts if time.time() - t < RESTART_WINDOW]
+                time.sleep(CHECK_INTERVAL)
+                continue
+            # 端口不通：可能正在启动，也可能已经死了
+            if monitor_process_running():
+                time.sleep(CHECK_INTERVAL)
+                continue
+            if not was_down:
+                log("检测到监视器不在运行（端口 %s 不通）" % (port or "?"))
+                was_down = True
+            restarts = [t for t in restarts if time.time() - t < RESTART_WINDOW]
+            if len(restarts) >= MAX_RESTARTS:
+                log("10 分钟内已重启 %d 次，暂停自动拉起（避免崩溃循环）" % len(restarts))
+                time.sleep(30)
+                continue
+            restarts.append(time.time())
+            start_monitor()
+            time.sleep(5)
+    except KeyboardInterrupt:
+        log("看门狗退出")
+    finally:
+        try:
+            if os.path.isfile(PID_FILE):
+                os.remove(PID_FILE)
+        except Exception:
+            pass
+
+
+if __name__ == "__main__":
+    main()

@@ -24,6 +24,7 @@ from urllib.parse import urlparse, parse_qs
 
 import auditlog
 import collector
+import fastwatch
 import integrity
 import iocs
 import netmon
@@ -147,7 +148,7 @@ class Monitor:
         #    在此之前，代码靠 `_deep_retry` 计时（重试 4 次 ≈ 4 秒）来猜"验完了没有"，
         #    而首次运行签名队列积压 647 个文件、按实测 297 ms/文件需要约 3 分钟 ——
         #    计时器必然先到期，于是把 48 个**已正确签名**的同目录 DLL
-        #    （Edge / 微信 / <workspace> / 网易 UU / Intel DSA）全部定罪成白加黑，
+        #    （Edge / 微信 / WorkBuddy / 网易 UU / Intel DSA）全部定罪成白加黑，
         #    界面上"一片爆红"。改为由 _sig_worker 在签名结果到达时释放复查。
         self._deep_pending: dict[tuple, set[str]] = {}
         self.alerts: list[dict] = []
@@ -167,6 +168,10 @@ class Monitor:
         self.last_integrity = 0.0
         self.integrity_interval = 300.0
         self.artifact_whitelisted = 0
+        # 短命进程快速观察器（H-03）。它只补"主循环每 1 秒采样之间"的空白，
+        # 不替代主扫描；命中结果进同一份告警时间线，带 fast=True 标记。
+        self.fast_alerts = 0
+        self.fast_watcher = None
 
         # ---- 网络心跳检测引擎 ----
         # ⚠️ 锁序约定（防死锁，改动时务必遵守）：
@@ -209,6 +214,13 @@ class Monitor:
                        f"版本 {version.VERSION}  数据目录 {paths.DATA_DIR}")
         threading.Thread(target=self._loop, daemon=True, name="scan-loop").start()
         threading.Thread(target=self._sig_worker, daemon=True, name="sig-worker").start()
+        # H-03：200ms 快速观察短命进程，补主循环 1 秒采样的空档。
+        try:
+            self.fast_watcher = fastwatch.FastWatcher(self._fast_finding)
+            self.fast_watcher.start()
+        except Exception:
+            traceback.print_exc()
+            self.fast_watcher = None
         # 「打开时自动扫描」：启动即开始一轮网络观测，无需用户点任何按钮。
         if self.netmon is not None:
             self.netmon.start()
@@ -635,9 +647,11 @@ class Monitor:
               rules.rules_filesystem(art))
         # 已知项过滤（制品类：任务/服务/驱动/hosts/注册表/文件系统）
         wl = whitelist.load()
+        integ_ok = self._whitelist_integrity_ok()
         kept, suppressed = [], 0
         for item in af:
-            fs, dropped = whitelist.filter_findings(item.get("findings", []), item, wl)
+            fs, dropped = whitelist.filter_findings(
+                item.get("findings", []), item, wl, integrity_ok=integ_ok)
             if dropped:
                 suppressed += len(dropped)
                 if not fs:
@@ -769,9 +783,19 @@ class Monitor:
             "own_children": winapi.own_child_create_times(),
         }
 
+    def _whitelist_integrity_ok(self) -> bool:
+        """程序文件完整性异常时暂停白名单（fail-closed，H-02）。
+
+        首次启动、完整性尚未跑完（status 为空）时放行，避免白名单在启动阶段
+        整体失效；一旦 check_integrity 给出 changed/baseline_lost，就暂停。
+        """
+        st = (self.integrity or {}).get("status")
+        return st in (None, "", "ok", "first_run")
+
     def _score_all(self):
         ctx = self._ctx()
         wl = whitelist.load()
+        integ_ok = self._whitelist_integrity_ok()
         for p in self.procs:
             # ⚠️ 逐进程隔离（2026-10-08 加固）。
             #    原先只有 rules_process 被 try 包住，后面几步（并回 mod_scan 结论、
@@ -795,8 +819,9 @@ class Monitor:
                     for f in mod["findings"]:
                         if f not in fs:
                             fs.append(f)
-                # 已知项过滤：只忽略"规则号 + 匹配条件 + 守卫哈希"三者都命中的告警
-                fs, dropped = whitelist.filter_findings(fs, p, wl)
+                # 已知项过滤：只忽略"规则号 + 对象指纹 + 匹配条件 + 守卫哈希"都命中的告警
+                fs, dropped = whitelist.filter_findings(
+                    fs, p, wl, integrity_ok=integ_ok)
                 p["findings"] = fs
                 p["whitelisted"] = len(dropped)
                 p["score"], p["level"] = rules.score_findings(fs)
@@ -816,6 +841,12 @@ class Monitor:
             ct = p.get("create_time") or 0
             prev = self.known.get(p["pid"])
             if prev is None and p["level"] in ("critical", "high") and ct > self.first_seen_at - 1:
+                # H-03 去重：同一 PID 已经被 200ms 快速观察器报过，就别在主扫描里
+                # 再补一条。短命进程通常在下一轮扫描前就消失了；活过 1 秒的
+                # 进程会在两处都出现，不去重就会一条告警变两条。
+                if any(a.get("fast") and a.get("pid") == p["pid"]
+                       for a in self.alerts[:100]):
+                    continue
                 self._push_alert(p)
         self.known = now_ids
 
@@ -846,6 +877,39 @@ class Monitor:
                     "；".join(f["title"] for f in top),
         })
         del self.alerts[200:]
+
+    def _fast_finding(self, p: dict, fs: list[dict]):
+        """短命进程命中 → 写告警时间线（H-03）。
+
+        与 _push_alert 的区别：这里的进程在下一轮主扫描里可能已经不存在，
+        所以告警文案明确标注「短命进程」与采集方式，避免用户在主表里找不到它。
+        """
+        try:
+            score, level = rules.score_findings(fs)
+            top = sorted(fs, key=lambda f: -(f.get("weight") or 0))[:3]
+            with self.lock:
+                self.alerts.insert(0, {
+                    "time": time.strftime("%H:%M:%S"),
+                    "ts": time.time(),
+                    "level": level,
+                    "score": score,
+                    "name": p.get("name") or display_proc_name(p),
+                    "pid": p.get("pid") or 0,
+                    "ppid": p.get("ppid") or 0,
+                    "parent": p.get("parent_name") or "",
+                    "self_pid": os.getpid(),
+                    "exe": p.get("exe") or "",
+                    "fast": True,
+                    "rules": [{"id": f["rule_id"], "title": f["title"],
+                               "severity": f["severity"], "evidence": f["evidence"],
+                               "advice": f.get("advice", "")} for f in top],
+                    "text": f"短命进程（<1 秒，200ms 快速观察）：{display_proc_name(p)} "
+                            f"(PID {p.get('pid')}) · " + "；".join(f["title"] for f in top),
+                })
+                del self.alerts[200:]
+                self.fast_alerts += 1
+        except Exception:
+            traceback.print_exc()
 
     def _alert_artifacts(self, af: list[dict]):
         for a in af:
@@ -928,7 +992,7 @@ class Monitor:
                     # ★ 关键：把"因模块尚未校验而挂起的深度扫描"放行复查。
                     #   这是"先验签后定罪"能真正成立的唯一依据（2026-10-08 修复）。
                     #   没有这一步，就只能靠计时器猜"验完了没有"—— 实测猜错的代价是
-                    #   Edge / 微信 / <workspace> / 网易 UU / Intel DSA 这 5 个正规软件
+                    #   Edge / 微信 / WorkBuddy / 网易 UU / Intel DSA 这 5 个正规软件
                     #   被判 critical（它们那 48 个同目录 DLL 逐个复验**全部签名有效**，
                     #   只是还排在 647 个文件的校验队列里没轮到）。
                     #   放行方式：把进程从 deep_done 里移除，下一轮 _deep_scan_cycle
@@ -988,6 +1052,7 @@ class Monitor:
                     "artifact_unavailable": list(art.get("_unavailable") or []),
                     "scan_ms": self.scan_ms,
                     "scan_count": self.scan_count,
+                    "fast_alerts": self.fast_alerts,
                     "last_scan": self.last_scan,
                     "uptime": round(time.time() - self.first_seen_at, 0),
                     "admin": winapi.is_admin(),
@@ -1030,6 +1095,9 @@ class Monitor:
                     "data_dir": paths.DATA_DIR,
                     "data_on_program_dir": bool(
                         paths.describe().get("on_program_dir")),
+                    # H-02：完整性异常时白名单整体暂停（fail-closed）。
+                    # 让界面能看到"为什么加了白名单却还在报"。
+                    "whitelist_suspended": not self._whitelist_integrity_ok(),
                     # 版本号必须下发到界面：本机存在多份副本时，
                     # "我看到的是哪一版"是排查一切问题的第一步。
                     "app_version": version.VERSION,
@@ -1103,9 +1171,8 @@ def _is_whitelist_key(k: str) -> bool:
 
     ⚠️ 加固（2026-10-13，对抗测试 F-104）：原先判据写的是裸名
     `k != "whitelist.json"`，而 integrity.collect_manifest() 给 app/ 之外的文件
-    生成键时统一加 `<root>/` 前缀（integrity.py 里
-    `manifest["<root>/" + basename] = ...`）——
-    于是真实键是 `<root>/whitelist.json`，与裸名**永不相等**。
+    生成键时统一加 `<root>/` 前缀 —— 于是真实键是 `<root>/whitelist.json`，
+    与裸名**永不相等**。
 
     后果（干净复现，2/2）：用户每次合法地"加入已知项"，whitelist.json 的哈希都会变，
     却永远被判为 unexpected → 返回 integrity_refresh="blocked" →
@@ -1400,6 +1467,15 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 self._json({"ok": False, "msg": f"导出失败：{e}"})
         elif p == "/api/integrity/accept":
+            # 2026-12-08（H-02）：重建基线是"把当前文件当成可信"的高风险操作，
+            # 不再接受空 body 的顺手调用。界面必须显式带确认串；
+            # 这挡不住已经拿到令牌的同权限攻击者，但能挡住误触、脚本重放
+            # 和"改完白名单顺手 POST 一下"的自动化洗白链。
+            if str(body.get("confirm") or "") != "REBUILD-BASELINE":
+                self._json({"ok": False,
+                            "msg": "拒绝：重建完整性基线需要显式确认 "
+                                   "(confirm=REBUILD-BASELINE)"}, 400)
+                return
             m.accept_integrity()
             self._json({"ok": True, "msg": "已按当前文件重建完整性基线"})
         # ---------------- 受监控文件 / 目录（2026-10-07）----------------
@@ -1497,27 +1573,48 @@ class Handler(BaseHTTPRequestHandler):
                             "msg": "必须指明这条已知项针对哪个对象（pid 或 artifact_id）"},
                            400)
                 return
+            # 2026-12-08（H-02）：先定位"用户指定的那个对象"，把它的指纹写进
+            # 候选条目。entry_matches 现在要求宽匹配条目必须指纹一致，否则
+            # 这里连一次命中都算不出来，正常加白也会被误拒。
+            scope_subj = None
+            if scope_pid is not None:
+                try:
+                    want_pid = int(scope_pid)
+                except (TypeError, ValueError):
+                    want_pid = None
+                if want_pid is not None:
+                    for x in m.procs:
+                        if int(x.get("pid") or -1) == want_pid:
+                            scope_subj = x
+                            break
+            elif scope_aid:
+                for a in m.artifact_findings:
+                    if str(a.get("id") or "") == scope_aid:
+                        scope_subj = a
+                        break
+            if scope_subj is None:
+                self._json({"ok": False,
+                            "msg": "找不到你指定的对象（pid/artifact_id），可能已经退出；"
+                                   "请等它再次出现后再标记"}, 400)
+                return
             cand = {"rule_id": rid,
                     "match": {"type": mtype, "value": mvalue},
                     "guard": {"file": guard_file,
-                              "sha256": whitelist._sha256(guard_file) if guard_file else ""}}
+                              "sha256": whitelist._sha256(guard_file) if guard_file else ""},
+                    "subject_sha256": whitelist.subject_fingerprint(scope_subj)}
             hits = []
             scope_hit = False
             for x in m.procs:
                 for f in x.get("findings", []):
                     if whitelist.entry_matches(cand, f, x):
                         hits.append(f"{x.get('name')}(pid {x.get('pid')})")
-                        if scope_pid is not None:
-                            try:
-                                if int(scope_pid) == int(x.get("pid") or -1):
-                                    scope_hit = True
-                            except (TypeError, ValueError):
-                                pass
+                        if x is scope_subj:
+                            scope_hit = True
             for a in m.artifact_findings:
                 for f in a.get("findings", []):
                     if whitelist.entry_matches(cand, f, a):
                         hits.append(f"{a.get('title')}({a.get('id')})")
-                        if scope_aid and scope_aid == str(a.get("id") or ""):
+                        if a is scope_subj:
                             scope_hit = True
             # ⚠️ 加固（2026-10-13，对抗测试 F-103）：原实现只拒绝 `len(hits) > 1`，
             #    于是 **hits == 0 会静默放行**。而"当前零命中"恰恰是最危险的一类：
@@ -1565,7 +1662,7 @@ class Handler(BaseHTTPRequestHandler):
 
             try:
                 e = whitelist.add(rid, mtype, mvalue, guard_file,
-                                  str(body.get("note") or ""))
+                                  str(body.get("note") or ""), subject=scope_subj)
             except ValueError as ex:
                 # 已知项文件损坏时拒绝写入 —— 否则会把空表覆盖上去，
                 # 用户的已知项全部永久丢失（红队 F-017）。
@@ -1656,6 +1753,8 @@ class Handler(BaseHTTPRequestHandler):
 
 _RULE_DOC = [
     ("P001", "伪装系统进程", "critical", "进程名是系统进程名但不在系统目录"),
+    ("P001B", "同形/错拼伪装系统进程", "high",
+     "进程名归一化后与系统进程名相同或仅差一个字符（同形 Unicode/零宽/错拼）"),
     ("P002", "父进程异常（PPID 欺骗）", "high", "系统进程由非系统目录的程序拉起"),
     ("P002B", "系统父进程下的非常规子进程", "high", "未签名程序挂在系统父进程名下（银狐伪造进程树）"),
     ("P003", "数字签名伪造（摘要校验失败）", "critical", "内嵌签名但文件摘要不符"),

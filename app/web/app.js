@@ -138,6 +138,8 @@ const LANGS = {
     wl_note: '每条已知项都绑定<b>被执行文件的哈希</b>：文件一旦被改动，忽略立即失效、告警自动回来。因此它不会成为攻击者的"免死金牌"。',
     wl_legacy: '有 {n} 条旧格式已知项已停用 —— 旧格式是「按规则号全量豁免」，'
              + '一条就能把整条规则对所有对象关掉，属于后门，已不再生效。请按新格式重建需要的那几条。',
+    wl_invalid: '有 {n} 条已知项未通过数据层校验，已停用 —— 常见原因是直接改 whitelist.json 写入了宽匹配（只按进程名/常见词豁免），或旧条目缺少对象指纹。',
+    wl_suspended: '程序文件完整性异常，已知项已整体暂停生效（fail-closed）。请先在“安全状态”里处理完整性告警，再回来使用已知项。',
     wl_remove_title: '移除已知项',
     wl_remove_body: '移除后，该条告警会重新出现。确定吗？',
     wl_remove_ok: '移除',
@@ -343,6 +345,8 @@ const LANGS = {
     wl_note: '每条白名单都记着那个文件的<b>指纹</b>：文件只要被改过（哪怕一个字节），这条忽略就立刻失效、提醒会自己回来。所以它不会变成坏人的"免死金牌"。',
     wl_legacy: '有 {n} 条旧格式白名单已停用 —— 旧格式是「整条规则一起忽略」，'
              + '一条就能把这条规则对**所有程序**都关掉，等于后门，现在不再生效。需要的话请按新格式重新加。',
+    wl_invalid: '有 {n} 条白名单没通过数据检查，已停用 —— 多半是有人直接改了 whitelist.json，写成"按名字/常见词"的大范围豁免；也可能是旧条目不认识。',
+    wl_suspended: '程序文件完整性不正常，白名单先整体停用了（宁可多报，不让被改过的配置替坏人关提醒）。请先处理"安全状态"里的完整性告警。',
     wl_remove_title: '移除这条白名单',
     wl_remove_body: '移除后，这条提醒会重新出现。确定吗？',
     wl_remove_ok: '移除',
@@ -1366,12 +1370,15 @@ function renderSecurity() {
   const ent = wl.entries || [];
   const badGuard = ent.filter((e) => !e.guard_ok).length;
   const legacy = Number(wl.legacy_rule_only || 0);
+  const invalid = Number(wl.invalid || 0);
   const wlCard = `
-    <div class="seccard ${badGuard || legacy ? 'warn' : ''}">
+    <div class="seccard ${badGuard || legacy || invalid ? 'warn' : ''}">
       <h5>${esc(T('wl_title'))}</h5>
       <div class="big">${ent.length} 条${badGuard ? ` · ${badGuard} 条守卫失效` : ''}${
-        legacy ? ` · ${legacy} 条已停用` : ''}</div>
+        legacy ? ` · ${legacy} 条已停用` : ''}${invalid ? ` · ${invalid} 条未通过校验` : ''}</div>
       ${legacy ? `<div class="sub" style="color:var(--high)">⚠ ${Tn('wl_legacy', { n: legacy })}</div>` : ''}
+      ${invalid ? `<div class="sub" style="color:var(--high)">⚠ ${Tn('wl_invalid', { n: invalid })}</div>` : ''}
+      ${sec.whitelist_suspended ? `<div class="sub" style="color:var(--high)">⚠ ${esc(T('wl_suspended'))}</div>` : ''}
       ${ent.length ? `<div class="sub">${
         ent.map((e) => `<div class="wlrow">
             <code>${esc(e.rule_id)}</code> ${esc(e.match.type)}:${esc((e.match.value || '').slice(0, 34))}
@@ -1443,7 +1450,7 @@ function renderSecurity() {
         okText: T('sec_accept_ok'),
       });
       if (!ok) return;
-      const r = await api('/api/integrity/accept');
+      const r = await api('/api/integrity/accept', { confirm: 'REBUILD-BASELINE' });
       toast(r.msg, r.ok ? 'ok' : 'err');
       poll();
     });

@@ -27,6 +27,7 @@ from __future__ import annotations
 import base64
 import os
 import re
+import unicodedata
 
 import iocs
 
@@ -103,6 +104,96 @@ def score_findings(fs: list[dict]) -> tuple[float, str]:
 
 def norm(p: str) -> str:
     return (p or "").replace("/", "\\").lower()
+
+
+# ================================================================
+# 进程名归一化 / 同形字识别（2026-12-08，红队 M-01）
+# ----------------------------------------------------------------
+# P001 原来用 `lname in SYSTEM_PROCESS_PARENTS` 精确匹配。实测：
+#   scvhost.exe / svch0st.exe / svchоst.exe（Cyrillic о）/
+#   svc<ZWSP>host.exe / ｓｖｃｈｏｓｔ.exe / "svchost .exe"
+# 全部绕过 P001，只剩 P006（medium 42）。
+#
+# 修法：先做 Unicode NFKC + 去零宽/控制字符 + 常见同形字折叠，
+# 再做精确匹配和编辑距离 1 的近似匹配。原始名字与归一化结果不一致时，
+# 单独出一条 P001B（high 88），不再依赖"必须一字不差"。
+# ================================================================
+
+_CONFUSABLES = str.maketrans({
+    # Cyrillic
+    "а": "a", "в": "b", "е": "e", "к": "k", "м": "m", "н": "h",
+    "о": "o", "р": "p", "с": "c", "т": "t", "у": "y", "х": "x",
+    "і": "i", "ї": "i", "ј": "j", "ѕ": "s", "ԁ": "d", "һ": "h",
+    "ӏ": "l", "ɡ": "g", "ѵ": "v", "ѡ": "w",
+    # Greek
+    "α": "a", "β": "b", "ε": "e", "ι": "i", "κ": "k", "ν": "v",
+    "ο": "o", "ρ": "p", "τ": "t", "υ": "u", "χ": "x", "ω": "w",
+    # 常见数字/字母替代
+    "0": "o", "1": "l", "5": "s",
+})
+
+
+def normalize_process_name(name: str) -> str:
+    """把进程名折叠成"人眼看到的那个词"。
+
+    NFKC 处理全角；去掉 Cf/Cc（零宽、双向控制、BOM）；同形字折叠；
+    去掉点前的空格（"svchost .exe" → "svchost.exe"）。
+    """
+    s = unicodedata.normalize("NFKC", str(name or ""))
+    s = "".join(ch for ch in s
+                if unicodedata.category(ch) not in ("Cf", "Cc"))
+    s = s.translate(_CONFUSABLES).lower()
+    s = re.sub(r"\s+\.", ".", s).strip()
+    return s
+
+
+def _levenshtein(a: str, b: str) -> int:
+    """Damerau-Levenshtein（含相邻换位）。
+
+    标准 Levenshtein 把 `scvhost` → `svchost` 算成 2（换位 = 删+插），
+    但人眼只看到一个字母错位；银狐的错拼也常是相邻换位。
+    这里用 OSA 变体，把相邻换位记为 1 次编辑。
+    """
+    if a == b:
+        return 0
+    if not a:
+        return len(b)
+    if not b:
+        return len(a)
+    d = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i in range(len(a) + 1):
+        d[i][0] = i
+    for j in range(len(b) + 1):
+        d[0][j] = j
+    for i in range(1, len(a) + 1):
+        for j in range(1, len(b) + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1,
+                          d[i - 1][j - 1] + cost)
+            if (i > 1 and j > 1 and a[i - 1] == b[j - 2]
+                    and a[i - 2] == b[j - 1]):
+                d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1)
+    return d[-1][-1]
+
+
+def system_name_lookalike(name: str) -> str:
+    """如果 name 是某个系统进程名的同形/错拼版本，返回那个系统名；否则空串。
+
+    精确同名（大小写不敏感）不算伪装 —— 那由 P001 按路径判断。
+    """
+    raw = str(name or "").strip().lower()
+    folded = normalize_process_name(name)
+    if not folded:
+        return ""
+    sys_map = {normalize_process_name(k): k
+               for k in iocs.SYSTEM_PROCESS_PARENTS}
+    if folded in sys_map:
+        # 归一化后同名，但原始写法不同 → 同形/零宽/全角伪装
+        return "" if raw == sys_map[folded].lower() else sys_map[folded]
+    for sn, orig in sys_map.items():
+        if abs(len(folded) - len(sn)) <= 1 and _levenshtein(folded, sn) == 1:
+            return orig
+    return ""
 
 
 def _parts(p: str) -> list[str]:
@@ -505,7 +596,7 @@ def rules_process(proc: dict, ctx: dict) -> list[dict]:
 
     # 排除本工具**自身**进程。
     # 2026-10-08 实测：监视器实际运行在
-    #   %LOCALAPPDATA%\Programs\<workspace>AI\resources\vendor\python\pythonw.exe
+    #   %LOCALAPPDATA%\Programs\WorkBuddyAI\resources\vendor\python\pythonw.exe
     # （venv 的 base 解释器就是它），于是自己的进程被 P006 判成
     # "未签名程序运行于用户目录"（medium 34）。
     # 一个安全工具报告自己，是纯噪音，还会让用户怀疑整份检测结果的可信度。
@@ -541,6 +632,18 @@ def rules_process(proc: dict, ctx: dict) -> list[dict]:
                 f"不在 System32/SysWOW64/WinSxS 等系统目录",
                 "银狐常用手法：把木马命名为 svchost.exe / winlogon.exe 等系统进程名。"
                 "请核对该文件签名与来源，确认后立即终止并删除。"))
+
+    # ---- P001B 同形/错拼伪装系统进程 ------------------------------------
+    # 与 P001 分工：P001 看"名字精确、路径不对"；P001B 看"名字看起来对、
+    # 但其实被同形字符/零宽字符/错拼改过"。两条都命中时只多一条证据，不冲突。
+    _alias = system_name_lookalike(name)
+    if _alias:
+        fs.append(finding(
+            "P001B", f"疑似伪装系统进程（同形/错拼）：{name}", "high", 88, "process",
+            f"进程名 {name!r} 归一化后与系统进程 {_alias} 相同或仅差一个字符；"
+            f"原始写法与系统进程名不一致（同形 Unicode / 零宽字符 / 错拼）。",
+            "银狐会用同形字符、零宽字符或错拼绕过按进程名的检测。"
+            "请核对该文件签名与来源，确认后立即终止并删除。"))
 
     # ---- P002 父进程异常（PPID 欺骗）-----------------------------------
     pname = (proc.get("parent_name") or "").lower()
@@ -666,7 +769,7 @@ def rules_process(proc: dict, ctx: dict) -> list[dict]:
     #   P014 误报源：原正则的 `/pid\s+\d+` 分支**没有任何前提**，于是
     #   `taskkill /pid 1234 /f /t` —— 任何程序收尾时清理自己拉起的子进程 ——
     #   都被判成 critical(92)「命令行终止安全软件进程」。实测 3 条命中分别来自
-    #   <workspace>AI.exe 与另一个无父进程记录的工具调用，目标全是自己的子进程。
+    #   WorkBuddyAI.exe 与另一个无父进程记录的工具调用，目标全是自己的子进程。
     #   修复要点：按 PID 杀进程**本身没有任何恶意语义**，唯一有意义的场景是
     #   "能指认出目标是安全软件"；指认不出来就不该定罪。
     cmd_rules = [
@@ -1530,7 +1633,7 @@ def deep_scan_process(proc: dict, ctx: dict):
     `server._deep_scan_cycle` 的"重试 4 次"只等于 **约 4 秒**。
     4 秒远小于 3 分钟 → 计时器先到期 → 强行定罪。
 
-    实测被定罪的有：Edge、微信、<workspace>、网易 UU 远程、Intel DSA ——
+    实测被定罪的有：Edge、微信、WorkBuddy、网易 UU 远程、Intel DSA ——
     共 48 个同目录 DLL，**逐个复验全部为「签名有效」**
     （Microsoft / Intel / Tencent / NetEase 签发）。
     这些进程因此被判 critical(82)，并连带触发 N005（高风险进程持有对外连接）

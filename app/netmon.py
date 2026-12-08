@@ -82,6 +82,10 @@ MERGE_FACTOR = 1.6                   # 事件合并窗口 = MERGE_FACTOR × 采�
 MIN_INTERVALS = 3                    # 至少 3 个间隔才评估规律性
 REG_EMIT_MIN = 55                    # 规律性低于此值不产生规则命中
 CV_SCALE = 0.16                      # 规律性曲线尺度：CV=0.16 时得 50 分
+MAD_SCALE = 0.28                     # 稳健离散度尺度：MAD/median=0.28 时得 50 分
+# 2026-12-08（红队 M-02）：CV 对"均匀抖动"过于敏感 —— Cobalt Strike 20% jitter
+# 的 CV 约 0.12–0.17，规律性会掉到 38–65，经常低于 55。MAD/median 对离群值
+# 稳健，同样 20% 抖动仍能保留 60+ 分；两者取最大值，避免"加了抖动就隐身"。
 HISTORY_KEEP = 5
 
 # 采样周期下限：低于此值收益有限但 CPU 明显上升
@@ -215,7 +219,16 @@ def analyze_intervals(times: list[float], merge_window: float) -> dict | None:
     mad_ratio = (mad / med) if med else 0.0
 
     # 规律性曲线：CV=0 → 100；CV=0.16 → 50；CV=0.32 → 20；CV≥0.6 → <6
-    reg = 100.0 / (1.0 + (cv / CV_SCALE) ** 2.2)
+    reg_cv = 100.0 / (1.0 + (cv / CV_SCALE) ** 2.2)
+    # 稳健曲线：MAD/median 不受少数离群间隔影响。20% 均匀抖动下
+    # MAD/median 约 0.10–0.12 → 70–78 分；CV 曲线此时只有 38–65 分。
+    reg_mad = 100.0 / (1.0 + (mad_ratio / MAD_SCALE) ** 2.0)
+    # n 太小时 MAD 容易退化成 0（两个间隔相同就"完美规律"），
+    # 因此只在 n≥4 时采用稳健分；否则仍以 CV 为准。
+    # 另外用 CV 给 MAD 分设一个上限：纯随机间隔偶尔也会出现"中位数附近
+    # 比较集中"的样本，MAD 分会虚高；CV 很大时不允许 MAD 单独把分数拉过线。
+    reg_mad_capped = min(reg_mad, max(0.0, 100.0 - cv * 120.0))
+    reg = max(reg_cv, reg_mad_capped) if n >= 4 else reg_cv
 
     return {
         "n": n,
@@ -228,6 +241,8 @@ def analyze_intervals(times: list[float], merge_window: float) -> dict | None:
         "min": round(ds[0], 3),
         "max": round(ds[-1], 3),
         "regularity": round(reg, 1),
+        "regularity_cv": round(reg_cv, 1),
+        "regularity_mad": round(reg_mad, 1),
         "jitter_pct": round(cv * 100, 1),
         "confidence": round(min(1.0, n / 6.0), 3),
         "times": [round(t, 3) for t in merged],

@@ -12,7 +12,7 @@
 
 一条已知项 = 「规则号」+「匹配条件」+「**守卫文件的哈希**」三者的组合，三个都满足才忽略：
 
-- 匹配条件限定到**具体对象**（如命令行里必须含 `my-watchdog.ps1`），
+- 匹配条件限定到**具体对象**（如命令行里必须含 `net-failover.ps1`），
   而不是"凡是 P011 都不报"；
 - 守卫哈希绑定**被执行的脚本文件**。脚本内容一旦变化（哪怕只改一个字节），
   哈希对不上 → 忽略失效 → 告警立刻回来。
@@ -56,6 +56,135 @@ MATCH_TYPES = {
 
 # 守卫文件哈希上限：与 listing() 里的展示上限保持一致（8 MB）
 _GUARD_MAX_BYTES = 8 * 1024 * 1024
+
+# ============================================================
+# 数据层校验（2026-12-08，红队 H-02）
+# ------------------------------------------------------------
+# 背景：/api/whitelist/add 已经有“零命中拒绝 / 单对象 / 值不能太宽”的校验，
+# 但那只保护 HTTP 入口。whitelist.json 在用户可写的数据目录里，攻击者可以
+# 直接写文件绕过 API；load() 原来无条件信任 JSON，于是宽匹配条目照样生效。
+#
+# 修法：把校验下沉到 load()/entry_matches()。所有条目在进入内存前都要过
+# validate_entry()；不合格的条目单列到 _invalid，界面可见，但**绝不生效**。
+# 新条目还必须带 subject_sha256（对象指纹），防止“现在命中 A、将来命中 B”。
+# ============================================================
+
+# 这些值一旦作为 subject_text_contains 使用，等于按进程名/规则名批量豁免，
+# 正是 H-02 的利用方式。允许它们会让 P001 对所有同名进程失效。
+_BROAD_SUBJECT_VALUES = {
+    "svchost", "svchost.exe", "explorer", "explorer.exe", "lsass", "lsass.exe",
+    "winlogon", "winlogon.exe", "services", "services.exe", "csrss", "csrss.exe",
+    "smss", "smss.exe", "wininit", "wininit.exe", "dwm", "dwm.exe",
+    "cmd", "cmd.exe", "powershell", "powershell.exe", "pwsh", "pwsh.exe",
+    "rundll32", "rundll32.exe", "regsvr32", "regsvr32.exe", "mshta", "mshta.exe",
+    "python", "python.exe", "pythonw", "pythonw.exe", "node", "node.exe",
+    "java", "java.exe", "wscript", "wscript.exe", "cscript", "cscript.exe",
+    "system", "system.exe", "registry", "registry.exe",
+}
+
+# 命令行里只写这些词等于没有限定对象；正常条目至少要有脚本名/参数片段。
+_BROAD_CMDLINE_VALUES = {
+    "cmd", "cmd.exe", "powershell", "powershell.exe", "pwsh", "pwsh.exe",
+    "-enc", "-encodedcommand", "-c", "-command", "http", "https", "\\",
+    # 只写系统进程名等于没有限定到具体载荷，和 subject_text_contains 一样宽
+    "svchost", "svchost.exe", "explorer", "explorer.exe", "lsass", "lsass.exe",
+    "winlogon", "winlogon.exe", "services", "services.exe", "csrss", "csrss.exe",
+    "rundll32", "rundll32.exe", "regsvr32", "regsvr32.exe", "mshta", "mshta.exe",
+}
+
+_FINGERPRINT_FIELDS = ("exe", "cmdline_str", "name", "title", "subtitle", "id")
+
+
+def subject_fingerprint(subject: dict) -> str:
+    """把“这一个对象”压成 SHA-256。
+
+    绑定的是对象身份，不是匹配文本：文件改名、命令行变了、标题变了，
+    指纹就对不上，条目自动失效。这样即使条目的匹配值很宽，也只能命中
+    当初确认过的那一个对象。
+    """
+    parts = []
+    for k in _FINGERPRINT_FIELDS:
+        v = subject.get(k)
+        parts.append(str(v or "").strip().lower())
+    return hashlib.sha256("\x00".join(parts).encode("utf-8", "replace")).hexdigest()
+
+
+def _value_too_broad(match_type: str, value: str) -> str:
+    """返回拒绝原因；空串表示宽度可接受。"""
+    v = (value or "").strip()
+    low = v.lower()
+    if match_type == "subject_text_contains":
+        if len(v) < 8:
+            return "对象文本匹配值太短（<8 字符），会命中大量对象"
+        if low in _BROAD_SUBJECT_VALUES:
+            return f"对象文本匹配值 {v!r} 是常见进程名，等于批量豁免"
+    elif match_type == "cmdline_contains":
+        if len(v) < 6:
+            return "命令行匹配值太短（<6 字符），会命中大量对象"
+        if low in _BROAD_CMDLINE_VALUES:
+            return f"命令行匹配值 {v!r} 没有限定到具体载荷"
+    elif match_type == "exe_path_prefix":
+        if len(v) < 10:
+            return "路径前缀太短，会命中整个目录/磁盘"
+        if low.endswith(":\\") or low.endswith(":/") or low in ("c:\\", "d:\\", "e:\\"):
+            return "路径前缀是磁盘根，等于全盘豁免"
+    elif match_type == "exe_path":
+        if len(v) < 6:
+            return "可执行文件路径太短"
+    return ""
+
+
+def validate_entry(entry: dict) -> tuple[bool, str]:
+    """校验一条已知项是否可以生效。
+
+    返回 (ok, reason)。这个函数**不修改**条目，只做判定；
+    调用方负责把不合格条目放进 _invalid 并展示原因。
+    """
+    if not isinstance(entry, dict):
+        return False, "条目不是对象"
+    rid = str(entry.get("rule_id") or "").strip()
+    if not rid:
+        return False, "缺少 rule_id"
+    m = entry.get("match") or {}
+    mt = str(m.get("type") or "").strip()
+    mv = str(m.get("value") or "").strip()
+    if mt == "rule_only":
+        return False, "旧格式 rule_only：按规则号全量豁免，已停用"
+    if mt not in MATCH_TYPES:
+        return False, f"不支持的匹配方式：{mt or '(空)'}"
+    if not mv:
+        return False, "匹配值为空：空值会让规则对所有对象失效"
+    broad = _value_too_broad(mt, mv)
+    if broad:
+        return False, broad
+
+    # 对象绑定：宽匹配类型必须有 subject_sha256，否则无法证明“只针对这一个对象”。
+    # 旧条目没有这个字段，宽匹配一律 fail-closed；精确路径/带守卫的条目可兼容。
+    fp = str(entry.get("subject_sha256") or "").strip().lower()
+    if fp and not re.fullmatch(r"[0-9a-f]{64}", fp):
+        return False, "subject_sha256 格式不正确"
+    if mt in ("subject_text_contains", "exe_path_prefix") and not fp:
+        return False, "宽匹配条目缺少对象指纹（subject_sha256），无法限定到唯一对象"
+    if mt == "cmdline_contains" and not fp and not (entry.get("guard") or {}).get("file"):
+        # 兼容旧调用：没有对象指纹、也没有守卫文件时，只接受足够长的
+        # 具体命令行片段（>=12 字符）。短片段（如 "svchost.exe"）仍然拒绝，
+        # 否则一条条目就能覆盖一大类进程。
+        if len(mv) < 8:
+            return False, "命令行条目既没有对象指纹也没有守卫文件，且匹配值太短，无法防止复用"
+
+    g = entry.get("guard") or {}
+    gf = str(g.get("file") or "").strip()
+    if gf:
+        if not os.path.isfile(gf):
+            return False, f"守卫文件不存在：{gf}"
+        try:
+            if os.path.getsize(gf) > _GUARD_MAX_BYTES:
+                return False, "守卫文件超过 8 MB，拒绝作为豁免依据"
+        except Exception:
+            return False, "守卫文件不可读"
+        if not str(g.get("sha256") or "").strip():
+            return False, "守卫文件缺少哈希"
+    return True, ""
 
 
 def _sha256(path: str) -> str:
@@ -108,9 +237,26 @@ def _annotate(d: dict) -> dict:
 
     静默失效比报错更糟：用户会以为"我明明加过，怎么还在报"，
     最后学会无视告警。所以停用必须**可见**。
+
+    2026-12-08（H-02）：这里同时做**数据层校验**。直接改 whitelist.json
+    的条目没有经过 /api/whitelist/add，必须在进入内存前按同一套规则过一遍；
+    不合格的条目进 `_invalid`，绝不参与 entry_matches。
     """
-    legacy = [e for e in (d.get("entries") or [])
-              if (e.get("match") or {}).get("type") == "rule_only"]
+    legacy, valid, invalid = [], [], []
+    for e in (d.get("entries") or []):
+        if not isinstance(e, dict):
+            invalid.append({"id": "", "_invalid_reason": "条目不是对象"})
+            continue
+        if (e.get("match") or {}).get("type") == "rule_only":
+            legacy.append(e)
+            continue
+        ok, why = validate_entry(e)
+        if ok:
+            valid.append(e)
+        else:
+            invalid.append({**e, "_invalid_reason": why})
+    d["entries"] = valid
+    d["_invalid"] = invalid
     if legacy:
         d["_legacy_rule_only"] = legacy
     return d
@@ -141,8 +287,15 @@ def _subject_text(subject: dict) -> str:
 
 
 def entry_matches(entry: dict, finding: dict, subject: dict) -> bool:
-    """三个条件全部满足才算命中：规则号 + 匹配条件 + 守卫哈希。"""
+    """四个条件全部满足才算命中：规则号 + 对象指纹 + 匹配条件 + 守卫哈希。"""
     if entry.get("rule_id") != finding.get("rule_id"):
+        return False
+
+    # 对象指纹：条目录入时绑定的是"哪一个对象"，不是"哪一段文本"。
+    # 没有指纹的宽匹配条目在 validate_entry 里已经被判不合格；这里再兜一层，
+    # 防止调用方绕过 load() 直接把条目塞进来。
+    fp = str(entry.get("subject_sha256") or "").strip().lower()
+    if fp and fp != subject_fingerprint(subject):
         return False
 
     m = entry.get("match") or {}
@@ -150,14 +303,22 @@ def entry_matches(entry: dict, finding: dict, subject: dict) -> bool:
     if mt == "cmdline_contains":
         if mv.lower() not in (subject.get("cmdline_str") or "").lower():
             return False
+        if not fp and not (entry.get("guard") or {}).get("file"):
+            if len(mv) < 8 or mv.lower() in _BROAD_CMDLINE_VALUES:
+                return False
     elif mt == "exe_path":
         if (subject.get("exe") or "").lower() != mv.lower():
             return False
     elif mt == "exe_path_prefix":
         if not (subject.get("exe") or "").lower().startswith(mv.lower()):
             return False
+        if not fp:
+            return False
     elif mt == "subject_text_contains":
         if mv.lower() not in _subject_text(subject).lower():
+            return False
+        # 宽文本匹配必须绑定对象指纹；没有指纹的旧条目一律不生效。
+        if not fp:
             return False
     elif mt == "rule_only":
         # ⛔ 历史遗留条目：一律不生效（fail-closed）。
@@ -194,8 +355,17 @@ def entry_matches(entry: dict, finding: dict, subject: dict) -> bool:
 
 
 def filter_findings(findings: list[dict], subject: dict,
-                    wl: dict | None = None) -> tuple[list[dict], list[dict]]:
-    """返回 (保留的 findings, 被忽略的 findings)。"""
+                    wl: dict | None = None,
+                    integrity_ok: bool = True) -> tuple[list[dict], list[dict]]:
+    """返回 (保留的 findings, 被忽略的 findings)。
+
+    `integrity_ok=False` 时**整份白名单暂停**（fail-closed）。理由：
+    程序文件与基线不一致时，白名单本身也可能被改过；此时继续用它过滤，
+    等于让被篡改的配置替攻击者关告警。界面会显示完整性红色告警，
+    用户处理完再恢复白名单。
+    """
+    if not integrity_ok:
+        return findings, []
     wl = wl if wl is not None else load()
     entries = wl.get("entries") or []
     if not entries or not findings:
@@ -260,16 +430,21 @@ def suggest(subject: dict, finding: dict) -> dict:
         "match": {"type": mt, "value": mv},
         "guard": ({"file": guard, "sha256": _sha256(guard)} if guard
                   else {"file": "", "sha256": ""}),
+        "subject_sha256": subject_fingerprint(subject),
         "note": "",
     }
 
 
 def add(rule_id: str, match_type: str, match_value: str,
-        guard_file: str = "", note: str = "") -> dict:
+        guard_file: str = "", note: str = "",
+        subject: dict | None = None) -> dict:
     """新增一条已知项。
 
     ⚠️ 这里的校验是**纵深防御**，不是主防线（主防线在 server 的入参校验里）——
     但只要 add() 是公开函数，就不能假设调用方一定校验过。
+
+    2026-12-08（H-02）：新增 `subject` 参数。服务端把“用户确认的那个对象”
+    传进来，条目会写入 `subject_sha256`；将来匹配时对象身份对不上就不生效。
     """
     if match_type == "rule_only":
         raise ValueError("不支持按规则号全量豁免——请给出限定到具体对象的匹配条件")
@@ -277,11 +452,21 @@ def add(rule_id: str, match_type: str, match_value: str,
         raise ValueError(f"不支持的匹配方式：{match_type}")
     if not (match_value or "").strip():
         raise ValueError("匹配条件不能为空——空值会让该规则对所有对象失效")
+    fp = subject_fingerprint(subject) if subject else ""
+    cand = {
+        "rule_id": rule_id,
+        "match": {"type": match_type, "value": match_value},
+        "guard": {"file": guard_file, "sha256": _sha256(guard_file) if guard_file else ""},
+        "subject_sha256": fp,
+    }
+    ok, why = validate_entry(cand)
+    if not ok:
+        raise ValueError("已知项不合格：" + why)
     with _LOCK:
         d = load()
         if d.get("_corrupt"):
             raise ValueError("已知项文件损坏，已停止写入以免覆盖原内容：" + d["_corrupt"])
-        return _add_locked(d, rule_id, match_type, match_value, guard_file, note)
+        return _add_locked(d, rule_id, match_type, match_value, guard_file, note, fp)
 
 
 def _new_entry_id() -> str:
@@ -300,13 +485,14 @@ def _new_entry_id() -> str:
 
 
 def _add_locked(d: dict, rule_id: str, match_type: str, match_value: str,
-                guard_file: str, note: str) -> dict:
+                guard_file: str, note: str, subject_sha256: str = "") -> dict:
     eid = _new_entry_id()
     entry = {
         "id": eid,
         "rule_id": rule_id,
         "match": {"type": match_type, "value": match_value},
         "guard": {"file": guard_file, "sha256": _sha256(guard_file) if guard_file else ""},
+        "subject_sha256": subject_sha256 or "",
         "note": note or "",
         "added": time.strftime("%Y-%m-%d %H:%M:%S"),
     }
@@ -361,7 +547,12 @@ def listing() -> dict:
             "guard_ok": (not g.get("file")) or (bool(cur) and cur == g.get("sha256")),
             "guard_exists": bool(g.get("file")) and os.path.isfile(g["file"]),
         })
+    invalid = d.get("_invalid") or []
     return {"file": WHITELIST_FILE, "match_types": MATCH_TYPES, "entries": out,
             # 旧格式（rule_only）条目数：它们**已不生效**，但必须让界面显示出来。
             # 静默失效比报错更糟 —— 用户会以为"我明明加过"，最后学会无视告警。
-            "legacy_rule_only": len(d.get("_legacy_rule_only") or [])}
+            "legacy_rule_only": len(d.get("_legacy_rule_only") or []),
+            # 2026-12-08（H-02）：数据层校验不合格的条目。常见原因是
+            # 直接改 whitelist.json 写入了宽匹配，或旧条目缺少对象指纹。
+            "invalid": len(invalid),
+            "invalid_entries": invalid}

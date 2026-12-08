@@ -15,6 +15,52 @@
 
 ---
 
+## [v2026.12.08.1](https://github.com/wwwwwwwwwwwwwwy/silverfox-process-sentinel/releases/tag/v2026.12.08.1) — 2026-12-08
+
+**红蓝对抗第 3 轮：自保护、已知项数据层、短命进程、同形字、抖动**
+
+> 本轮针对 `v2026.10.13.0` 做攻击面验证：HTTP 鉴权矩阵、路径穿越、伪装变体、
+> 短命进程、白名单直改、心跳抖动。HTTP 层仍然没被打穿；问题集中在
+> **同权限自保护**、**白名单数据层**和**时序检测的标定**。
+
+### 新增
+
+- **`watchdog.py` 看门狗**：3 秒检查端口，监视器被杀后自动拉起；
+  10 分钟最多重启 3 次；`停止监视器.bat` 写 `watchdog.pause`，用户主动停止不会被当成崩溃。
+- **`app/fastwatch.py` 短命进程观察器**：200ms 检查新 PID，命中规则后进告警时间线，
+  标注“短命进程”；主扫描对同一 PID 去重。
+- **P001B 同形/错拼伪装**：NFKC + 去零宽/控制字符 + 同形字折叠 +
+  Damerau-Levenshtein 距离 1；`scvhost.exe`、`svch0st.exe`、Cyrillic `о`、
+  零宽字符、全角、点前空格不再绕过 P001。
+- **默认启动器内置看门狗**：`启动银狐监视器.bat` 先起看门狗再调 `启动界面.bat`
+  （原启动器内容）；不再需要单独的“带守护”版本。
+
+### 修复
+
+- **H-02 已知项数据层绕过**：直接改 `whitelist.json` 写
+  `subject_text_contains="svchost"` 可以跳过 `/api/whitelist/add` 的校验，
+  再调 `/api/integrity/accept` 洗白完整性告警，静默关闭 P001。
+  现在 `load()` 复用同一套宽度/对象校验；新条目绑定 `subject_sha256`；
+  完整性 `changed/baseline_lost` 时整份白名单暂停（fail-closed）；
+  `/api/integrity/accept` 必须带 `confirm=REBUILD-BASELINE`。
+- **M-02 心跳抖动**：规律性改为 `max(CV 曲线, MAD 曲线)`，MAD 分再用 CV 设上限。
+  20% jitter 从约 38 提升到约 88，30% 约 82，纯随机中位数约 12。
+
+### 测试
+
+- `tools/回归自检.py`：375 项通过，2 项环境限制失败（estats 需管理员、孤儿测试）。
+- H-02 端到端：宽条目 + accept 后 `whitelist.invalid=1`，P001B 仍命中。
+- 短命进程：2 秒进程被 200ms 观察器抓到，同一 PID 仅一条告警。
+- 看门狗：杀掉监视器后 3 秒内拉起；主动停止不拉起。
+
+### 仍然做不到
+
+- ETW 级零漏报、UDP/QUIC/DNS 心跳、PPL、非管理员 estats、GET 令牌。
+- 同权限攻击者仍可读令牌/改基线；看门狗不是 PPL。
+- 仓库不附带新 exe；旧的 `银狐进程监视器.exe` 不包含本版修复，请用 bat 启动或自行重新打包。
+
+---
+
 ## [v2026.10.13.0](https://github.com/wwwwwwwwwwwwwwy/silverfox-process-sentinel/releases/tag/v2026.10.13.0) — 2026-10-13
 
 **红蓝对抗第 2 轮：已知项机制上的三条漏洞（含一条"能静默关掉检测"）**

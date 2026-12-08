@@ -6,6 +6,10 @@
 > 一个零依赖的本地监视界面，适合在中招后做人工排查，或者作为理解银狐攻击链的学习样本。
 > 能力边界请务必读第五节 —— 它**看不到纯内存执行、rootkit、短命进程**，
 > 这些需要内核级方案。
+>
+> **2026-12-08 安全修复**：已知项数据层校验、看门狗、P001B 同形字、200ms
+> 短命进程观察、抖动鲁棒规律性。详见《修复说明-20261208.md》。
+> 默认启动器 `启动银狐监视器.bat` 已内置看门狗；`启动界面.bat` 是内部纯界面启动器。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)

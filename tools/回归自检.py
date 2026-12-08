@@ -81,6 +81,24 @@ for label, name, exe in fake:
     ids = ids_of(mk(name, exe))
     check(f"{label} → 命中 P001", "P001" in ids, f"命中 {ids or '无'}")
 
+# 2b. 同形/错拼伪装（2026-12-08，M-01）：P001 精确匹配的绕过
+lookalike = [
+    ("相邻换位 scvhost", "scvhost.exe", r"D:\Temp\scvhost.exe"),
+    ("数字 0 代替 o", "svch0st.exe", r"D:\Temp\svch0st.exe"),
+    ("Cyrillic о", "svch\u043Est.exe", r"D:\Temp\svch\u043Est.exe"),
+    ("零宽空格", "svc\u200bhost.exe", r"D:\Temp\svc\u200bhost.exe"),
+    ("全角", "ｓｖｃｈｏｓｔ.exe", r"D:\Temp\ｓｖｃｈｏｓｔ.exe"),
+    ("点前空格", "svchost .exe", r"D:\Temp\svchost .exe"),
+]
+for label, name, exe in lookalike:
+    ids = ids_of(mk(name, exe))
+    check(f"{label} → 命中 P001B", "P001B" in ids, f"命中 {ids or '无'}")
+
+# 真实系统进程不能被 P001B 误伤
+for label, name, exe in real:
+    ids = ids_of(mk(name, exe))
+    check(f"{label} → 不误报 P001B", "P001B" not in ids, f"命中 {ids or '无'}")
+
 # 3. 例外表本身的数据健康度：不能是相对片段
 print()
 print("=" * 72)
@@ -361,8 +379,11 @@ def _series(n, interval, cv):
 
 # --- 10.1 规律性曲线单调且尺度合理
 _prev = 101.0
-for _cv, _lo, _hi in ((0.0, 98, 100), (0.05, 86, 98), (0.10, 66, 82),
-                      (0.20, 30, 48), (0.40, 5, 22)):
+# 2026-12-08（M-02）：规律性改为 max(CV 曲线, MAD 曲线)，并给 MAD 分加
+# CV 上限。CV 曲线对均匀抖动过于敏感，20% jitter 会掉到阈值 55 以下；
+# MAD 对离群值稳健，同样的抖动仍能保留 70+。下面的区间随行为更新。
+for _cv, _lo, _hi in ((0.0, 98, 100), (0.05, 93, 98), (0.10, 86, 92),
+                      (0.20, 72, 80), (0.40, 50, 60)):
     _st = netmon.analyze_intervals(_series(25, 60.0, _cv), 1.6)
     _reg = _st["regularity"] if _st else None
     check(f"CV={_cv} 的规律性落在 [{_lo},{_hi}]",
@@ -370,6 +391,24 @@ for _cv, _lo, _hi in ((0.0, 98, 100), (0.05, 86, 98), (0.10, 66, 82),
     if _reg is not None:
         check(f"CV={_cv} 规律性单调不增", _reg <= _prev, f"{_reg} <= {_prev}")
         _prev = _reg
+
+# --- 10.1b 抖动鲁棒性：Cobalt Strike 常见 20–30% jitter 不能直接隐身
+for _cv in (0.15, 0.20, 0.30):
+    _st = netmon.analyze_intervals(_series(25, 60.0, _cv), 1.6)
+    _reg = _st["regularity"] if _st else None
+    check(f"抖动 {_cv:.0%} 仍高于告警阈值 {netmon.REG_EMIT_MIN}",
+          _reg is not None and _reg >= netmon.REG_EMIT_MIN, f"实际 {_reg}")
+
+# --- 10.1c 纯随机间隔不能被 MAD 抬过阈值（反向误报用例）
+_rng2 = random.Random(20261208)
+_t, _random_times = 0.0, []
+for _ in range(26):
+    _random_times.append(_t)
+    _t += max(0.2, _rng2.expovariate(1 / 60.0))
+_st = netmon.analyze_intervals(_random_times, 1.6)
+_reg = _st["regularity"] if _st else None
+check(f"随机间隔规律性低于阈值 {netmon.REG_EMIT_MIN}",
+      _reg is not None and _reg < netmon.REG_EMIT_MIN, f"实际 {_reg}")
 
 # --- 10.2 样本不足必须返回 None（不给假精度）
 for _n in (1, 2, 3):
@@ -1995,6 +2034,59 @@ check("F-024.9 时长消息改用实际生效值（而非未钳制的原值）",
       'eff = r.get("duration", dur)' in _src_server and "已按边界值执行" in _src_server,
       "否则会出现「说 0.0 秒、实际 5 秒」")
 
+
+# ---- 已知项数据层校验（2026-12-08，H-02）----------------------------
+# 红队实测：直接改 whitelist.json 写 subject_text_contains="svchost"
+# 可以绕过 /api/whitelist/add 的校验，把 P001 静默关掉。
+# 这里固化数据层防线：宽匹配、无对象指纹、无守卫文件的条目必须失效。
+print()
+print("=" * 72)
+print("H-02 已知项数据层校验")
+print("=" * 72)
+import json  # noqa: E402
+
+_wl_orig = _wl.WHITELIST_FILE
+_fd, _wl_tmp = tempfile.mkstemp(prefix="yinhu-wl-", suffix=".json")
+os.close(_fd)
+try:
+    _wl.WHITELIST_FILE = _wl_tmp
+    with open(_wl_tmp, "w", encoding="utf-8") as _f:
+        _f.write('{"version":1,"entries":[]}')
+    _subj = {"exe": r"D:\Temp\svchost.exe",
+             "cmdline_str": "svchost.exe /c timeout 10",
+             "name": "svchost.exe", "title": "", "subtitle": "", "id": ""}
+    _fp = _wl.subject_fingerprint(_subj)
+    _broad = {"rule_id": "P001",
+              "match": {"type": "subject_text_contains", "value": "svchost"},
+              "guard": {}}
+    _good = {"rule_id": "P001",
+             "match": {"type": "subject_text_contains", "value": "svchost.exe /c timeout"},
+             "guard": {}, "subject_sha256": _fp}
+    _nofp = {"rule_id": "P001",
+             "match": {"type": "cmdline_contains", "value": "svchost.exe"},
+             "guard": {}}
+    check("H-02 宽匹配 subject_text_contains 被拒绝",
+          not _wl.validate_entry(_broad)[0], _wl.validate_entry(_broad)[1])
+    check("H-02 带对象指纹的窄匹配通过",
+          _wl.validate_entry(_good)[0], _wl.validate_entry(_good)[1])
+    check("H-02 无指纹/无守卫的命令行条目被拒绝",
+          not _wl.validate_entry(_nofp)[0], _wl.validate_entry(_nofp)[1])
+    _f = {"rule_id": "P001", "severity": "critical", "weight": 95}
+    check("H-02 对象指纹一致才命中",
+          _wl.entry_matches(_good, _f, _subj), "应命中")
+    _subj2 = {**_subj, "exe": r"D:\Temp\other.exe"}
+    check("H-02 换一个对象后指纹失效",
+          not _wl.entry_matches(_good, _f, _subj2), "不应命中")
+    _kept, _dropped = _wl.filter_findings(
+        [_f], _subj, {"entries": [_good]}, integrity_ok=False)
+    check("H-02 完整性异常时白名单整体暂停",
+          len(_kept) == 1 and not _dropped, f"kept={len(_kept)} dropped={len(_dropped)}")
+finally:
+    _wl.WHITELIST_FILE = _wl_orig
+    try:
+        os.remove(_wl_tmp)
+    except Exception:
+        pass
 
 print()
 print("=" * 72)

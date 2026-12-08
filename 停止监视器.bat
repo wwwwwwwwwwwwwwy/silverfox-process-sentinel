@@ -8,6 +8,10 @@ rem program (the program folder can be locked down to admins-only).
 set "DATA=%LOCALAPPDATA%\SilverFoxSentinel"
 if not exist "%DATA%\runtime_port.txt" if exist "%~dp0runtime_port.txt" set "DATA=%~dp0"
 
+rem H-01: tell watchdog this stop is intentional
+if not exist "%DATA%" mkdir "%DATA%" >nul 2>nul
+> "%DATA%\watchdog.pause" echo stopped %DATE% %TIME% >nul 2>nul
+
 setlocal enabledelayedexpansion
 set "PORT="
 set "TOKEN="
