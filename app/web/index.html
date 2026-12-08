@@ -10,7 +10,9 @@
 </head>
 <body>
 
+<div class="app-window">
 <header class="topbar">
+  <div class="traffic" aria-hidden="true"><i class="red"></i><i class="yellow"></i><i class="green"></i></div>
   <div class="brand">
     <div class="logo">
       <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
@@ -40,37 +42,41 @@
   </div>
 </header>
 
-<main>
-  <div class="pagehead">
-    <div>
-      <h1 id="pageTitle">进程监控</h1>
-      <p id="pageSub">实时查看本机进程、签名与外联</p>
-    </div>
-    <div class="pagehead-live"><i></i>本地实时</div>
-  </div>
-
-  <nav class="tabs">
-    <button class="tab active" data-tab="proc">
+<div class="app-body">
+  <aside class="sidebar">
+    <div class="side-label">监控台</div>
+    <nav class="tabs">
+    <button class="tab active" data-tab="proc" title="进程监控">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2.2-6 4.1 12 2.2-6H21"/></svg>
       <span data-t="tab_proc">进程监控</span> <em id="tabProcCount"></em>
     </button>
-    <button class="tab" data-tab="net">
+    <button class="tab" data-tab="net" title="网络监控">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.4 2.5 3.6 5.6 3.6 9S14.4 18.5 12 21c-2.4-2.5-3.6-5.6-3.6-9S9.6 5.5 12 3z"/></svg>
       <span data-t="tab_net">网络监控</span> <em id="tabNetCount"></em>
     </button>
-    <button class="tab" data-tab="art">
+    <button class="tab" data-tab="art" title="系统痕迹">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3z"/><path d="m3 12 9 4.5 9-4.5M3 16.5 12 21l9-4.5"/></svg>
       <span data-t="tab_art">系统痕迹</span> <em id="tabArtCount"></em>
     </button>
-    <button class="tab" data-tab="alert">
+    <button class="tab" data-tab="alert" title="告警时间线">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8z"/><path d="M10 20h4"/></svg>
       <span data-t="tab_alert">告警时间线</span> <em id="tabAlertCount"></em>
     </button>
-    <button class="tab" data-tab="rules">
+    <button class="tab" data-tab="rules" title="规则与 IOC">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"/><path d="m8.5 12 2.3 2.3 4.7-4.6"/></svg>
       <span data-t="tab_rules">规则与 IOC</span>
     </button>
   </nav>
+    <div class="side-foot"><i></i><span>本地实时</span></div>
+  </aside>
+  <main>
+<div class="pagehead">
+    <div>
+      <h1 id="pageTitle">进程监控</h1>
+      <p id="pageSub">实时查看本机进程、签名与外联</p>
+    </div>
+  </div>
+
 
   <section class="kpis" id="kpis"></section>
 
@@ -226,6 +232,8 @@
     </div>
   </section>
 </main>
+  </div>
+</div>
 
 <!-- ===================== 进程详情抽屉 ===================== -->
 <div class="drawer-mask" id="mask"></div>

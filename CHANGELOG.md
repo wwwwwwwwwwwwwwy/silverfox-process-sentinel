@@ -15,6 +15,20 @@
 
 ---
 
+## [v2026.12.08.6](https://github.com/wwwwwwwwwwwwwwy/silverfox-process-sentinel/releases/tag/v2026.12.08.6) — 2026-12-08
+
+**界面：macOS 窗口外壳 + 侧边栏**
+
+- 应用变成一张悬浮的 macOS 风格圆角窗口：彩色桌面壁纸、22px 圆角、深阴影、
+  左上角红黄绿交通灯。
+- 左侧新增 vibrancy 侧边栏：宽屏 210px 显示图标 + 文字 + 计数；
+  窄屏 96px 显示图标 + 短标签；≤760px 收成图标栏。
+- 内容区独立滚动，大标题 / Hero 风险环 / Liquid Glass 全部保留。
+- 侧边栏选中项用系统蓝 tint；顶栏、侧栏、内容区三层玻璃叠加。
+- 不改后端/接口/检测逻辑。
+
+---
+
 ## [v2026.12.08.5](https://github.com/wwwwwwwwwwwwwwy/silverfox-process-sentinel/releases/tag/v2026.12.08.5) — 2026-12-08
 
 **界面：Apple 大标题 + 图标导航 + 风险环**
