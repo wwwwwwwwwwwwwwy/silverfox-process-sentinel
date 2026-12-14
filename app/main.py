@@ -126,18 +126,11 @@ def find_running_instance() -> str | None:
     except Exception:
         pass
 
-    # 慢路径：并发探测整个端口段。
-    # 2026-12-08 实测：串行探测 30 个端口、每个 0.4s，在这台机器上要 11.8 秒，
-    # 是"双击到窗口出现"慢的主因。并发 + 更短超时后约 0.3 秒。
-    from concurrent.futures import ThreadPoolExecutor
-    ports = list(server.PORT_RANGE)
-    try:
-        with ThreadPoolExecutor(max_workers=min(16, len(ports))) as ex:
-            flags = list(ex.map(_ping_instance, ports))
-    except Exception:
-        flags = [_ping_instance(p) for p in ports]
-    for p, ok in zip(ports, flags):
-        if ok:
+    # 只在“默认 8787 + 下一个端口”上补探。
+    # 之前用 16 线程并发 ping 整个端口段，在本机出现过 urllib 的
+    # access violation（进程直接半死），稳定性优先，改回串行少量探测。
+    for p in (8787, 8788):
+        if _ping_instance(p):
             return f"http://127.0.0.1:{p}/"
     return None
 
