@@ -10,10 +10,13 @@
 
 from __future__ import annotations
 
+import csv
+import glob
 import hmac
 import json
 import os
 import secrets
+import subprocess
 import sys
 import threading
 import time
@@ -23,12 +26,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 import auditlog
+import autostart
 import collector
 import fastwatch
+import history
 import integrity
 import iocs
 import netmon
 import paths
+import settings
+import tray
 import watch
 import whitelist
 import rules
@@ -605,6 +612,12 @@ class Monitor:
         #    在 self.lock 内取它就是反向锁序（见 Monitor.__init__ 的锁序约定）。
         if self.netmon is not None:
             self.netmon.update_proc_index({p["pid"]: p for p in procs})
+        # 进程出现历史：只在开关打开时写，30 秒最多一次
+        try:
+            if settings.effective().get("history"):
+                history.record(procs)
+        except Exception:
+            pass
         self._spawn_once("deep", self._deep_scan_cycle)
 
     def scan_artifacts(self):
@@ -1033,6 +1046,13 @@ class Monitor:
             for a in af:
                 if a["level"] in art_levels:
                     art_levels[a["level"]] += 1
+            cfg = settings.get()
+            eff = settings.effective(cfg)
+            newk = history.new_keys() if eff.get("history") else set()
+            for _p in self.procs:
+                _p["new"] = bool(newk) and history.key_of(_p) in newk
+            alerts_ui = [a for a in self._alerts_for_ui()[:100]
+                         if not settings.muted(a.get("name") or "")]
             return {
                 "summary": {
                     "total": len(self.procs),
@@ -1124,7 +1144,15 @@ class Monitor:
                 "artifacts": af,
                 # 走 _alerts_for_ui：历史条目若"已恢复"会被标出来，
                 # 界面据此降级显示且不计入「发现的问题」。
-                "alerts": self._alerts_for_ui()[:100],
+                "alerts": alerts_ui,
+                "settings": {
+                    "theme": cfg.get("theme"),
+                    "lite": bool(cfg.get("lite")),
+                    "lowfreq": bool(cfg.get("lowfreq")),
+                    "history": bool(eff.get("history")),
+                    "tray": tray.running(),
+                },
+                "history": history.summary(),
             }
 
     def process_detail(self, pid: int) -> dict:
@@ -1231,6 +1259,39 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, obj, code: int = 200):
         self._send(code, json.dumps(obj, ensure_ascii=False, default=str).encode("utf-8"),
                    "application/json; charset=utf-8")
+
+    def _apply_settings(self, cfg: dict) -> str:
+        """开关变更后的副作用：自启、托盘、扫描频率。"""
+        eff = settings.effective(cfg)
+        notes = []
+        try:
+            if eff.get("autostart") and not autostart.enabled():
+                ok, _msg = autostart.enable()
+                notes.append("已加入开机启动" if ok else "开机自启设置失败")
+            elif not eff.get("autostart") and autostart.enabled():
+                autostart.disable()
+                notes.append("已取消开机启动")
+        except Exception:
+            pass
+        try:
+            if eff.get("tray"):
+                if tray.start() and not tray.running():
+                    notes.append("托盘启动失败")
+            elif tray.running():
+                tray.stop()
+        except Exception:
+            pass
+        try:
+            if eff.get("history"):
+                history.init()
+        except Exception:
+            pass
+        try:
+            if self.monitor is not None:
+                self.monitor.proc_interval = 3.0 if eff.get("lowfreq") else 0.2
+        except Exception:
+            pass
+        return "；".join(notes)
 
     def _file(self, path: str):
         # 加固：路径穿越校验 —— 初版 startswith(WEB_DIR) 会被
@@ -1374,6 +1435,21 @@ class Handler(BaseHTTPRequestHandler):
             self._file(os.path.normpath(os.path.join(WEB_DIR, rel)))
         elif p == "/api/state":
             self._json(m.state())
+        elif p == "/api/settings":
+            cfg = settings.get()
+            self._json({"settings": cfg,
+                        "effective": settings.effective(cfg),
+                        "autostart": autostart.enabled(),
+                        "tray": tray.running(),
+                        "history": history.summary()})
+        elif p == "/api/history":
+            self._json(history.summary())
+        elif p == "/api/export":
+            fmt = (q.get("fmt", ["csv"])[0] or "csv").lower()
+            try:
+                self._json({"ok": True, "path": export_table(m, fmt)})
+            except Exception as e:
+                self._json({"ok": False, "msg": f"导出失败：{e}"})
         elif p == "/api/detail":
             try:
                 pid = int(q.get("pid", ["0"])[0])
@@ -1466,6 +1542,30 @@ class Handler(BaseHTTPRequestHandler):
                             "msg": f"报告已生成：{path}"})
             except Exception as e:
                 self._json({"ok": False, "msg": f"导出失败：{e}"})
+        elif p == "/api/settings":
+            patch = body.get("settings")
+            if not isinstance(patch, dict):
+                patch = {k: v for k, v in body.items() if k in settings.DEFAULTS}
+            cfg = settings.update(patch)
+            note = self._apply_settings(cfg)
+            self._json({"ok": True, "settings": cfg,
+                        "effective": settings.effective(cfg),
+                        "autostart": autostart.enabled(),
+                        "tray": tray.running(), "msg": note})
+        elif p == "/api/mute":
+            name = str(body.get("name") or "").strip()
+            if not name:
+                self._json({"ok": False, "msg": "缺少进程名"}, 400)
+                return
+            minutes = int(body.get("minutes") or 60)
+            settings.mute(name, minutes)
+            self._json({"ok": True, "msg": f"已静音 {name} {minutes} 分钟"})
+        elif p == "/api/unmute":
+            name = str(body.get("name") or "").strip()
+            settings.unmute(name)
+            self._json({"ok": True, "msg": "已取消静音"})
+        elif p == "/api/defender":
+            self._json(defender_scan(str(body.get("path") or "")))
         elif p == "/api/integrity/accept":
             # 2026-12-08（H-02）：重建基线是"把当前文件当成可信"的高风险操作，
             # 不再接受空 body 的顺手调用。界面必须显式带确认串；
@@ -2232,6 +2332,88 @@ def export_report(m: Monitor) -> str:
     with open(path, "w", encoding="utf-8") as f:
         f.write(html)
     return path
+
+
+def export_table(m: Monitor, fmt: str = "csv") -> str:
+    """把当前进程表导出成 CSV / JSON，供 Excel 或二次分析。"""
+    st = m.state()
+    os.makedirs(REPORT_DIR, exist_ok=True)
+    ts = time.strftime("%Y%m%d-%H%M%S")
+    if fmt == "json":
+        path = os.path.join(REPORT_DIR, f"进程清单-{ts}.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"summary": st.get("summary"),
+                       "processes": st.get("processes"),
+                       "alerts": st.get("alerts")},
+                      f, ensure_ascii=False, indent=2, default=str)
+        return path
+
+    path = os.path.join(REPORT_DIR, f"进程清单-{ts}.csv")
+    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["PID", "进程名", "路径", "等级", "分数", "签名",
+                    "连接数", "远端地址", "命中规则"])
+        for p in st.get("processes") or []:
+            conns = p.get("connections") or []
+            remotes = ";".join(sorted({c.get("rip", "") for c in conns
+                                       if c.get("rip")}))
+            hits = ";".join(str(x.get("title") or "")
+                            for x in (p.get("findings") or []))
+            w.writerow([
+                p.get("pid"),
+                p.get("name") or "",
+                p.get("exe") or "",
+                p.get("level") or "",
+                p.get("score") or 0,
+                (p.get("signature") or {}).get("kind") or "",
+                len(conns),
+                remotes,
+                hits,
+            ])
+    return path
+
+
+def _defender_exe() -> str:
+    base = os.path.join(os.environ.get("ProgramData", ""),
+                        r"Microsoft\Windows Defender\Platform")
+    cands = []
+    try:
+        cands += [os.path.join(d, "MpCmdRun.exe")
+                  for d in sorted(glob.glob(os.path.join(base, "*")), reverse=True)]
+    except Exception:
+        pass
+    cands += [r"C:\Program Files\Windows Defender\MpCmdRun.exe",
+              r"C:\Program Files (x86)\Windows Defender\MpCmdRun.exe"]
+    for c in cands:
+        if os.path.isfile(c):
+            return c
+    return ""
+
+
+def defender_scan(path: str) -> dict:
+    """用 Windows Defender 扫一个文件（本地命令行，不联网查询）。"""
+    if not path or not os.path.isfile(path):
+        return {"ok": False, "msg": "文件不存在或无法访问"}
+    exe = _defender_exe()
+    if not exe:
+        return {"ok": False, "msg": "找不到 MpCmdRun.exe（Defender 可能已关闭）"}
+    try:
+        r = subprocess.run(
+            [exe, "-Scan", "-ScanType", "3", "-File", path],
+            capture_output=True, timeout=180,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        out = (r.stdout + r.stderr).decode("mbcs", "replace").strip()
+        low = out.lower()
+        no_threat = ("no threats" in low or "no threat" in low
+                     or "未发现威胁" in out or "没有发现威胁" in out)
+        found = (not no_threat) and (
+            "threat" in low or "威胁" in out or "发现" in out)
+        return {"ok": True, "code": r.returncode, "found": bool(found),
+                "exe": exe, "output": out[-4000:]}
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "msg": "扫描超时（180 秒）"}
+    except Exception as e:
+        return {"ok": False, "msg": f"扫描失败：{e}"}
 
 
 # ================================================================

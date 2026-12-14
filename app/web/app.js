@@ -576,6 +576,10 @@ function setLang(l) {
 let STATE = null;
 let SORT = { key: 'score', dir: -1 };
 let FILTER = { q: '', level: 'all', onlyConn: false };
+/* 进程表视图：树形（按 PPID）/ 同名合并 / 只看新增 */
+const VIEW = { tree: false, merge: false, newOnly: false };
+const TREE_COLLAPSED = new Set();
+const MERGED_OPEN = new Set();
 let ART_FILTER = 'all';
 let RULES_LOADED = false;
 let openArt = new Set();
@@ -791,6 +795,7 @@ function renderProcTable() {
   if (FILTER.level === 'risky') list = list.filter((p) => LEVEL_ORDER[p.level] >= 2);
   else if (FILTER.level !== 'all') list = list.filter((p) => p.level === FILTER.level);
   if (FILTER.onlyConn) list = list.filter((p) => (p.connections || []).length > 0);
+  if (VIEW.newOnly) list = list.filter((p) => p.new);
 
   const q = FILTER.q.trim().toLowerCase();
   if (q) {
@@ -819,7 +824,8 @@ function renderProcTable() {
   $('#procInfo').textContent =
     Tn('count_items', { a: list.length, b: STATE.processes.length });
 
-  const rows = list.map((p) => {
+  const rows = buildDisplay(list).map((d) => {
+    const p = d.p;
     const sv = sigView(p);
     // 风险等级 / 分数 / 进程名一律兜底，绝不把 undefined 印到页面上。
     // 2026-10-08 实测：后端评分链路抛异常后，156 个进程的 level/score 缺失，
@@ -836,7 +842,7 @@ function renderProcTable() {
     return `<tr class="${lv}" data-pid="${p.pid}">
       <td><span class="badge ${lv}">${esc(LEVEL_ZH[lv] || lv)}</span>
           <span class="score ${lv}">${esc(String(score))}</span></td>
-      <td><span class="cname">${esc(p.name || T('name_unreadable'))}<small>${esc(p.username || '')}</small></span></td>
+      <td><span class="cname">${nameCell(d)}<small>${esc(p.username || '')}</small></span></td>
       <td class="mono">${p.pid}</td>
       <td><div class="pth" title="${esc(p.exe)}">${esc(p.exe || T('path_unreadable'))}</div></td>
       <td><span class="sig ${sv.cls}">${sv.mark} ${esc(sv.txt)}${sv.cn ? `<small title="${esc(sv.cn)}">${esc(sv.cn)}</small>` : ''}</span></td>
@@ -848,6 +854,76 @@ function renderProcTable() {
   $('#procBody').innerHTML = rows ||
     `<tr><td colspan="7" style="text-align:center;padding:34px;color:var(--dim)">
        ${esc(T('no_match'))}</td></tr>`;
+}
+
+/* 把筛选后的进程表转成“显示行”：树形缩进 / 同名合并 */
+function buildDisplay(list) {
+  if (VIEW.merge) {
+    const groups = new Map();
+    for (const p of list) {
+      const k = (p.name || '') + '|' + (p.exe || '');
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(p);
+    }
+    const arr = Array.from(groups.entries())
+      .sort((a, b) => (b[1][0].score || 0) - (a[1][0].score || 0));
+    const out = [];
+    for (const [k, g] of arr) {
+      if (g.length === 1) {
+        out.push({ p: g[0], depth: 0 });
+        continue;
+      }
+      const open = MERGED_OPEN.has(k);
+      out.push({ p: g[0], depth: 0, group: g.length, groupKey: k, expanded: open });
+      if (open) g.slice(1).forEach((p) => out.push({ p, depth: 1 }));
+    }
+    return out;
+  }
+
+  if (VIEW.tree) {
+    const byPid = new Map(list.map((p) => [p.pid, p]));
+    const kids = new Map();
+    const roots = [];
+    for (const p of list) {
+      const pp = p.ppid;
+      if (pp && pp !== p.pid && byPid.has(pp)) {
+        if (!kids.has(pp)) kids.set(pp, []);
+        kids.get(pp).push(p);
+      } else {
+        roots.push(p);
+      }
+    }
+    const out = [];
+    const walk = (p, depth) => {
+      const ch = kids.get(p.pid) || [];
+      const collapsed = TREE_COLLAPSED.has(p.pid);
+      out.push({ p, depth, children: ch.length, collapsed });
+      if (!collapsed) {
+        ch.sort((a, b) => (b.score || 0) - (a.score || 0))
+          .forEach((c) => walk(c, depth + 1));
+      }
+    };
+    roots.sort((a, b) => (b.score || 0) - (a.score || 0))
+      .forEach((p) => walk(p, 0));
+    return out;
+  }
+
+  return list.map((p) => ({ p, depth: 0 }));
+}
+
+function nameCell(d) {
+  const p = d.p;
+  const ind = d.depth
+    ? `<span class="tree-indent">${'　'.repeat(Math.min(d.depth, 8))}</span>` : '';
+  let tg = '';
+  if (d.groupKey) {
+    tg = `<span class="row-toggle" data-group="${esc(d.groupKey)}">${d.expanded ? '▾' : '▸'}</span>`;
+  } else if (d.children) {
+    tg = `<span class="row-toggle" data-toggle="${p.pid}">${d.collapsed ? '▸' : '▾'}</span>`;
+  }
+  const nw = p.new ? '<span class="proc-new">新</span>' : '';
+  const gc = d.group ? `<span class="group-count">×${d.group}</span>` : '';
+  return ind + tg + esc(p.name || T('name_unreadable')) + nw + gc;
 }
 
 /* ============================================================
@@ -1743,6 +1819,8 @@ async function openDetail(pid) {
       <div class="dact">
         <button class="btn" data-act="open" data-path="${esc(p.exe)}">${esc(T('act_open'))}</button>
         <button class="btn" data-act="copy" data-path="${esc(p.exe)}">${esc(T('act_copy'))}</button>
+        ${p.exe ? `<button class="btn" data-act="defender" data-path="${esc(p.exe)}">Defender 扫描</button>` : ''}
+        <button class="btn" data-act="mute" data-name="${esc(p.name)}">静音 1 小时</button>
         ${p.pid > 4 ? `<button class="btn danger" data-act="kill" data-pid="${p.pid}"
           data-name="${esc(p.name)}">${esc(T('act_kill'))}</button>` : ''}
       </div>
@@ -1908,6 +1986,26 @@ document.addEventListener('DOMContentLoaded', () => {
     renderProcTable();
   }));
 
+  const segView = $('#segView');
+  if (segView) {
+    segView.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+      segView.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
+      b.classList.add('on');
+      VIEW.tree = b.dataset.view === 'tree';
+      renderProcTable();
+    }));
+  }
+  const chkMerge = $('#chkMerge');
+  if (chkMerge) chkMerge.addEventListener('change', () => {
+    VIEW.merge = chkMerge.checked;
+    renderProcTable();
+  });
+  const chkNew = $('#chkNew');
+  if (chkNew) chkNew.addEventListener('change', () => {
+    VIEW.newOnly = chkNew.checked;
+    renderProcTable();
+  });
+
   $$('#segArtKind button').forEach((b) => b.addEventListener('click', () => {
     $$('#segArtKind button').forEach((x) => x.classList.remove('on'));
     b.classList.add('on');
@@ -2007,6 +2105,20 @@ document.addEventListener('DOMContentLoaded', () => {
   }));
 
   $('#procBody').addEventListener('click', (e) => {
+    const tg = e.target.closest('[data-toggle],[data-group]');
+    if (tg) {
+      e.stopPropagation();
+      if (tg.dataset.group) {
+        const k = tg.dataset.group;
+        if (MERGED_OPEN.has(k)) MERGED_OPEN.delete(k); else MERGED_OPEN.add(k);
+      } else {
+        const pid = Number(tg.dataset.toggle);
+        if (TREE_COLLAPSED.has(pid)) TREE_COLLAPSED.delete(pid);
+        else TREE_COLLAPSED.add(pid);
+      }
+      renderProcTable();
+      return;
+    }
     const tr = e.target.closest('tr[data-pid]');
     if (tr) openDetail(Number(tr.dataset.pid));
   });
@@ -2070,6 +2182,21 @@ document.addEventListener('DOMContentLoaded', () => {
     } else if (act === 'copy') {
       try { await navigator.clipboard.writeText(btn.dataset.path); toast('路径已复制', 'ok'); }
       catch (err) { toast('复制失败，请手动选择', 'err'); }
+    } else if (act === 'defender') {
+      toast('正在调用 Defender 扫描，可能需要十几秒…');
+      const r = await api('/api/defender', { path: btn.dataset.path });
+      if (!r.ok) { toast(r.msg || '扫描失败', 'err'); return; }
+      await confirmBox({
+        title: r.found ? 'Defender：发现威胁' : 'Defender：未发现威胁',
+        body: `<div class="${r.found ? 'danger-note' : ''}">${
+          r.found ? 'Defender 报告发现了威胁，建议立即隔离该文件。'
+                  : 'Defender 没有在这个文件里发现已知威胁（不代表一定安全）。'}</div>
+          <pre style="white-space:pre-wrap;font-size:11px;max-height:300px;overflow:auto;background:rgba(120,120,128,.08);padding:8px;border-radius:8px">${esc(r.output || '')}</pre>`,
+        okText: '知道了', danger: false,
+      });
+    } else if (act === 'mute') {
+      const r = await api('/api/mute', { name: btn.dataset.name, minutes: 60 });
+      toast(r.msg || (r.ok ? '已静音 1 小时' : '静音失败'), r.ok ? 'ok' : 'err');
     } else if (act === 'kill') {
       const ok = await confirmBox({
         title: '确认结束进程',

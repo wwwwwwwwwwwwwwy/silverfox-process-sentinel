@@ -26,6 +26,9 @@ import webbrowser
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import server  # noqa: E402
+import history  # noqa: E402
+import settings  # noqa: E402
+import tray  # noqa: E402
 
 CREATE_NO_WINDOW = 0x08000000
 
@@ -194,6 +197,14 @@ def main():
         print(f"⚠️  警告：监听地址被改为 {args.host}。这会让局域网内其他机器访问本界面，"
               f"强烈建议保持 127.0.0.1。")
 
+    # 用户开关（默认轻量查看）。历史库要在第一轮扫描前就绪。
+    try:
+        settings.load()
+        if settings.effective().get("history"):
+            history.init()
+    except Exception:
+        pass
+
     existing = find_running_instance()
     if existing:
         print("=" * 62)
@@ -222,6 +233,43 @@ def main():
                                   net_duration=max(5.0, args.net_duration),
                                   net_enabled=not args.no_net)
     url = f"http://{args.host}:{port}/"
+
+    # 托盘 / 通知 / 每日报告：全部受 settings 开关控制，默认轻量模式不启动
+    try:
+        cfg = settings.get()
+        eff = settings.effective(cfg)
+        if eff.get("lowfreq"):
+            monitor.proc_interval = 3.0
+        _pause_file = os.path.join(server.WORKSPACE, "watchdog.pause")
+
+        def _pause_and_stop():
+            try:
+                with open(_pause_file, "w", encoding="ascii") as f:
+                    f.write("1")
+            except Exception:
+                pass
+            try:
+                srv.shutdown()
+            except Exception:
+                pass
+
+        tray.configure(url, {
+            "open": lambda: launch_window(url),
+            "scan": lambda: threading.Thread(
+                target=monitor.scan_processes, daemon=True).start(),
+            "pause": _pause_and_stop,
+            "exit": _pause_and_stop,
+        })
+        if eff.get("tray"):
+            tray.start()
+        # 通知 / 每日报告线程常驻，每轮读一次开关；
+        # 这样用户运行中打开开关也能立刻生效，不用重启。
+        threading.Thread(target=_notify_loop, args=(monitor,),
+                         daemon=True, name="notify").start()
+        threading.Thread(target=_report_loop, args=(monitor,),
+                         daemon=True, name="daily-report").start()
+    except Exception:
+        pass
 
     # 记录端口与会话令牌，供「停止监视器.bat」定位本实例并携带凭据
     # 加固背景：初版停止脚本裸发 POST /api/shutdown，被四层校验 403 拦截 ——
@@ -298,6 +346,49 @@ def _open_when_ready(url: str, timeout: float = 20.0):
         time.sleep(0.12)
     how = launch_window(url)
     print(f"  界面已通过「{how}」打开。")
+
+
+def _notify_loop(m):
+    """新出现的高危/严重告警 → 系统气泡通知。开关在设置里随时可关。"""
+    seen = set()
+    while True:
+        try:
+            if settings.effective().get("notify"):
+                for a in list(m.alerts[:20]):
+                    key = (a.get("ts"), a.get("name"), a.get("title"))
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    lv = a.get("level")
+                    if lv in ("critical", "high") and \
+                            not settings.muted(a.get("name") or ""):
+                        tray.notify(
+                            "银狐监视器 · " + ("严重" if lv == "critical" else "高危"),
+                            f"{a.get('name', '')}  {a.get('title', '')}", lv)
+                if len(seen) > 800:
+                    seen.clear()
+        except Exception:
+            pass
+        time.sleep(2)
+
+
+def _report_loop(m):
+    """每天的设定时间生成一份 HTML 报告，并弹通知。"""
+    last_day = ""
+    while True:
+        try:
+            eff = settings.effective()
+            if eff.get("daily_report"):
+                now = time.localtime()
+                hm = f"{now.tm_hour:02d}:{now.tm_min:02d}"
+                day = time.strftime("%Y-%m-%d")
+                if hm == eff.get("daily_time") and last_day != day:
+                    last_day = day
+                    path = server.export_report(m)
+                    tray.notify("每日巡检报告", path, "info")
+        except Exception:
+            pass
+        time.sleep(30)
 
 
 if __name__ == "__main__":

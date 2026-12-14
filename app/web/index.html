@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/static/style.css">
 <link rel="stylesheet" href="/static/apple.css">
 <link rel="stylesheet" href="/static/apple-ui.css">
+<link rel="stylesheet" href="/static/dark.css">
 </head>
 <body>
 
@@ -38,6 +39,12 @@
       <button data-lang="pro">专业用语</button>
       <button data-lang="plain" class="on">大白话</button>
     </div>
+    <button class="iconbtn topgear" id="btnSettings" title="设置" aria-label="设置">
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 8.9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/>
+      </svg>
+    </button>
     <button class="btn" id="btnScan" data-t="btn_scan">立即重扫</button>
     <button class="btn primary" id="btnExport" data-t="btn_export">导出报告</button>
   </div>
@@ -76,6 +83,9 @@
       <h1 id="pageTitle">进程监控</h1>
       <p id="pageSub">实时查看本机进程、签名与外联</p>
     </div>
+    <div class="health" id="healthPill" title="综合风险分：严重/高危/可疑、未签名外联、Defender 排除项等">
+      <span>健康分</span><b id="healthScore">—</b>
+    </div>
   </div>
 
 
@@ -93,6 +103,12 @@
         <button data-lv="high" data-t="lv_high">高危</button>
       </div>
       <label class="chk"><input type="checkbox" id="chkConn"> <span data-t="chk_conn">仅看有外联</span></label>
+      <div class="seg" id="segView" title="列表 / 按父子关系展开">
+        <button data-view="flat" class="on">列表</button>
+        <button data-view="tree">树</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="chkMerge"> <span>合并同名</span></label>
+      <label class="chk"><input type="checkbox" id="chkNew"> <span>只看新增</span></label>
       <span class="toolbar-info" id="procInfo"></span>
     </div>
 
@@ -261,8 +277,94 @@
   </div>
 </div>
 
+<!-- ===================== 设置 ===================== -->
+<div class="set-mask" id="setMask">
+  <div class="set-sheet" role="dialog" aria-modal="true" aria-label="设置">
+    <div class="set-head">
+      <h2>设置</h2>
+      <button class="iconbtn" id="setClose" aria-label="关闭">✕</button>
+    </div>
+    <div class="set-body">
+      <div class="set-group">
+        <h3>运行方式</h3>
+        <label class="set-row">
+          <span><b>轻量查看</b><small>只开界面看看：不驻留托盘、不弹通知、不写历史</small></span>
+          <input class="sw" type="checkbox" data-set="lite">
+        </label>
+        <label class="set-row">
+          <span><b>关窗后驻留托盘</b><small>关闭窗口后继续在系统托盘监控</small></span>
+          <input class="sw" type="checkbox" data-set="tray">
+        </label>
+        <label class="set-row">
+          <span><b>高危系统通知</b><small>发现严重/高危进程时弹系统通知</small></span>
+          <input class="sw" type="checkbox" data-set="notify">
+        </label>
+        <label class="set-row">
+          <span><b>记录进程历史</b><small>记住每个进程第一次出现的时间，用于“只看新增”</small></span>
+          <input class="sw" type="checkbox" data-set="history">
+        </label>
+        <label class="set-row">
+          <span><b>低频模式</b><small>进程扫描从 0.2 秒放宽到 3 秒，省电</small></span>
+          <input class="sw" type="checkbox" data-set="lowfreq">
+        </label>
+        <label class="set-row">
+          <span><b>开机自启</b><small>登录 Windows 后自动启动监视器</small></span>
+          <input class="sw" type="checkbox" data-set="autostart">
+        </label>
+      </div>
+
+      <div class="set-group">
+        <h3>每日巡检</h3>
+        <label class="set-row">
+          <span><b>每天生成报告</b><small>到点自动生成一份 HTML 排查报告</small></span>
+          <input class="sw" type="checkbox" data-set="daily_report">
+        </label>
+        <div class="set-row">
+          <span><b>巡检时间</b></span>
+          <input class="set-time" type="time" id="setDailyTime" value="20:00">
+        </div>
+      </div>
+
+      <div class="set-group">
+        <h3>外观</h3>
+        <div class="set-row">
+          <span><b>主题</b><small>跟随系统会随 Windows 深浅色切换</small></span>
+          <div class="seg" id="segTheme">
+            <button data-theme="auto" class="on">跟随系统</button>
+            <button data-theme="light">浅色</button>
+            <button data-theme="dark">深色</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="set-group">
+        <h3>数据</h3>
+        <div class="set-actions">
+          <button class="btn" id="btnExportCsv">导出 CSV</button>
+          <button class="btn" id="btnExportJson">导出 JSON</button>
+        </div>
+      </div>
+
+      <div class="set-foot">
+        <span class="set-note" id="setNote">设置会立即生效</span>
+        <button class="btn danger" id="btnExitApp">退出监视器</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== 命令面板 ===================== -->
+<div class="pal-mask" id="palMask">
+  <div class="pal" role="dialog" aria-modal="true" aria-label="快速搜索">
+    <input id="palInput" type="search" placeholder="搜索进程、路径、PID，或输入命令…" autocomplete="off">
+    <div class="pal-list" id="palList"></div>
+    <div class="pal-foot">↑ ↓ 选择 · Enter 打开 · Esc 关闭 · Ctrl+K 随时唤起</div>
+  </div>
+</div>
+
 <div class="toast-wrap" id="toasts"></div>
 
 <script src="/static/app.js"></script>
+<script src="/static/features.js"></script>
 </body>
 </html>
