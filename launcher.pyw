@@ -10,8 +10,10 @@
 
 from __future__ import annotations
 
+import ctypes
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -57,7 +59,48 @@ def find_browser() -> str:
     return ""
 
 
+def _focus_window(title: str = "银狐进程监视器") -> bool:
+    """已经有原生窗口就把它叫到前面，不重复开。"""
+    try:
+        u = ctypes.windll.user32
+        h = u.FindWindowW(None, title)
+        if h:
+            u.ShowWindow(h, 9)          # SW_RESTORE
+            u.SetForegroundWindow(h)
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def _native_host(port: int) -> bool:
+    """优先用 WinForms + WebView2 原生窗口：没有浏览器外壳，也没有 Edge 黑边。"""
+    if _focus_window():
+        return True
+    host = os.path.join(BASE, "native_host.ps1")
+    if not os.path.isfile(host):
+        return False
+    cands = [shutil.which("pwsh"),
+             r"C:\Program Files\PowerShell\7\pwsh.exe",
+             r"C:\Users\21419\Tools\PowerShell\7.7.0\pwsh.exe"]
+    pwsh = next((c for c in cands if c and os.path.isfile(c)), "")
+    if not pwsh:
+        return False
+    try:
+        subprocess.Popen(
+            [pwsh, "-NoProfile", "-ExecutionPolicy", "Bypass",
+             "-WindowStyle", "Hidden", "-File", host,
+             "-Url", f"http://127.0.0.1:{port}/",
+             "-Icon", os.path.join(DATA, "sentinel.ico")],
+            creationflags=CREATE_NO_WINDOW)
+        return True
+    except Exception:
+        return False
+
+
 def open_window(port: int) -> bool:
+    if _native_host(port):
+        return True
     exe = find_browser()
     if not exe:
         return False

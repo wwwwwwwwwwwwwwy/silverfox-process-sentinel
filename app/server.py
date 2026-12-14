@@ -139,6 +139,8 @@ class Monitor:
         self.artifacts: dict = {}
         self.artifact_findings: list[dict] = []
         self.sig_cache: dict[str, dict] = {}
+        # 签名结果持久化：重启后只校验新增/变化的文件，不再把几百个文件重验一遍
+        self._sig_file = os.path.join(WORKSPACE, "sigcache.json")
         # F-006：签名校验的连续失败次数（path -> 次数）。
         # 失败结果**不进 sig_cache**（否则本会话永不重试），改用这个可恢复的计数：
         # 3 次以内下一轮自动重试，超过后不再重试但会在界面上显示出来。
@@ -210,6 +212,12 @@ class Monitor:
         self._watch_seen: set[str] = set()
         self.watch_busy = False
         self._last_beep = 0.0
+
+        # 恢复上次已校验过的签名结果（按 mtime+size 校验，文件变了自动失效）
+        try:
+            self._load_sig_cache()
+        except Exception:
+            pass
 
     # ------------------------------------------------------------ 主循环
     def start(self):
@@ -972,6 +980,39 @@ class Monitor:
         })
         del self.alerts[200:]
 
+    # ------------------------------------------------------------ 签名缓存
+    def _load_sig_cache(self):
+        try:
+            with open(self._sig_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception:
+            return
+        for path, ent in (data or {}).items():
+            try:
+                st = os.stat(path)
+                if (abs(st.st_mtime - float(ent.get("mtime", 0))) < 0.5
+                        and int(st.st_size) == int(ent.get("size", -1))):
+                    self.sig_cache[path] = ent.get("sig") or {}
+            except Exception:
+                continue
+
+    def _save_sig_cache(self, snapshot: dict):
+        try:
+            out = {}
+            for path, sig in snapshot.items():
+                try:
+                    st = os.stat(path)
+                    out[path] = {"mtime": st.st_mtime, "size": st.st_size,
+                                 "sig": sig}
+                except Exception:
+                    continue
+            tmp = self._sig_file + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(out, f, ensure_ascii=False)
+            os.replace(tmp, self._sig_file)
+        except Exception:
+            pass
+
     # ------------------------------------------------------------ 签名线程
     def _sig_worker(self):
         while self.running:
@@ -989,6 +1030,9 @@ class Monitor:
                 res = winapi.verify_signatures(batch)
                 with self.lock:
                     self.sig_cache.update(res)
+                    _snap = dict(self.sig_cache)
+                if res:
+                    self._save_sig_cache(_snap)
                     for p in batch:
                         if p.lower() not in self.sig_cache:
                             # ⚠️ 失败结果**不写进 sig_cache**，只累加失败计数。
