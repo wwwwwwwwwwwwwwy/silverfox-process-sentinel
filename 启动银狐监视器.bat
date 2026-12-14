@@ -19,9 +19,7 @@ if defined PYW (
   start "" /b pyw -3 "%~dp0watchdog.py"
 )
 
-rem Always open/attach the UI. 启动界面.bat checks for an existing instance:
-rem if the server is already running (window closed), it opens that window
-rem instead of doing nothing. The watchdog has a 12s startup grace so it
-rem won't start a second monitor while this call is booting the first one.
+rem Always open/attach the UI. 启动界面.bat checks for a running instance and
+rem opens that window instead of starting a second monitor.
 call "%~dp0启动界面.bat"
 endlocal

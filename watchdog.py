@@ -96,19 +96,37 @@ def port_open(port: int) -> bool:
         return False
 
 
+def _norm_path_text(s: str) -> str:
+    return os.path.normcase(s).replace("/", "\\")
+
+
 def monitor_process_running() -> bool:
-    """用 psutil 找 app/main.py 进程；没有 psutil 就退回 False（让端口判断兜底）。"""
+    """找**本目录这份** app/main.py 进程。
+
+    2026-12-08 实测的坑：以前只匹配 "app/main.py"，结果 D 盘测试副本
+    （D:\\Temp\\silverfox-dev 的 8899 实例）在跑时，看门狗误以为正式实例
+    还活着；正式端口 8787 已经断了也不拉起，表现为"双击没反应"。
+    现在必须同时包含本程序目录 BASE。
+    """
     try:
         import psutil
     except Exception:
         return False
     me = os.getpid()
+    base = _norm_path_text(BASE)
     try:
-        for p in psutil.process_iter(["pid", "cmdline"]):
-            if p.info.get("pid") == me:
+        for p in psutil.process_iter(["pid"]):
+            if p.pid == me:
                 continue
-            cmd = " ".join(p.info.get("cmdline") or [])
-            if "app" + os.sep + "main.py" in cmd or "app/main.py" in cmd:
+            try:
+                cmd = _norm_path_text(" ".join(p.cmdline() or []))
+            except Exception:
+                # 系统进程会拒绝 OpenProcess；不能因为一个进程读不到
+                # 就中断整轮检测（否则会误判"监视器没在跑"并重复拉起）
+                continue
+            if base not in cmd:
+                continue
+            if "\\app\\main.py" in cmd or "app\\main.py" in cmd:
                 return True
     except Exception:
         pass
@@ -209,8 +227,8 @@ def main():
     was_down = False
     # 启动器会紧接着调用 启动界面.bat。先等 12 秒，避免看门狗和启动器
     # 同时拉起两个 monitor（这是“双开/点不开”的根因之一）。
-    first_check_at = time.time() + 12.0
-    log("启动宽限期 12 秒，等待启动器拉起界面")
+    first_check_at = time.time() + 6.0
+    log("启动宽限期 6 秒，等待启动器拉起界面")
     try:
         while True:
             if os.path.isfile(PAUSE_FILE):

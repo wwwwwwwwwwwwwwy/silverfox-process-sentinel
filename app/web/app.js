@@ -2161,3 +2161,72 @@ document.addEventListener('DOMContentLoaded', () => {
     initLiquidGlass();
   }
 })();
+
+/* ------------------------------------------------------------
+   分段控件滑动指示块（参考 guanmo-ai/ui-moments 的 Tabs 手感）
+   选中项不再硬切背景，白色胶囊滑过去，宽度随文字自适应。
+   ------------------------------------------------------------ */
+(function () {
+  function moveThumb(seg, btn) {
+    const thumb = seg.querySelector(':scope > .seg-thumb');
+    if (!thumb || !btn) return;
+    thumb.style.width = btn.offsetWidth + 'px';
+    thumb.style.transform = 'translateX(' + btn.offsetLeft + 'px)';
+  }
+  function refresh(seg) {
+    if (!seg.querySelector(':scope > .seg-thumb')) {
+      const t = document.createElement('span');
+      t.className = 'seg-thumb';
+      seg.prepend(t);
+      seg.classList.add('has-thumb');
+    }
+    const on = seg.querySelector('button.on');
+    if (on) moveThumb(seg, on);
+  }
+  function init() {
+    document.querySelectorAll('.seg').forEach(refresh);
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => document.querySelectorAll('.seg').forEach(refresh));
+    }
+  }
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('.seg > button');
+    if (!btn) return;
+    const seg = btn.parentElement;
+    // 等业务代码切完 .on 再移动指示块
+    setTimeout(() => refresh(seg), 0);
+  });
+  window.addEventListener('resize', () => {
+    document.querySelectorAll('.seg').forEach(refresh);
+  });
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+
+/* ------------------------------------------------------------
+   键盘操作：分段控件 ←/→，侧边导航 ↑/↓
+   （ui-moments 的约定：交互必须能不用鼠标完成）
+   ------------------------------------------------------------ */
+(function () {
+  document.addEventListener('keydown', (e) => {
+    const horiz = ['ArrowLeft', 'ArrowRight'].includes(e.key);
+    const vert = ['ArrowUp', 'ArrowDown'].includes(e.key);
+    if (!horiz && !vert) return;
+    const btn = e.target.closest && e.target.closest('.seg > button, .tabs > .tab');
+    if (!btn) return;
+    const group = btn.parentElement;
+    if (group.classList.contains('seg') ? !horiz : !vert) return;
+    const items = Array.from(group.children).filter((n) => n.tagName === 'BUTTON');
+    const i = items.indexOf(btn);
+    if (i < 0) return;
+    e.preventDefault();
+    const step = (horiz ? e.key === 'ArrowRight' : e.key === 'ArrowDown') ? 1 : -1;
+    const next = items[(i + step + items.length) % items.length];
+    next.focus();
+    next.click();
+  });
+})();
+

@@ -1,0 +1,97 @@
+/* ============================================================
+   Apple UI layer
+   ------------------------------------------------------------
+   视觉基底由 apple.css 提供（SF Pro / 玻璃材质 / 大圆角 / 柔和阴影）。
+   本文件只做三件事：
+     1. 去掉 macOS 交通灯（红黄绿三个点），窗口控制交给 Windows 原生；
+     2. 用 guanmo-ai/ui-moments 的交互思路补微交互（开关、按压、分段）；
+     3. 修正窗口化后在 Windows 上的细节（双窗口感、滚动条）。
+   ============================================================ */
+
+/* 1. 不要 macOS 的三个点 */
+.traffic{display:none!important}
+.topbar{padding-left:22px!important}
+
+/* 1b. 铺满窗口：去掉壁纸和四周 14px 的深色缝隙，避免"窗口套窗口" */
+html,body{height:100%!important}
+body{
+  padding:0!important;
+  background:#f5f5f7!important;
+}
+body::before{display:none!important}
+.app-window{
+  width:100vw!important;height:100vh!important;
+  margin:0!important;
+  border-radius:0!important;
+  border:none!important;
+  box-shadow:none!important;
+  background:#f5f5f7!important;
+}
+
+/* 2. 交互手感：按下有回弹，而不是瞬间变灰 */
+.btn,.seg button,.pill,.tab,.iconbtn{
+  transition:background .16s ease,color .16s ease,box-shadow .16s ease,
+             transform .18s cubic-bezier(.34,1.56,.64,1);
+}
+.btn:active,.seg button:active,.iconbtn:active{transform:scale(.97)}
+.tab:active{transform:scale(.985)}
+
+/* 3. iOS 式开关：仅看联网 / 仅看有数据传输 */
+.chk input[type=checkbox]{
+  appearance:none;-webkit-appearance:none;
+  width:34px;height:20px;border-radius:1rem;flex:none;margin:0;
+  background:rgba(120,120,128,.24);
+  border:none;cursor:pointer;position:relative;
+  transition:background .22s cubic-bezier(.4,0,.2,1);
+}
+.chk input[type=checkbox]::after{
+  content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;
+  border-radius:50%;background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.22),0 1px 1px rgba(0,0,0,.06);
+  transition:transform .24s cubic-bezier(.34,1.4,.64,1);
+}
+.chk input[type=checkbox]:checked{background:#34c759}
+.chk input[type=checkbox]:checked::after{transform:translateX(14px)}
+.chk input[type=checkbox]:focus-visible{outline:3px solid rgba(0,113,227,.35);outline-offset:2px}
+
+/* 4. 分段控件：白色选中块滑动过去（iOS 手感），不是硬切 */
+.seg{position:relative!important}
+.seg-thumb{
+  position:absolute;top:2px;left:0;height:calc(100% - 4px);
+  border-radius:9px;background:#fff;
+  box-shadow:0 1px 2px rgba(0,0,0,.10),0 1px 4px rgba(0,0,0,.05);
+  transition:transform .34s cubic-bezier(.34,1.3,.64,1),
+             width .3s cubic-bezier(.32,.72,0,1);
+  z-index:0;pointer-events:none;
+}
+.seg.has-thumb button{
+  position:relative;z-index:1;
+  background:transparent!important;
+}
+.seg.has-thumb button.on{
+  background:transparent!important;
+  box-shadow:none!important;
+  color:var(--text)!important;
+}
+.seg.has-thumb button:hover{background:transparent!important}
+
+/* 5. 卡片悬浮与抽屉：用 Apple 的减速曲线，不用线性 */
+.kpi,.seccard,.artcard,.netverdict,.panel.tabpane.active{
+  transition:box-shadow .34s cubic-bezier(.32,.72,0,1),
+             transform .34s cubic-bezier(.32,.72,0,1);
+}
+.kpi:hover{transform:translateY(-2px)}
+.drawer{transition:transform .46s cubic-bezier(.32,.72,0,1)!important}
+.drawer-mask{transition:opacity .3s ease!important}
+.modal{animation:sheetIn .32s cubic-bezier(.32,.72,0,1)}
+@keyframes sheetIn{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+.toast{animation:toastIn .36s cubic-bezier(.32,.72,0,1)}
+@keyframes toastIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+
+/* 6. 滚动条：贴近 macOS 覆盖式细条 */
+::-webkit-scrollbar{width:11px;height:11px}
+::-webkit-scrollbar-thumb{
+  background:rgba(0,0,0,.18);border-radius:8px;
+  border:3px solid transparent;background-clip:content-box;
+}
+::-webkit-scrollbar-thumb:hover{background:rgba(0,0,0,.3);background-clip:content-box;border:3px solid transparent}
