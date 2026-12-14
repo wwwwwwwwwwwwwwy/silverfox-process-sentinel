@@ -249,10 +249,15 @@ def start_monitor():
         log("启动失败：找不到 " + main_py)
         return
     try:
-        subprocess.Popen([pyw, main_py, "--no-window"], cwd=BASE,
-                         creationflags=CREATE_NO_WINDOW,
-                         stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL)
+        # 把服务自己的 stdout/stderr 落到 service.log，崩了/卡了才有据可查
+        log_path = os.path.join(DATA, "service.log")
+        with open(log_path, "a", encoding="utf-8", errors="replace") as lf:
+            lf.write("\n===== %s =====\n" % time.strftime("%Y-%m-%d %H:%M:%S"))
+            lf.flush()
+            subprocess.Popen([pyw, main_py, "--no-window"], cwd=BASE,
+                             creationflags=CREATE_NO_WINDOW,
+                             stdout=lf,
+                             stderr=lf)
         log("已拉起监视器（管理员，无窗口）")
     except Exception as e:
         log("拉起监视器失败：" + repr(e))

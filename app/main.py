@@ -143,6 +143,18 @@ def find_running_instance() -> str | None:
 
 
 def main():
+    # 卡死诊断：每 15 秒把线程栈写进 service-stack.log（不依赖控制台）
+    try:
+        import faulthandler
+        _fh = open(os.path.join(server.WORKSPACE, "service-stack.log"),
+                   "a", encoding="utf-8", errors="replace")
+        _fh.write("\n===== %s =====\n" % time.strftime("%Y-%m-%d %H:%M:%S"))
+        _fh.flush()
+        faulthandler.enable(file=_fh, all_threads=True)
+        faulthandler.dump_traceback_later(15, repeat=True, file=_fh)
+    except Exception:
+        pass
+
     import argparse
     ap = argparse.ArgumentParser(
         prog="银狐进程监视器",
@@ -226,12 +238,14 @@ def main():
         print("错误：找不到可用端口")
         sys.exit(1)
 
+    print("  [start] 初始化服务…", flush=True)
     srv, monitor = server.serve(args.host, port,
                                   proc_interval=max(0.2, args.proc_interval),
                                   artifact_interval=max(10.0, args.artifact_interval),
                                   net_interval=max(0.4, args.net_interval),
                                   net_duration=max(5.0, args.net_duration),
                                   net_enabled=not args.no_net)
+    print("  [start] 服务已绑定", flush=True)
     url = f"http://{args.host}:{port}/"
 
     # 托盘 / 通知 / 每日报告：全部受 settings 开关控制，默认轻量模式不启动
@@ -239,7 +253,9 @@ def main():
         cfg = settings.get()
         eff = settings.effective(cfg)
         if eff.get("lowfreq"):
-            monitor.proc_interval = 3.0
+            monitor.proc_interval = 5.0
+        elif eff.get("lite"):
+            monitor.proc_interval = 2.0
         _pause_file = os.path.join(server.WORKSPACE, "watchdog.pause")
 
         def _pause_and_stop():

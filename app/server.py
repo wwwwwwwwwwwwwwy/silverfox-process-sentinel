@@ -230,9 +230,9 @@ class Monitor:
             traceback.print_exc()
             self.fast_watcher = None
         # 「打开时自动扫描」：启动即开始一轮网络观测，无需用户点任何按钮。
-        if self.netmon is not None:
-            self.netmon.start()
-            self.netmon.start_session(self.net_duration, auto=True)
+        # 网络监控改为懒启动：用户点“重新检查”/打开网络页时才采样。
+        # 启动即采样 120 秒对“只是打开看看”的用户是白耗 CPU。
+        # （netmon 的采样线程由 /api/net/start 首次触发）
 
     def _restore_alerts_from_log(self):
         """把安全类历史事件还原成时间线条目（只还原"重要且低频"的那几类）。
@@ -1033,7 +1033,35 @@ class Monitor:
                 self.sig_busy = False
 
     # ------------------------------------------------------------ 状态输出
-    def state(self) -> dict:
+    def _slim_procs(self) -> list[dict]:
+        """界面只渲染这些字段；报告/详情仍用完整数据。"""
+        out = []
+        for p in self.procs:
+            sig = p.get("signature") or {}
+            conns = p.get("connections") or []
+            finds = p.get("findings") or []
+            out.append({
+                "pid": p.get("pid"), "ppid": p.get("ppid"),
+                "name": p.get("name"), "exe": p.get("exe"),
+                "username": p.get("username"), "parent_name": p.get("parent_name"),
+                "create_time": p.get("create_time"),
+                "cmdline_str": (p.get("cmdline_str") or "")[:512],
+                "score": p.get("score"), "level": p.get("level"),
+                "new": p.get("new"), "whitelisted": p.get("whitelisted"),
+                "signature": {"kind": sig.get("kind"), "cn": sig.get("cn"),
+                              "signer": sig.get("signer")},
+                "connections": [{"status": c.get("status"),
+                                 "raddr": c.get("raddr"),
+                                 "rip": c.get("rip")} for c in conns],
+                "findings": [{"rule_id": f.get("rule_id"),
+                              "severity": f.get("severity"),
+                              "title": f.get("title"),
+                              "evidence": (f.get("evidence") or "")[:300]}
+                             for f in finds],
+            })
+        return out
+
+    def state(self, slim: bool = False) -> dict:
         # 先取网络快照再进 self.lock —— 锁序要求，不能反过来（见 __init__ 的约定）。
         net = self.netmon.snapshot() if self.netmon is not None else None
         with self.lock:
@@ -1141,7 +1169,7 @@ class Monitor:
                 "watch_state": self.watch_result or {"findings": [], "targets": [], "stats": {}},
                 "auditlog": auditlog.stats(),
                 "net": net,
-"processes": self.procs,
+"processes": self._slim_procs() if slim else self.procs,
                 "artifacts": af,
                 # 走 _alerts_for_ui：历史条目若"已恢复"会被标出来，
                 # 界面据此降级显示且不计入「发现的问题」。
@@ -1303,9 +1331,14 @@ class Handler(BaseHTTPRequestHandler):
             pass
         try:
             if self.monitor is not None:
-                # 默认 1 秒；200ms 的 fastwatch 负责补短命进程，
-                # 不需要全量扫描 5Hz（实测 159ms/轮，等于连续扫）。
-                self.monitor.proc_interval = 3.0 if eff.get("lowfreq") else 1.0
+                # 轻量 2 秒 / 常驻 1 秒 / 低频 5 秒；
+                # 200ms 的 fastwatch 负责补短命进程，不需要全量 5Hz。
+                if eff.get("lowfreq"):
+                    self.monitor.proc_interval = 5.0
+                elif eff.get("lite"):
+                    self.monitor.proc_interval = 2.0
+                else:
+                    self.monitor.proc_interval = 1.0
         except Exception:
             pass
         return "；".join(notes)
@@ -1451,7 +1484,8 @@ class Handler(BaseHTTPRequestHandler):
             # 穿越校验在 _file 内完成（realpath 前缀锚定），这里只做拼接
             self._file(os.path.normpath(os.path.join(WEB_DIR, rel)))
         elif p == "/api/state":
-            self._json(m.state())
+            slim = q.get("slim", ["0"])[0] in ("1", "true")
+            self._json(m.state(slim=slim))
         elif p == "/api/settings":
             cfg = settings.get()
             self._json({"settings": cfg,
@@ -1825,6 +1859,9 @@ class Handler(BaseHTTPRequestHandler):
                 # ⚠️ 加固（2026-10-13，对抗测试 F-106）：消息必须用**实际生效值**。
                 #    start_session 内部同样会钳制到 [5, 7200]，用原始 dur 拼消息
                 #    会出现"说 5.3 分、实际 5.0 分"这类说得和做的不一致。
+                # 懒启动：第一次开始网络观测时才把采样线程拉起来
+                if not getattr(m.netmon, "started", False):
+                    m.netmon.start()
                 real = m.netmon.start_session(dur)
                 eff = (real or {}).get("duration", dur) if isinstance(real, dict) else dur
                 self._json({"ok": True,

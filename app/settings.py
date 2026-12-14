@@ -26,7 +26,8 @@ DEFAULTS = {
     "history": True,         # 记录进程首次/最近出现时间
     "autostart": False,      # 开机自启
     "theme": "auto",         # auto / light / dark
-    "lowfreq": False,        # 低频模式：进程扫描从 0.2s 放宽到 3s
+    "poll_ms": 2000,         # 页面刷新频率（1s / 2s / 5s）
+    "lowfreq": False,        # 低频模式：进程扫描放宽到 5s
     "daily_report": False,   # 每天定时生成一份报告
     "daily_time": "20:00",
     "mutes": {},             # 进程名 -> 静音到期时间戳
@@ -45,6 +46,11 @@ def _coerce(cfg: dict) -> dict:
         out[k] = bool(out.get(k))
     if out.get("theme") not in _VALID_THEME:
         out["theme"] = "auto"
+    try:
+        pm = int(out.get("poll_ms") or 2000)
+    except Exception:
+        pm = 2000
+    out["poll_ms"] = pm if pm in (1000, 2000, 5000) else 2000
     t = str(out.get("daily_time") or "20:00")
     try:
         hh, mm = t.split(":")

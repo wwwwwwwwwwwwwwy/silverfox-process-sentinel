@@ -139,7 +139,8 @@ class Tray:
         self._thread = threading.Thread(target=self._run, daemon=True,
                                         name="tray")
         self._thread.start()
-        self._ready.wait(4.0)
+        # 最多等 0.5 秒：托盘初始化再慢也不能把服务主线程拖住
+        self._ready.wait(0.5)
         return self.hwnd is not None
 
     def stop(self):

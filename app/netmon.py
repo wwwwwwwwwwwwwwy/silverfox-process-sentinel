@@ -372,6 +372,7 @@ class NetMonitor:
         self._alerted: set[str] = set()
 
         self.running = True
+        self.started = False
         self.tick = 0
         self.sample_ms = 0
         self.last_error = ""
@@ -391,6 +392,7 @@ class NetMonitor:
 
     # ------------------------------------------------------------ 生命周期
     def start(self):
+        self.started = True
         self.estats_ok = netapi.available()
         if not self.estats_ok:
             self.estats_note = f"采集接口不可用：{netapi.load_error()}"

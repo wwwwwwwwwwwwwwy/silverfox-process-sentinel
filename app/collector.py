@@ -47,6 +47,10 @@ _denied_this_round = 0
 _CACHE_LIMIT = 20000
 
 
+_CURRENT_USER = (os.environ.get("USERNAME")
+                 or os.environ.get("USER") or "")
+
+
 def _in_system_dir(path: str) -> bool:
     """判断可执行文件是否位于 Windows 系统目录。
     用途：只有"名字在受保护名单里 **且** 确实住在 System32/SysWOW64"才跳过 cmdline。
@@ -80,7 +84,10 @@ def _cache_put(d: dict, k, v):
 #   2. cmdline 按 (pid, create_time) 缓存，每个进程一生只取一次；
 #      每轮只允许花掉一个时间预算，避免新进程爆发时卡住主循环
 #   3. num_threads / status 挪到详情视图按需获取（status 原本根本没被用到）
-FAST_ATTRS = ["pid", "ppid", "name", "exe", "username", "create_time"]
+# ⚠️ 不要把 username 放进 FAST_ATTRS：psutil 对受保护进程（PPL/安全隔离）
+# 取 token 用户名时会卡住（实测把整个进程扫�?连带 HTTP 线程一起冻住）。
+# 用户名改成按路径推断，见下方 username 字段。
+FAST_ATTRS = ["pid", "ppid", "name", "exe", "create_time"]
 # ⚠️ FAST_ATTRS 里**不允许**再出现 memory_info / num_threads / status / cmdline。
 #    2026-10-07 实测（本机 344 个进程，非管理员）：每轮快照的耗时构成是
 #        pid/name/exe/create_time  约 2 ms
@@ -281,7 +288,9 @@ def collect_processes(sig_cache: dict[str, dict] | None = None) -> list[dict]:
             "cmdline_str": " ".join(cmd),
             "cmdline_loaded": loaded,
             "cmdline_denied": denied,
-            "username": info.get("username") or "",
+            # 用户态程序默认是当前登录用户；系统目录里的进程留空，
+            # 避免 psutil 取 token 时被 PPL 进程卡死。
+            "username": _CURRENT_USER if (exe and not _in_system_dir(exe)) else "",
             "parent_name": "",          # 下面统一回填
             "create_time": ct,
             "rss_mb": round((mi.rss / 1048576) if mi else 0, 1),

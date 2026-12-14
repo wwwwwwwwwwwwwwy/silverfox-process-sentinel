@@ -52,6 +52,12 @@
     qa('#segTheme button').forEach((b) => {
       b.classList.toggle('on', b.dataset.theme === (S.theme || 'auto'));
     });
+    qa('#segPoll button').forEach((b) => {
+      b.classList.toggle('on', Number(b.dataset.poll) === (S.poll_ms || 2000));
+    });
+    if (S.poll_ms) {
+      try { POLL_MS = S.poll_ms; } catch (e) {}
+    }
     const cn = q('#chkNew');
     if (cn && EFF) {
       cn.disabled = !EFF.history;
@@ -84,6 +90,10 @@
     if (!m) return;
     m.classList.add('show');
     loadSettings();
+    // 面板在 display:none 时量不到宽度，显示后重算分段控件的滑块
+    setTimeout(() => {
+      try { if (window.refreshSegThumbs) window.refreshSegThumbs(); } catch (e) {}
+    }, 30);
   }
   function closeSet() {
     const m = q('#setMask');
@@ -212,6 +222,14 @@
 
     qa('#segTheme button').forEach((b) => {
       b.addEventListener('click', () => save({ theme: b.dataset.theme }));
+    });
+    qa('#segPoll button').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const r = await save({ poll_ms: Number(b.dataset.poll) });
+        if (r) {
+          try { POLL_MS = Number(b.dataset.poll); } catch (e) {}
+        }
+      });
     });
 
     const csv = q('#btnExportCsv');

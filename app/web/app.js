@@ -576,6 +576,8 @@ function setLang(l) {
 let STATE = null;
 let SORT = { key: 'score', dir: -1 };
 let FILTER = { q: '', level: 'all', onlyConn: false };
+/* 页面刷新间隔（毫秒），由设置里的“性能”控制；默认 2 秒 */
+let POLL_MS = 2000;
 /* 进程表视图：树形（按 PPID）/ 同名合并 / 只看新增 */
 const VIEW = { tree: false, merge: false, newOnly: false };
 const TREE_COLLAPSED = new Set();
@@ -641,7 +643,7 @@ async function poll() {
   if (document.hidden) return;
   let st;
   try {
-    const r = await fetch('/api/state');
+    const r = await fetch('/api/state?slim=1');
     st = await r.json();
   } catch (e) {
     $('#pillStatus').className = 'pill bad';
@@ -2275,7 +2277,6 @@ document.addEventListener('DOMContentLoaded', () => {
      一旦某轮请求耗时超过间隔，setInterval 会让请求不断堆积、越滚越慢
      （表现为界面越用越卡，而服务端看起来一切正常）。
      自调度的语义是"上一轮结束之后再等 N 毫秒" —— 永远不会重叠。 */
-  const POLL_MS = 1000;
   (function pollLoop() {
     poll().then(() => setTimeout(pollLoop, POLL_MS),
                 () => setTimeout(pollLoop, POLL_MS));
@@ -2337,6 +2338,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const on = seg.querySelector('button.on');
     if (on) moveThumb(seg, on);
   }
+  // 设置面板是 display:none，打开后要重算一次滑块宽度
+  window.refreshSegThumbs = () => document.querySelectorAll('.seg').forEach(refresh);
   function init() {
     document.querySelectorAll('.seg').forEach(refresh);
     if (document.fonts && document.fonts.ready) {
