@@ -142,18 +142,15 @@ def main() -> int:
         os.remove(os.path.join(DATA, "watchdog.pause"))
     except Exception:
         pass
-    port = read_port()
+    port = read_port() or 8787
+    if _focus_window():
+        return 0
+    # 服务没起来也先把窗口开出来：窗口里显示“正在启动服务”，
+    # 宿主每秒看一次 runtime_port.txt，服务好了自动导航。
     if not ping(port):
         start_task()
-        for _ in range(150):
-            time.sleep(0.2)
-            port = read_port()
-            if ping(port):
-                break
-    if ping(port):
-        open_window(port)
-        return 0
-    return 1
+    open_window(port)
+    return 0
 
 
 if __name__ == "__main__":
