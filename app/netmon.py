@@ -824,11 +824,20 @@ class NetMonitor:
                 if (f.get("rule_id") or "").startswith("X")]
         mod_ioc = any(f.get("rule_id") == "X001" for f in x_fs)
         mod_disguised = any(f.get("rule_id") == "X002" for f in x_fs)
-        mod_sideload = any(f.get("rule_id") == "X003" for f in x_fs)
+        mod_sideload = any(f.get("rule_id") in ("X003", "X004", "X005", "X006") for f in x_fs)
+        # 签名有效的侧加载（X004 系统同名 DLL / X006 公共可写目录 DLL）同样是强信号：
+        # 这两条正是为了补「黑 DLL 签名有效 → X003 静默」的盲区而加的。
+        mod_signed_sideload = any(f.get("rule_id") in ("X004", "X006") for f in x_fs)
         if mod_ioc:
             mod_summary = "加载银狐 IOC 模块"
         elif mod_disguised:
             mod_summary = "加载伪装扩展名的可执行模块"
+        elif any(f.get("rule_id") == "X004" for f in x_fs):
+            mod_summary = "同目录 DLL 占用系统组件名（签名有效）"
+        elif any(f.get("rule_id") == "X006" for f in x_fs):
+            mod_summary = "从公共可写目录加载未签名 DLL"
+        elif any(f.get("rule_id") == "X005" for f in x_fs):
+            mod_summary = "同目录 DLL 签发主体与主程序不一致"
         elif mod_sideload:
             mod_summary = "疑似白加黑侧加载（同目录未签名 DLL）"
         else:
@@ -841,7 +850,8 @@ class NetMonitor:
                          else "medium" if "medium" in sevs else "low")
         # 强信号才自动升级网络风险，避免把「绿色软件自带未签名 DLL」误判为高危：
         # 强信号 = 命中 IOC 模块 / 伪装模块 / 命中侧加载提示名单（X003 判 critical）。
-        mod_strong = mod_ioc or mod_disguised or (mod_sideload and mod_level == "critical")
+        mod_strong = (mod_ioc or mod_disguised or mod_signed_sideload
+                      or (mod_sideload and mod_level == "critical"))
 
         # ---- 生成规则命中
         findings: list[dict] = []

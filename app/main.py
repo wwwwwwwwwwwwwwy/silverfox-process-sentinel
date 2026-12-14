@@ -177,6 +177,16 @@ def main():
                     help="关闭网络心跳检测（只做进程/制品检测）")
     args = ap.parse_args()
 
+    if not args.verify_only:
+        # 清理历史实例遗留的校验子进程（否则新实例会把它们当高危进程报出来）
+        try:
+            import winapi
+            _n = winapi.sweep_orphan_helpers()
+            if _n:
+                print(f"已清理 {_n} 个历史遗留的校验子进程")
+        except Exception:
+            pass
+
     if args.verify_only:
         import integrity
         # 加固：GBK 控制台（chcp 936）下打印 ⚠️ 等字符会抛 UnicodeEncodeError，

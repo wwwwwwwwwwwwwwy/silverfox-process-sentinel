@@ -286,5 +286,12 @@ SIDELOAD_DLL_HINTS = [
     "duser.dll", "lz32.dll", "npwzwmc64.dll", "XPSPLOG.dll",
     "UxEnhance64.dll", "scuttled.dll",
 ]
+# 系统组件**专有**名（X004 用）：正常软件不会在自己目录放一份，放了就是 DLL 搜索
+# 顺序劫持。必须和上面的 SIDELOAD_DLL_HINTS 分开 —— 后者含 libcurl.dll /
+# jcapture.dll 这类正规软件也会自带的名字（实测 FreeCAD / 爱思助手 / 电信客户端
+# 各自带一份 libcurl.dll），只能用来给「未签名」的 DLL 加权，不能给签名有效的定罪。
+SIDELOAD_SYSTEM_NAMES = [
+    "version.dll", "duser.dll", "lz32.dll", "XPSPLOG.dll", "UxEnhance64.dll",
+]
 # 银狐文件类型伪装扩展名（实际为 PE/加密载荷）
 DISGUISED_EXTENSIONS = [".jpg", ".png", ".dat", ".db", ".tb", ".ini", ".ico", ".xml", ".log", ".tmp"]

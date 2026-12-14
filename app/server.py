@@ -755,7 +755,7 @@ class Monitor:
         # ② netmon 的 _analyze_flow 能稳定读到白加黑信号，网络页不闪烁。
         ioc = any(f.get("rule_id") == "X001" for f in extra)
         disguised = any(f.get("rule_id") == "X002" for f in extra)
-        sideload = any(f.get("rule_id") == "X003" for f in extra)
+        sideload = any(f.get("rule_id") in ("X003", "X004", "X005", "X006") for f in extra)
         sevs = [f.get("severity") for f in extra]
         level = ("critical" if "critical" in sevs
                  else "high" if "high" in sevs
@@ -764,6 +764,12 @@ class Monitor:
             summary = "加载银狐 IOC 模块"
         elif disguised:
             summary = "加载伪装扩展名的可执行模块"
+        elif any(f.get("rule_id") == "X004" for f in extra):
+            summary = "同目录 DLL 占用系统组件名（签名有效）"
+        elif any(f.get("rule_id") == "X006" for f in extra):
+            summary = "从公共可写目录加载未签名 DLL"
+        elif any(f.get("rule_id") == "X005" for f in extra):
+            summary = "同目录 DLL 签发主体与主程序不一致"
         elif sideload:
             summary = "疑似白加黑侧加载（同目录未签名 DLL）"
         else:
@@ -2009,6 +2015,12 @@ _RULE_DOC = [
     ("X001", "加载银狐 IOC 模块", "critical", "内存模块命中"),
     ("X002", "加载伪装扩展名的可执行模块", "critical", "内存中 PE 伪装"),
     ("X003", "疑似白加黑侧加载", "high", "进程目录下的未签名 DLL"),
+    ("X004", "同目录 DLL 占用系统组件名（签名有效）", "high",
+     "黑 DLL 签名有效时 X003 静默，靠系统组件同名位置识别"),
+    ("X005", "同目录 DLL 与主程序签发主体不一致", "low",
+     "签名有效的白加黑：黑 DLL 的签发主体与主程序不同"),
+    ("X006", "从公共可写目录加载未签名 DLL", "high",
+     "宿主在白名单目录、载荷在 Public / Temp / Downloads"),
     ("N001", "外联呈现周期性心跳", "high",
      "连接建立或数据突发的间隔高度规律（低抖动）—— C2 心跳的典型时间特征"),
     ("N002", "连接已知银狐 C2 地址（网络会话层）", "critical",

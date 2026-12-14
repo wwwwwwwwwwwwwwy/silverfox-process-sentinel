@@ -577,6 +577,17 @@ def is_own_aux_process(proc: dict, ctx: dict) -> bool:
         if not ct or not oct_ or abs(ct - oct_) < 1.5:
             return True
 
+    # 本工具自己的原生窗口宿主：launcher 拉起后父进程已退出，父链判据失效；
+    # 命令行里是安装目录下的 native_host.ps1（纯窗口脚本，不是攻击面）。
+    try:
+        import paths
+        host = os.path.normcase(os.path.join(paths.PROGRAM_DIR, "native_host.ps1"))
+        cmd = os.path.normcase(proc.get("cmdline_str") or "")
+        if "native_host.ps1" in cmd and host in cmd:
+            return True
+    except Exception:
+        pass
+
     by_pid = ctx.get("by_pid") or {}
     cur = proc.get("ppid") or 0
     for _ in range(6):
@@ -1649,6 +1660,11 @@ def deep_scan_process(proc: dict, ctx: dict):
     pending_sigs: list[str] = []
     if ctx.get("self_pid") and proc.get("ppid") == ctx["self_pid"]:
         return fs, pending_sigs
+    # 本工具自己的辅助进程（签名校验 pwsh、原生窗口宿主）不参与深度扫描：
+    # 否则 pwsh 目录里那堆 System.*.dll 会被 X005 记上一笔（实测：窗口宿主 8596
+    # 和校验子进程都被判了"签发主体不一致"）。
+    if is_own_aux_process(proc, ctx):
+        return fs, pending_sigs
     try:
         detail = collector.enrich_process(proc["pid"])
     except Exception:
@@ -1658,6 +1674,13 @@ def deep_scan_process(proc: dict, ctx: dict):
     ioc_mods: list[str] = []
     disguised_mods: list[str] = []
     sideload: list[str] = []
+    # 签名**有效**的同目录 DLL。这是原 X003 的盲区：X003 只在签名不可信时定罪，
+    # 而银狐可以用一张合法但无关的证书给黑 DLL 签名（或直接搬一个系统组件的拷贝），
+    # Authenticode 全绿 → 旧逻辑零告警。实测：同目录放微软签名的 version.dll，静默通过。
+    own_signed: list[tuple[str, dict]] = []
+    # 非自身目录、但位于 Public / Temp / Downloads 等强可写目录的未签名 DLL
+    # （宿主在白名单目录、载荷在别处的落地方式，旧逻辑完全不看）
+    foreign_untrusted: list[str] = []
 
     for m in detail.get("modules", []):
         mp = m.get("path", "")
@@ -1685,6 +1708,57 @@ def deep_scan_process(proc: dict, ctx: dict):
                 pending_sigs.append(mp)
             elif sig.get("kind") in UNTRUSTED_KINDS:
                 sideload.append(mp)
+            elif sig.get("kind") == "ok":
+                own_signed.append((mp, sig))
+            continue
+
+        # X006：从**别人家的**强可写目录加载 DLL（宿主在白名单目录、载荷在 Public/Temp）
+        if ext == ".dll" and not in_real_system_dirs(mp):
+            if in_dirs(os.path.dirname(mp), iocs.WRITABLE_DIRS_STRONG):
+                sig = ctx["sig_cache"].get(mp.lower())
+                if sig is None:
+                    pending_sigs.append(mp)
+                elif sig.get("kind") in UNTRUSTED_KINDS:
+                    foreign_untrusted.append(mp)
+
+    # ---- 签名有效场景的补充判定（X004 / X005）
+    host_exe = proc.get("exe") or ""
+    host_sig = ctx["sig_cache"].get(host_exe.lower()) if host_exe else None
+    host_cn = ((host_sig or {}).get("cn") or "").strip()
+    if host_exe and own_signed and (host_sig is None
+                                    or (host_sig.get("kind") == "ok" and not host_cn)):
+        pending_sigs.append(host_exe)     # 需要主程序签名才能比对签发主体
+    # X004 只认**系统组件专有名**（version / duser / lz32 / XPSPLOG / UxEnhance64）：
+    # libcurl.dll、jcapture.dll 这类名字正规软件也会自带（实测 FreeCAD / 爱思助手 /
+    # 电信客户端就各带了一份 libcurl.dll），拿它们定罪会直接制造误报。
+    sys_names = {n.lower() for n in iocs.SIDELOAD_SYSTEM_NAMES}
+    signed_hint: list[tuple[str, dict]] = []
+    for mp, s in own_signed:
+        if os.path.basename(mp).lower() not in sys_names:
+            continue
+        cn_m = (s.get("cn") or "").strip()
+        # 厂商自带同主体副本（自己签的 version.dll）放过，避免误伤
+        if host_cn and cn_m and cn_m.lower() == host_cn.lower():
+            continue
+        signed_hint.append((mp, s))
+    signer_mismatch: list[tuple[str, str]] = []
+    # Microsoft / .NET 签发的运行库（msvcp140 / vcruntime140 / System.*.dll 等）被大量
+    # 软件随包自带，签发主体天然和主程序不同，不构成旁证。
+    # 实测（2026-12-14）：pwsh 目录下 78 个 System.*.dll 由 ".NET" 签发，
+    # 主程序是 "Microsoft Corporation"，不排除会把 PowerShell 自己刷成中危。
+    _ms_cn = {"microsoft windows", "microsoft corporation",
+              ".net", ".net foundation", "dotnet foundation"}
+    if host_sig and host_sig.get("kind") == "ok" and host_cn:
+        for mp, s in own_signed:
+            cn = (s.get("cn") or "").strip()
+            if not cn or cn.lower() in _ms_cn:
+                continue
+            # Microsoft 体系下的子品牌（"Microsoft 3rd Party Application Component"
+            # 等）同样是随包组件，如 PowerShell 自带的 Newtonsoft.Json / CodeAnalysis。
+            if cn.lower().startswith("microsoft"):
+                continue
+            if cn.lower() != host_cn.lower():
+                signer_mismatch.append((mp, cn))
 
     if ioc_mods:
         fs.append(finding("X001", f"加载银狐 IOC 模块：{os.path.basename(ioc_mods[0])}",
@@ -1735,4 +1809,33 @@ def deep_scan_process(proc: dict, ctx: dict):
              "因此本条只作中危提示。请核对：① 该 DLL 是否为该软件自带（看安装包/版本目录）；"
              "② 该软件近期是否有异常外联（网络页会给出结论）。"
              "确认无误后可在「安全状态 → 已知项」中一键忽略。")))
+    if signed_hint:
+        names = "、".join(sorted({os.path.basename(p) for p, _ in signed_hint}))
+        cn0 = (signed_hint[0][1].get("cn") or "未知主体")
+        fs.append(finding(
+            "X004", f"同目录 DLL 占用系统组件名且签名有效（{names}）", "high", 80, "process",
+            f"{proc['name']} 从自身目录（{proc.get('dir','')}）加载了与系统组件同名的 DLL：\n"
+            + "\n".join(f"{p}　签发：{s.get('cn') or '?'}" for p, s in signed_hint[:6]),
+            f"`{names}` 这类模块本应由 System32 提供，合法软件几乎不会在自身目录再带一份。"
+            f"该 DLL 的签名是**有效**的（{cn0}），所以不会触发「同目录未签名 DLL」判定 ——"
+            "这正是签名白加黑的盲区：黑 DLL 只要有一张能过校验的证书，X003 就完全静默。"
+            "请核对签发主体是否就是该软件厂商；若软件目录里凭空出现同名系统 DLL，按恶意处置。"))
+    if signer_mismatch:
+        fs.append(finding(
+            "X005", f"同目录 DLL 与主程序签发主体不一致（{len(signer_mismatch)} 个）",
+            "low", 35, "process",
+            f"{proc['name']}（主程序签发：{host_cn}）从自身目录加载了由其它主体签发的 DLL：\n"
+            + "\n".join(f"{p}　签发：{cn}" for p, cn in signer_mismatch[:6]),
+            "白加黑常见形态是「白文件 + 黑 DLL」。黑 DLL 用一张合法证书签名时，"
+            "签名校验全绿、X003 不会触发，只剩「签发主体和主程序对不上」这条旁证。"
+            "正规软件也会捆绑第三方组件（如 VC 运行库，Microsoft 签发），因此本条只作中危提示："
+            "请核对该 DLL 是否随该软件一起安装、版本是否与软件匹配。"))
+    if foreign_untrusted:
+        fs.append(finding(
+            "X006", "从公共可写目录加载未签名 DLL", "high", 72, "process",
+            f"{proc['name']}（{proc.get('dir','')}）加载了位于公共可写目录的未签名 DLL：\n"
+            + "\n".join(foreign_untrusted[:6]),
+            "进程自身不在该目录，却从 Public / Temp / Downloads 加载未签名 DLL ——"
+            "「白文件在明处、黑 DLL 在暗处」的典型落地方式，旧逻辑只查进程自身目录，看不到这一层。"
+            "请核对该 DLL 的来源；若该进程是刚启动的陌生程序，优先断网再查。"))
     return fs, pending_sigs

@@ -82,8 +82,17 @@ def _find_powershell() -> str:
       2. **真实安装路径优先于「应用执行别名」** —— 原因见 _resolve_pwsh_from_store。
       3. 别名只作次选，系统自带 powershell.exe 兜底。
     """
+    # 本机 PATH 里的真实 pwsh（如 C:\Users\...\tools\PowerShell\7.7.0\pwsh.exe）
+    # 必须排在 Store 包之前：Store 版的激活会经过 broker，真身进程的父进程
+    # 不是本工具 → is_own_aux_process 的父链判据失效 → 自己的签名校验子进程
+    # 被 P010B+P011 报成 72.5 高危（实测）。直接子进程才能被准确排除。
+    import shutil
+    which_pwsh = shutil.which("pwsh") or ""
+    if "windowsapps" in which_pwsh.lower():
+        which_pwsh = ""
     cands = [
         os.path.expandvars(r"%ProgramFiles%\PowerShell\7\pwsh.exe"),
+        which_pwsh,
         _resolve_pwsh_from_store(),
         os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe"),
         os.path.expandvars(r"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"),
@@ -143,6 +152,45 @@ _PS_PREAMBLE = (
     "$ProgressPreference='SilentlyContinue';"
     "try{[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false)}catch{};"
 )
+# 本工具校验子进程的指纹：-EncodedCommand 的 base64 前缀（前 48 字符足够唯一）。
+# ⚠️ 不能拿明文 `$ErrorActionPreference` 去匹配命令行 —— 脚本是 base64 传的，
+#    命令行里根本没有明文（2026-12-14 实测：按明文匹配，2 个残留子进程一个都没杀掉）。
+_PREAMBLE_B64 = base64.b64encode(_PS_PREAMBLE.encode("utf-16-le")).decode("ascii")[:48]
+
+
+def sweep_orphan_helpers() -> int:
+    """结束**历史实例**遗留的校验子进程，返回清理个数。
+
+    为什么需要：服务被强杀（升级、任务管理器结束、计划任务 Stop）时，正在跑的
+    pwsh 校验子进程可能既不在 Job 里、也不在新实例的 _OWN_CHILDREN 登记表里，
+    于是命令行带着 -EncodedCommand 挂在那里 —— 新实例按 P010B + P011 把它判成
+    72.5 分高危，用户看到的就是"监视器自己在报警"（2026-12-14 实际发生：
+    两个 18:33 启动的 pwsh 挂了两个半小时）。启动时清一次，从源头消掉这类误报。
+    """
+    killed = 0
+    try:
+        import psutil
+    except Exception:
+        return 0
+    own = set(_OWN_CHILDREN)
+    try:
+        it = psutil.process_iter(["pid", "name", "cmdline"])
+    except Exception:
+        return 0
+    for p in it:
+        try:
+            if (p.info.get("name") or "").lower() != "pwsh.exe":
+                continue
+            if p.pid in own:
+                continue
+            cl = " ".join(p.info.get("cmdline") or [])
+            if _PREAMBLE_B64 not in cl:
+                continue
+            p.kill()
+            killed += 1
+        except Exception:
+            continue
+    return killed
 
 # ---------------------------------------------------------------- 子进程随父退出
 # 为什么需要 Job Object：
