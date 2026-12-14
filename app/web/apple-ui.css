@@ -121,10 +121,11 @@ body::before{display:none!important}
   position:fixed;inset:0;z-index:80;
   background:rgba(0,0,0,.30);
   -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
-  opacity:0;pointer-events:none;transition:opacity .22s ease;
-  display:grid;place-items:center;
+  display:none;place-items:center;
 }
-.set-mask.show{opacity:1;pointer-events:auto}
+/* 用 display 控制显隐：不依赖 opacity 过渡。
+   有些显卡/远程桌面下过渡不推进，会表现为“点了没反应”。 */
+.set-mask.show{display:grid}
 .set-sheet{
   width:min(560px,92vw);max-height:90vh;
   background:rgba(255,255,255,.97);
@@ -172,11 +173,10 @@ body::before{display:none!important}
   position:fixed;inset:0;z-index:85;
   background:rgba(0,0,0,.26);
   -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
-  opacity:0;pointer-events:none;transition:opacity .18s ease;
-  display:flex;align-items:flex-start;justify-content:center;
+  display:none;align-items:flex-start;justify-content:center;
   padding-top:12vh;
 }
-.pal-mask.show{opacity:1;pointer-events:auto}
+.pal-mask.show{display:flex}
 .pal{
   width:min(620px,92vw);
   background:rgba(255,255,255,.98);

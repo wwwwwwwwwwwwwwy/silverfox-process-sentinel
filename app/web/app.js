@@ -706,7 +706,17 @@ function render() {
   // 版本号常显：本机可能存在多份副本，"我看到的是哪一版"
   // 是排查一切问题的第一步（实测用户就是因为跑着旧副本而以为功能坏了）。
   const bv = $('#brandVer');
-  if (bv) bv.textContent = sec.app_version ? '  ·  v' + sec.app_version : '';
+  if (bv) {
+    // 升级后旧窗口不会自己刷新，齿轮/新功能会“点了没反应”。
+    // 发现页面版本和服务端版本不一致就自动重载一次。
+    const shown = (bv.textContent.match(/v([\d.]+)/) || [])[1];
+    if (shown && sec.app_version && shown !== sec.app_version && !window.__verReloaded) {
+      window.__verReloaded = true;
+      location.reload();
+      return;
+    }
+    bv.textContent = sec.app_version ? '  ·  v' + sec.app_version : '';
+  }
 
   /* KPI */
   const netSum = (STATE.net || {}).summary || {};
@@ -1929,6 +1939,18 @@ function closeModal(v) {
 
 /* ---------------------------- 事件绑定 */
 document.addEventListener('DOMContentLoaded', () => {
+
+  /* 设置面板兜底：即使 features.js 没加载，齿轮也能打开/关闭 */
+  const _gear = document.getElementById('btnSettings');
+  const _setMask = document.getElementById('setMask');
+  if (_gear && _setMask) {
+    _gear.addEventListener('click', () => _setMask.classList.add('show'));
+    const _sc = document.getElementById('setClose');
+    if (_sc) _sc.addEventListener('click', () => _setMask.classList.remove('show'));
+    _setMask.addEventListener('click', (e) => {
+      if (e.target === _setMask) _setMask.classList.remove('show');
+    });
+  }
 
   /* 语言初始化：先把静态文案按当前语言填好，再开始渲染 */
   rebuildLevels();

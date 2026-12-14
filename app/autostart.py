@@ -1,21 +1,36 @@
 # -*- coding: utf-8 -*-
 """开机自启：在用户的「启动」文件夹放一个快捷方式。
 
-不写注册表、不需要管理员，删掉快捷方式就恢复原状。
+指向 launcher.pyw（pythonw 运行，无黑框）；launcher 再触发计划任务，
+所以开机也是管理员权限、无 UAC、无控制台窗口。
 """
 
 from __future__ import annotations
 
 import os
 import subprocess
+import sys
 
 import paths
 
 CREATE_NO_WINDOW = 0x08000000
-LAUNCHER = os.path.join(paths.PROGRAM_DIR, "启动银狐监视器.bat")
+LAUNCHER = os.path.join(paths.PROGRAM_DIR, "launcher.pyw")
 STARTUP = os.path.join(os.environ.get("APPDATA") or "",
                        r"Microsoft\Windows\Start Menu\Programs\Startup")
 LNK = os.path.join(STARTUP, "SilverFoxSentinel.lnk")
+ICON = os.path.join(paths.DATA_DIR, "sentinel.ico")
+
+
+def _pythonw() -> str:
+    try:
+        with open(os.path.join(paths.PROGRAM_DIR, "python_path.txt"),
+                  "r", encoding="utf-8") as f:
+            p = (f.read() or "").strip()
+        if p and os.path.isfile(p):
+            return p
+    except Exception:
+        pass
+    return sys.executable
 
 
 def enabled() -> bool:
@@ -34,14 +49,16 @@ def _ps(script: str, timeout: float = 25.0):
 
 def enable() -> tuple[bool, str]:
     if not os.path.isfile(LAUNCHER):
-        return False, "找不到启动器：" + LAUNCHER
+        return False, "找不到启动入口：" + LAUNCHER
     os.makedirs(STARTUP, exist_ok=True)
     q = lambda s: "'" + str(s).replace("'", "''") + "'"
     script = (
         "$s=(New-Object -ComObject WScript.Shell).CreateShortcut(" + q(LNK) + ");"
-        "$s.TargetPath=" + q(LAUNCHER) + ";"
+        "$s.TargetPath=" + q(_pythonw()) + ";"
+        "$s.Arguments=" + q('"' + LAUNCHER + '"') + ";"
         "$s.WorkingDirectory=" + q(paths.PROGRAM_DIR) + ";"
-        "$s.WindowStyle=7;"
+        "$s.IconLocation=" + q(ICON) + ";"
+        "$s.WindowStyle=1;"
         "$s.Description='SilverFox Process Sentinel';"
         "$s.Save()"
     )

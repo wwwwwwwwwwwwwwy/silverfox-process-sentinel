@@ -187,16 +187,35 @@ def acquire_instance() -> bool:
     return False
 
 
+def _pythonw() -> str:
+    """优先用 python_path.txt 里的 pythonw；它没有控制台窗口。"""
+    try:
+        with open(os.path.join(BASE, "python_path.txt"), "r", encoding="utf-8") as f:
+            p = (f.read() or "").strip()
+        if p and os.path.isfile(p):
+            return p
+    except Exception:
+        pass
+    return sys.executable
+
+
 def start_monitor():
-    if not os.path.isfile(LAUNCHER):
-        log("启动失败：找不到 " + LAUNCHER)
+    """直接以 pythonw 启动 main.py（--no-window），不经过 .bat。
+
+    这样由计划任务拉起时：管理员权限、没有黑框、没有 UAC。
+    窗口由用户双击的 launcher.pyw 用普通权限打开。
+    """
+    pyw = _pythonw()
+    main_py = os.path.join(BASE, "app", "main.py")
+    if not os.path.isfile(main_py):
+        log("启动失败：找不到 " + main_py)
         return
     try:
-        subprocess.Popen(["cmd.exe", "/c", LAUNCHER], cwd=BASE,
+        subprocess.Popen([pyw, main_py, "--no-window"], cwd=BASE,
                          creationflags=CREATE_NO_WINDOW,
                          stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL)
-        log("已拉起监视器：" + LAUNCHER)
+        log("已拉起监视器（管理员，无窗口）")
     except Exception as e:
         log("拉起监视器失败：" + repr(e))
 
@@ -225,15 +244,21 @@ def main():
     log("看门狗启动 (pid=%d)" % os.getpid())
     restarts: list[float] = []
     was_down = False
-    # 启动器会紧接着调用 启动界面.bat。先等 12 秒，避免看门狗和启动器
-    # 同时拉起两个 monitor（这是“双开/点不开”的根因之一）。
-    first_check_at = time.time() + 6.0
-    log("启动宽限期 6 秒，等待启动器拉起界面")
+    run_now = "--run" in sys.argv
+    if run_now:
+        # 计划任务模式：立刻拉起服务，不再等宽限期
+        if not port_open(read_port()) and not monitor_process_running():
+            start_monitor()
+        first_check_at = 0.0
+    else:
+        # 旧启动器模式：给启动器 6 秒把界面拉起来，避免双开
+        first_check_at = time.time() + 6.0
+        log("启动宽限期 6 秒，等待启动器拉起界面")
     try:
         while True:
             if os.path.isfile(PAUSE_FILE):
-                time.sleep(CHECK_INTERVAL)
-                continue
+                log("收到暂停/退出标记，看门狗退出")
+                break
             if time.time() < first_check_at:
                 time.sleep(CHECK_INTERVAL)
                 continue
