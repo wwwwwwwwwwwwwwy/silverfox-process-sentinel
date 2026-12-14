@@ -133,6 +133,44 @@ def monitor_process_running() -> bool:
     return False
 
 
+def http_ok(port: int) -> bool:
+    """端口连得上不等于服务活着：半死实例会接受连接但不回包。"""
+    if port <= 0:
+        return False
+    try:
+        import json as _json
+        import urllib.request
+        with urllib.request.urlopen(
+                f"http://127.0.0.1:{port}/api/ping", timeout=1.5) as r:
+            d = _json.loads(r.read().decode("utf-8"))
+            return d.get("app") == "yinhu-sentinel"
+    except Exception:
+        return False
+
+
+def kill_monitor():
+    """只在确认半死时调用：结束本目录这份 main.py。"""
+    try:
+        import psutil
+    except Exception:
+        return
+    me = os.getpid()
+    base = _norm_path_text(BASE)
+    for p in psutil.process_iter(["pid"]):
+        if p.pid == me:
+            continue
+        try:
+            cmd = _norm_path_text(" ".join(p.cmdline() or []))
+        except Exception:
+            continue
+        if base in cmd and ("\\app\\main.py" in cmd or "app\\main.py" in cmd):
+            try:
+                p.kill()
+                log("已结束半死实例 pid=%d" % p.pid)
+            except Exception:
+                pass
+
+
 def already_running() -> bool:
     try:
         with open(PID_FILE, "r", encoding="ascii") as f:
@@ -246,14 +284,16 @@ def main():
     was_down = False
     run_now = "--run" in sys.argv
     if run_now:
-        # 计划任务模式：立刻拉起服务，不再等宽限期
-        if not port_open(read_port()) and not monitor_process_running():
+        # 计划任务模式：立刻拉起服务。
+        # 不再先扫一遍所有进程（实测 6 秒）；重复实例交给 main.py 自己检测。
+        if not port_open(read_port()):
             start_monitor()
         first_check_at = 0.0
     else:
         # 旧启动器模式：给启动器 6 秒把界面拉起来，避免双开
         first_check_at = time.time() + 6.0
         log("启动宽限期 6 秒，等待启动器拉起界面")
+    down_since = None
     try:
         while True:
             if os.path.isfile(PAUSE_FILE):
@@ -263,15 +303,26 @@ def main():
                 time.sleep(CHECK_INTERVAL)
                 continue
             port = read_port()
-            if port_open(port):
+            if http_ok(port):
                 was_down = False
+                down_since = None
                 restarts = [t for t in restarts if time.time() - t < RESTART_WINDOW]
                 time.sleep(CHECK_INTERVAL)
                 continue
-            # 端口不通：可能正在启动，也可能已经死了
+            # 端口/HTTP 不通：可能正在启动，也可能半死
             if monitor_process_running():
+                if down_since is None:
+                    down_since = time.time()
+                elif time.time() - down_since > 60:
+                    log("端口断开超过 60 秒但进程还在，判定半死，强制重启")
+                    kill_monitor()
+                    time.sleep(1)
+                    start_monitor()
+                    down_since = None
+                    was_down = True
                 time.sleep(CHECK_INTERVAL)
                 continue
+            down_since = None
             if not was_down:
                 log("检测到监视器不在运行（端口 %s 不通）" % (port or "?"))
                 was_down = True

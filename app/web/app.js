@@ -637,6 +637,8 @@ function sigView(p) {
 
 /* ---------------------------------------------------- 轮询 */
 async function poll() {
+  // 页面最小化/切到后台时不拉 /api/state（400KB/次）
+  if (document.hidden) return;
   let st;
   try {
     const r = await fetch('/api/state');
@@ -2278,6 +2280,9 @@ document.addEventListener('DOMContentLoaded', () => {
     poll().then(() => setTimeout(pollLoop, POLL_MS),
                 () => setTimeout(pollLoop, POLL_MS));
   })();
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) poll();
+  });
 });
 
 /* ------------------------------------------------------------
