@@ -348,6 +348,10 @@
           <span><b>开发者模式</b><small>允许自己维护白名单：按程序名 / 路径 / 命令行信任某个程序，命中后不再标记（不熟悉请保持关闭）</small></span>
           <input class="sw" type="checkbox" data-set="dev_mode">
         </label>
+        <div class="set-row" id="setRowElevate" style="display:none">
+          <span><b>管理员权限</b><small id="setElevateDesc">当前为普通权限。点右侧按钮并在 UAC 提示里点「是」，服务会以管理员权限重启：可读取受保护进程的命令行、Defender 排除项与网络字节统计。</small></span>
+          <button class="btn primary" id="btnElevate">以管理员权限重启</button>
+        </div>
       </div>
 
       <div class="set-group">

@@ -1942,6 +1942,24 @@ class Handler(BaseHTTPRequestHandler):
                 return
             ok = devtrust.remove(str(body.get("id") or ""))
             self._json({"ok": bool(ok), "msg": "已移出开发者白名单" if ok else "未找到该条目"})
+        elif p == "/api/elevate":
+            # 开发者模式专用：弹一次 UAC，以管理员权限重启后台服务。
+            # 仅在开发者模式开启时允许；POST 已过令牌/同源/Content-Type 校验。
+            if not settings.load().get("dev_mode"):
+                self._json({"ok": False,
+                            "msg": "开发者模式未开启：请先在设置里打开「开发者模式」"}, 403)
+                return
+            if winapi.is_admin():
+                self._json({"ok": True, "already": True,
+                            "msg": "当前已经是管理员权限"})
+                return
+            port = 0
+            try:
+                port = int(self.server.server_address[1])
+            except Exception:
+                pass
+            ok, msg = request_elevation(port)
+            self._json({"ok": ok, "msg": msg}, 200 if ok else 400)
         elif p == "/api/whitelist/remove":
             try:
                 ok = whitelist.remove(str(body.get("id") or ""))
@@ -2589,6 +2607,56 @@ def defender_scan(path: str) -> dict:
         return {"ok": False, "msg": "扫描超时（180 秒）"}
     except Exception as e:
         return {"ok": False, "msg": f"扫描失败：{e}"}
+
+
+def _pythonw_exe() -> str:
+    """优先用安装目录 python_path.txt 里的 pythonw.exe（无控制台窗口）。"""
+    try:
+        with open(os.path.join(PROGRAM_DIR, "python_path.txt"), "r", encoding="utf-8") as f:
+            p = (f.read() or "").strip()
+        if p and os.path.isfile(p):
+            return p
+    except Exception:
+        pass
+    exe = sys.executable or ""
+    if exe:
+        if os.path.basename(exe).lower() == "pythonw.exe" and os.path.isfile(exe):
+            return exe
+        cand = os.path.join(os.path.dirname(exe), "pythonw.exe")
+        if os.path.isfile(cand):
+            return cand
+    return exe
+
+
+def request_elevation(port: int = 0) -> tuple[bool, str]:
+    """弹 UAC（ShellExecuteW runas）启动 app/elevate.py，以管理员权限重启服务。
+
+    说明：ShellExecuteW 在用户点「是/否」之前会阻塞当前请求线程；确认后
+    elevate.py 会等 1.2 秒再停旧服务，保证这里的 HTTP 响应能先送回浏览器。
+    """
+    helper = os.path.join(APP_DIR, "elevate.py")
+    pyw = _pythonw_exe()
+    if not os.path.isfile(helper) or not pyw or not os.path.isfile(pyw):
+        return False, "找不到提权辅助脚本或 pythonw.exe（请确认安装完整）"
+    params = f'"{helper}" --base "{PROGRAM_DIR}" --data "{WORKSPACE}" --port {int(port or 0)}'
+    try:
+        import ctypes
+        from ctypes import wintypes
+        shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+        fn = shell32.ShellExecuteW
+        fn.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR,
+                       wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_int]
+        fn.restype = wintypes.HINSTANCE
+        r = fn(None, "runas", pyw, params, PROGRAM_DIR, 1)
+        code = int(r) if r else 0
+        if code > 32:
+            return True, "已请求管理员权限，请在 UAC 弹窗中点击「是」"
+        err = ctypes.get_last_error() or code
+        if err == 1223 or code == 5:
+            return False, "已取消管理员授权"
+        return False, f"无法请求管理员权限（错误码 {err}）"
+    except Exception as e:
+        return False, f"请求管理员权限失败：{e}"
 
 
 # ================================================================

@@ -10,6 +10,7 @@
   let S = null;          // settings
   let EFF = null;        // effective
   let healthTimer = 0;
+  let elevating = false;
 
   /* ---------------------------------------------------- 主题 */
   function resolved(t) {
@@ -73,6 +74,80 @@
       cn.parentElement.title = EFF.history
         ? '' : '先在设置里打开「记录进程历史」';
     }
+    syncElevate();
+  }
+
+  /* ---------------------------------------------------- 开发者：一键管理员权限 */
+  function isAdmin() {
+    return !!(typeof STATE !== 'undefined' && STATE && STATE.summary && STATE.summary.admin);
+  }
+  function syncElevate() {
+    const row = q('#setRowElevate');
+    const pa = q('#pillAdmin');
+    const dev = !!(S && S.dev_mode);
+    const admin = isAdmin();
+    if (row) row.style.display = dev ? '' : 'none';
+    const btn = q('#btnElevate');
+    const desc = q('#setElevateDesc');
+    if (btn) {
+      btn.disabled = admin || elevating;
+      btn.textContent = admin ? '已是管理员权限' : (elevating ? '正在提权…' : '以管理员权限重启');
+      btn.title = admin ? '当前服务已以管理员权限运行' : '点击后弹出 UAC 确认，确认后服务以管理员权限重启';
+    }
+    if (desc) {
+      desc.textContent = admin
+        ? '当前已是管理员权限：可读取受保护进程的命令行、Defender 排除项与网络字节统计。'
+        : '当前为普通权限。点右侧按钮并在 UAC 提示里点「是」，服务会以管理员权限重启：可读取受保护进程的命令行、Defender 排除项与网络字节统计。';
+    }
+    if (pa) pa.style.cursor = (dev && !admin) ? 'pointer' : '';
+  }
+
+  async function elevate() {
+    if (elevating) return;
+    if (!S || !S.dev_mode) {
+      if (typeof toast === 'function') toast('请先在设置里打开「开发者模式」', 'err');
+      return;
+    }
+    if (isAdmin()) {
+      if (typeof toast === 'function') toast('当前已经是管理员权限', 'ok');
+      return;
+    }
+    elevating = true;
+    syncElevate();
+    if (typeof toast === 'function') toast('已弹出管理员权限确认框，请点「是」…', 'ok');
+    let ok = false;
+    try {
+      const r = await api('/api/elevate', {});
+      if (!r || !r.ok) {
+        if (typeof toast === 'function') toast((r && r.msg) || '请求管理员权限失败', 'err');
+        elevating = false; syncElevate();
+        return;
+      }
+      if (typeof toast === 'function') toast(r.msg || '已请求管理员权限，正在重启服务…', 'ok');
+      ok = true;
+    } catch (e) {
+      if (typeof toast === 'function') toast('请求管理员权限失败', 'err');
+      elevating = false; syncElevate();
+      return;
+    }
+    if (!ok) return;
+    // 旧服务退出 → 管理员服务起来；新服务会换一个新的会话令牌，所以成功后刷新页面
+    for (let i = 0; i < 60; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      try {
+        const p = await fetch('/api/ping', { cache: 'no-store' }).then((x) => x.json());
+        if (p && p.app === 'yinhu-sentinel') {
+          const st = await fetch('/api/state?slim=1', { cache: 'no-store' }).then((x) => x.json());
+          if (st && st.summary && st.summary.admin) {
+            if (typeof toast === 'function') toast('已切换到管理员权限，正在刷新界面…', 'ok');
+            setTimeout(() => location.reload(), 400);
+            return;
+          }
+        }
+      } catch (e) {}
+    }
+    elevating = false; syncElevate();
+    if (typeof toast === 'function') toast('服务重启超时，请查看 watchdog.log / elevate.log', 'err');
   }
 
   async function save(patch) {
@@ -227,6 +302,13 @@
       el.addEventListener('change', () => save({ [el.dataset.set]: el.checked }));
     });
 
+    const elv = q('#btnElevate');
+    if (elv) elv.addEventListener('click', elevate);
+    const pa = q('#pillAdmin');
+    if (pa) pa.addEventListener('click', () => {
+      if (S && S.dev_mode && !isAdmin()) elevate();
+    });
+
     const tm = q('#setDailyTime');
     if (tm) tm.addEventListener('change', () => save({ daily_time: tm.value }));
 
@@ -310,6 +392,7 @@
       poll = async function () {
         const r = await orig.apply(this, arguments);
         updateHealth();
+        try { syncElevate(); } catch (e) {}
         return r;
       };
     }

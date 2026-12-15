@@ -766,6 +766,11 @@ function render() {
     ? `<i class="dot"></i><span>${esc(T('pill_admin_ok'))}</span>`
     : `<i class="dot"></i><span>${esc(T('pill_admin_no'))}</span>`;
   pa.title = s.admin ? T('admin_ok_tip') : T('admin_no_tip');
+  if (STATE.settings && STATE.settings.dev_mode && !s.admin) {
+    pa.title += '；点击切换到管理员权限（会弹出 UAC 确认）';
+  } else if (STATE.settings && STATE.settings.dev_mode && s.admin) {
+    pa.title += '；开发者模式已开启';
+  }
 
   $('#pillUptime').innerHTML = `<span>${esc(T('uptime'))} ${fmtUptime(s.uptime)}</span>`;
 
