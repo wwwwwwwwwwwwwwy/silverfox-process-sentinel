@@ -914,6 +914,10 @@ class Monitor:
         """
         try:
             score, level = rules.score_findings(fs)
+            # 只记真正危险的（严重/可疑）；轻微/提示类（-ExecutionPolicy Bypass、
+            # AppData 下的未签名开发工具等）不往时间线里刷，避免吓到使用者。
+            if level not in ("critical", "high"):
+                return
             top = sorted(fs, key=lambda f: -(f.get("weight") or 0))[:3]
             with self.lock:
                 self.alerts.insert(0, {

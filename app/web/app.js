@@ -478,7 +478,7 @@ let LEVEL_ZH = {};
 function rebuildLevels() {
   LEVEL_ZH = {
     critical: T('lv_critical'), high: T('lv_high'), medium: T('lv_medium'),
-    low: T('lv_low'), clean: T('lv_clean'),
+    low: T('lv_low'), clean: T('lv_clean'), info: '提示',
   };
 }
 
@@ -525,7 +525,7 @@ const RULE_PLAIN = {
   R004B: '开机自启项命中已知木马路径', R005: '开机启动目录里有可疑文件',
   F001: '发现伪装成图片的可执行文件', F002: '发现已知木马文件名',
   F003: '发现木马常用的文件组合', X001: '内存里加载了木马模块',
-  X002: '内存里加载了伪装的模块', X003: '借正常软件的名义加载了可疑文件',
+  X002: '内存里加载了伪装的模块', X003: '同目录里带了没签名的组件',
   X004: '正常软件目录里冒出系统同名 DLL（签名有效）',
   X005: '同目录 DLL 和主程序不是同一家签的', X006: '从公共可写目录加载了没签名的 DLL',
   N001: '联网很有规律（像定时报到）', N002: '连到了已知的木马服务器',
@@ -897,10 +897,12 @@ function renderProcTable() {
     // 内部状态泄漏给用户（用户看到 undefined 只会认为工具坏了，且无法判断真假）。
     const lv = LEVEL_ORDER[p.level] != null ? p.level : 'clean';
     const score = (p.score == null ? 0 : p.score);
-    const hits = (p.findings || []).slice(0, 3).map((f) =>
+    // 提示类（info，不计分）不作为“被标记”的依据显示在表格里，只在详情里作为补充说明
+    const showF = (p.findings || []).filter((f) => f.severity !== 'info');
+    const hits = showF.slice(0, 3).map((f) =>
       `<span class="hit ${f.severity}" title="${esc(f.evidence)}">${esc(ruleTitle(f))}</span>`).join('');
-    const more = (p.findings || []).length > 3
-      ? `<span class="hit">+${p.findings.length - 3}</span>` : '';
+    const more = showF.length > 3
+      ? `<span class="hit">+${showF.length - 3}</span>` : '';
     const nc = (p.connections || []).length;
     return `<tr class="${lv}" data-pid="${p.pid}">
       <td><span class="badge ${lv}">${esc(LEVEL_ZH[lv] || lv)}</span>

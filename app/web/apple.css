@@ -1143,3 +1143,9 @@ html:not([data-theme="dark"]) table.grid thead th{background:rgba(251,252,254,.9
 html:not([data-theme="dark"]) .tabs{background:rgba(255,255,255,.55) !important}
 html:not([data-theme="dark"]) .pagehead-live{background:rgba(255,255,255,.62) !important}
 html:not([data-theme="dark"]) .ring::before{background:rgba(255,255,255,.92) !important}
+/* 风险分级校准（2026-12-15）：提示类中性灰；轻微类用更淡的蓝/灰，别吓人 */
+html:not([data-theme="dark"]) .badge.info{background:rgba(0,0,0,.045);color:var(--muted);border-color:rgba(0,0,0,.07)}
+html:not([data-theme="dark"]) .hit.info{background:rgba(0,0,0,.045);color:var(--muted);border-color:rgba(0,0,0,.07)}
+html:not([data-theme="dark"]) .badge.low{background:rgba(0,102,204,.06);color:var(--dim);border-color:rgba(0,102,204,.10)}
+html:not([data-theme="dark"]) .score.low{color:var(--dim)}
+html:not([data-theme="dark"]) .hit.low{background:rgba(0,102,204,.06);color:var(--dim);border-color:rgba(0,102,204,.12)}

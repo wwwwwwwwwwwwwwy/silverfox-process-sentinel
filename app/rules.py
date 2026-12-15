@@ -661,19 +661,19 @@ _CMD_RULE_DEFS = [
      "（注意：Invoke-RestMethod / Invoke-WebRequest 只是 HTTP 取数，"
      "不执行取回的字节，故明确不计入本条。）"),
     (r"-(?:encodedcommand|enc)\b(?::|\s+)[a-z0-9+/=]{32,}",
-     "P010B", "命令行使用 Base64 编码执行", "medium", 55,
+     "P010B", "命令行使用 Base64 编码执行", "low", 26,
      "银狐会用 -EncodedCommand 隐藏真实命令，但**这一手法在正规运维中同样常见**"
      "（SCCM / Intune / 各类安装程序、以及本工具自身的签名校验都使用它）。"
-     "因此单独出现只给中等权重，需与其他特征叠加才升级。"
+     "因此单独出现只给轻微权重，需与其他特征叠加才升级。"
      "（已覆盖 -EncodedCommand / -EncodedCommand: / -enc 三种写法。）"),
     (r"(?=.*-(?:executionpolicy|ep)\s+bypass)(?=.*(-windowstyle\s+hidden|-w\s+hidden"
      r"|-encodedcommand|-enc\b|-nop\b|-noprofile|\.ps1))"
      r"|set-executionpolicy\s+(unrestricted|bypass)",
-     "P011", "命令行静默绕过 PowerShell 策略", "medium", 50,
+     "P011", "命令行静默绕过 PowerShell 策略", "info", 0,
      "火绒报告中的银狐命令：`powershell -ExecutionPolicy Bypass -File \\updated.ps1`、"
      "`Set-ExecutionPolicy Unrestricted -Scope CurrentUser`。"
      "注意：单独出现 -ExecutionPolicy Bypass 在正规安装程序中也常见，"
-     "因此本条只给中等权重，需与其他特征叠加才升级。"),
+     "因此本条只作提示、不计分，需与其他特征叠加才升级。"),
     (r"register-scheduledtask.*(-xml|-action\s+new-scheduledtaskaction)"
      r"|schtasks.*/create.*(/ru\s+system|/rl\s+highest)",
      "P012", "命令行注册 SYSTEM 级计划任务", "high", 80,
@@ -774,7 +774,7 @@ def rules_process(proc: dict, ctx: dict) -> list[dict]:
     ppid = proc.get("ppid") or 0
     if lname in iocs.SYSTEM_PROCESS_PARENTS:
         allowed = iocs.SYSTEM_PROCESS_PARENTS[lname]
-        if pname and pname not in allowed:
+        if pname and pname != lname and pname not in allowed:
             parent = by_pid.get(ppid)
             pexe = (parent or {}).get("exe") or ""
             # 仅当父进程本身也非系统目录时才告警，抑制系统内部合法调用造成的误报
@@ -829,7 +829,7 @@ def rules_process(proc: dict, ctx: dict) -> list[dict]:
                    and not is_loopback_ip(c.get("rip"))]
     if established and kind == "unsigned":
         fs.append(finding(
-            "P005", "未签名程序持有对外连接", "medium", 45, "network",
+            "P005", "未签名程序持有对外连接", "low", 24, "network",
             f"{exe or name} 无有效数字签名，但持有 {len(established)} 条 ESTABLISHED 外联："
             + "，".join(f"{c['raddr']}" for c in established[:3]),
             "请核对该程序是否为正常业务软件。银狐远控组件通常无签名且长期保持外联。"))
@@ -839,20 +839,20 @@ def rules_process(proc: dict, ctx: dict) -> list[dict]:
     weak_dir = in_dirs(exe, iocs.WRITABLE_DIRS)
     if strong_dir:
         fs.append(finding(
-            "P006", "程序运行于用户可写目录", "medium", 42, "process",
+            "P006", "程序运行于用户可写目录", "low", 22, "process",
             f"{exe} 位于 {strong_dir}",
             "银狐常把组件释放到 Users\\Public、Windows\\Temp、Downloads 等目录。"
             "正常软件极少从这些位置运行。"))
     elif weak_dir and is_untrusted(proc):
         fs.append(finding(
-            "P006", "未签名程序运行于用户目录", "medium", 34, "process",
+            "P006", "未签名程序运行于用户目录", "info", 0, "process",
             f"{exe} 位于 {weak_dir}，且数字签名不可信（{sig_label(proc)}）",
             "ProgramData / AppData 下的正常软件通常带有效签名。"))
 
     # ---- P007 随机命名 --------------------------------------------------
     if looks_random(base) and is_untrusted(proc):
         fs.append(finding(
-            "P007", f"随机化程序名：{name}", "medium", 35, "process",
+            "P007", f"随机化程序名：{name}", "low", 26, "process",
             f"文件名 {name} 符合随机生成特征（大小写混杂、无实义），且未通过签名校验",
             "CNCERT 报告：银狐各阶段组件普遍采用 5–8 位随机命名。"))
 
@@ -934,7 +934,7 @@ def rules_process(proc: dict, ctx: dict) -> list[dict]:
         if rip in iocs.DOH_RESOLVERS and rport == 443:
             if is_untrusted(proc) and not _is_browser(lname):
                 fs.append(finding(
-                    "P019", "非常规进程直连公共 DNS（疑似 DoH 隐蔽信道）", "medium", 42, "network",
+                    "P019", "非常规进程直连公共 DNS（疑似 DoH 隐蔽信道）", "low", 20, "network",
                     f"{name} → {raddr}",
                     "银狐 DoH 变种使用 https://223.5.5.5/dns-query 与 https://8.8.8.8/dns-query "
                     "作为隐蔽 C2 通道。非浏览器程序不应直连公共 DNS。"))
@@ -1186,7 +1186,7 @@ def rules_tasks(art: dict) -> list[dict]:
             if reasons:
                 fs.append(finding(
                     "T008", "计划任务以隐藏方式执行脚本，且目标位于用户可写位置",
-                    "high", 80, "task",
+                    "medium", 52, "task",
                     f"任务「{tname}」执行：{a.get('exec', '')} {args}\n" + "\n".join(reasons),
                     "「注册一个隐藏窗口执行脚本的计划任务」是最常见的持久化手法之一。"
                     "目标落在用户可写目录时，任意程序都能替换该脚本内容，"
@@ -1859,7 +1859,7 @@ def deep_scan_process(proc: dict, ctx: dict):
         fs.append(finding(
             "X003", f"疑似白加黑侧加载（{len(sideload)} 个同目录未签名 DLL"
                     f"{'，命中侧加载提示名单' if hint else ''}）",
-            "critical" if hint else "medium", 92 if hint else 45, "process",
+            "critical" if hint else "low", 92 if hint else 18, "process",
             f"{proc['name']} 从自身目录（{proc.get('dir','')}）加载了 "
             f"{len(sideload)} 个未签名 / 签名异常的 DLL：\n" +
             "\n".join(sideload[:6]) + (f"\n… 另有 {len(sideload)-6} 个" if len(sideload) > 6 else ""),
@@ -1868,7 +1868,7 @@ def deep_scan_process(proc: dict, ctx: dict):
              if hint else
              "银狐核心手法：用带有效签名的合法程序从自身目录加载恶意 DLL，形成「白加黑」。"
              "但**大量正规软件（Steam、绿色版工具等）本就自带个别未签名 DLL，属正常现象**，"
-             "因此本条只作中危提示。请核对：① 该 DLL 是否为该软件自带（看安装包/版本目录）；"
+             "因此本条只作轻微提示。请核对：① 该 DLL 是否为该软件自带（看安装包/版本目录）；"
              "② 该软件近期是否有异常外联（网络页会给出结论）。"
              "确认无误后可在「安全状态 → 已知项」中一键忽略。")))
     if signed_hint:
@@ -1885,12 +1885,12 @@ def deep_scan_process(proc: dict, ctx: dict):
     if signer_mismatch:
         fs.append(finding(
             "X005", f"同目录 DLL 与主程序签发主体不一致（{len(signer_mismatch)} 个）",
-            "low", 35, "process",
+            "low", 18, "process",
             f"{proc['name']}（主程序签发：{host_cn}）从自身目录加载了由其它主体签发的 DLL：\n"
             + "\n".join(f"{p}　签发：{cn}" for p, cn in signer_mismatch[:6]),
             "白加黑常见形态是「白文件 + 黑 DLL」。黑 DLL 用一张合法证书签名时，"
             "签名校验全绿、X003 不会触发，只剩「签发主体和主程序对不上」这条旁证。"
-            "正规软件也会捆绑第三方组件（如 VC 运行库，Microsoft 签发），因此本条只作中危提示："
+            "正规软件也会捆绑第三方组件（如 VC 运行库，Microsoft 签发），因此本条只作轻微提示："
             "请核对该 DLL 是否随该软件一起安装、版本是否与软件匹配。"))
     if foreign_untrusted:
         fs.append(finding(
