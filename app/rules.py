@@ -99,6 +99,45 @@ def score_findings(fs: list[dict]) -> tuple[float, str]:
     return total, "clean"
 
 
+# 弱特征清单：单独出现只配「轻微/提示」，多条同时命中才是真正异常
+_COMBO_WEAK_IDS = {"P010B", "P005", "P006", "P007", "P019", "X003"}
+
+
+def apply_combo(fs: list[dict]) -> list[dict]:
+    """多条弱特征叠加 → 追加一条“多项弱特征叠加”发现。
+
+    校准原则（2026-12-15）：
+      · 1 条弱特征 → 轻微/提示（正常软件里也常见，不吓人）；
+      · 2 条弱特征 → 现有公式自然落到「留意」；
+      · ≥3 条独立弱特征同时命中同一进程 → 追加 P030（high，权重 52），总分升到「可疑/严重」。
+    只统计权重 1..29 的弱 finding（权重 0 的提示不计；≥30 的强规则本身已醒目）。
+    可重复调用：先移除旧的 P030，再按当前 findings 重新计算。
+    """
+    fs[:] = [f for f in fs if f.get("rule_id") != "P030"]
+    weak: list[dict] = []
+    seen_ids: list[str] = []
+    for f in fs:
+        rid = f.get("rule_id")
+        if rid not in _COMBO_WEAK_IDS:
+            continue
+        try:
+            w = float(f.get("weight") or 0)
+        except (TypeError, ValueError):
+            w = 0.0
+        if 0 < w < 30 and rid not in seen_ids:
+            seen_ids.append(rid)
+            weak.append(f)
+    if len(seen_ids) < 3:
+        return fs
+    titles = "；".join(f"{f.get('rule_id')} {f.get('title', '')}" for f in weak[:8])
+    fs.append(finding(
+        "P030", f"多项弱特征叠加（{len(seen_ids)} 条）", "high", 52, "process",
+        f"以下 {len(seen_ids)} 条独立弱特征同时出现在同一进程上：{titles}",
+        "单独每一条在正规软件里都可能出现；但 3 条以上独立弱特征同时命中同一进程，"
+        "风险明显升高。请核对该程序的来源、安装包以及它的外联对象。"))
+    return fs
+
+
 # ================================================================
 # 工具函数
 # ================================================================
@@ -1014,6 +1053,7 @@ def rules_process(proc: dict, ctx: dict) -> list[dict]:
             f"{name}（{exe}）正在监听：" + "，".join(c.get("laddr", "") for c in listeners[:3]),
             "远控组件常监听端口等待连接。请确认该端口用途。"))
 
+    apply_combo(fs)
     return fs
 
 
@@ -1736,6 +1776,8 @@ def deep_scan_process(proc: dict, ctx: dict):
     ioc_mods: list[str] = []
     disguised_mods: list[str] = []
     sideload: list[str] = []
+    sideload_strong_sig: list[str] = []   # 其中签名被篡改 / 不受信任的（比未签名可疑得多）
+    _hint_names = {h.lower() for h in iocs.SIDELOAD_DLL_HINTS}
     # 签名**有效**的同目录 DLL。这是原 X003 的盲区：X003 只在签名不可信时定罪，
     # 而银狐可以用一张合法但无关的证书给黑 DLL 签名（或直接搬一个系统组件的拷贝），
     # Authenticode 全绿 → 旧逻辑零告警。实测：同目录放微软签名的 version.dll，静默通过。
@@ -1769,7 +1811,17 @@ def deep_scan_process(proc: dict, ctx: dict):
                 # 排队校验，**校验完成前不定罪**。调用方负责在结果到达后复查。
                 pending_sigs.append(mp)
             elif sig.get("kind") in UNTRUSTED_KINDS:
-                sideload.append(mp)
+                kindm = sig.get("kind")
+                is_direct = norm(os.path.dirname(mp) or "") == own_dir
+                is_hint = base in _hint_names
+                # 普通子目录里随包自带的未签名 DLL（如 Electron 应用的 resources/... 子目录）
+                # 不算侧加载 —— 实测 WorkBuddyAI 的 resources\...\WeComAgentConfirmSDK.dll
+                # 就是未签名随包组件，旧逻辑把它当白加黑报“留意 45”，属误报。
+                # 只有：与 exe 同级目录 / 命中提示名单 / 签名被篡改或不受信任 才计入。
+                if is_direct or is_hint or kindm in ("forged", "untrusted"):
+                    sideload.append(mp)
+                    if kindm in ("forged", "untrusted") and not is_hint:
+                        sideload_strong_sig.append(mp)
             elif sig.get("kind") == "ok":
                 own_signed.append((mp, sig))
             continue
@@ -1834,8 +1886,10 @@ def deep_scan_process(proc: dict, ctx: dict):
                           "\n".join(disguised_mods[:8]),
                           "银狐把恶意载荷伪装成 .jpg/.dat 等扩展名后映射进内存执行。"))
     if sideload:
-        hint = any(os.path.basename(s).lower() in
-                   [h.lower() for h in iocs.SIDELOAD_DLL_HINTS] for s in sideload)
+        hint = any(os.path.basename(s).lower() in _hint_names for s in sideload)
+        # 严重度：命中提示名单 critical 92 / 签名被篡改或不受信任 high 72 / 普通未签名 low 20
+        x003_sev = "critical" if hint else ("high" if sideload_strong_sig else "low")
+        x003_w = 92 if hint else (72 if sideload_strong_sig else 20)
         # ⚠️ 严重度标定（2026-10-08 修正）：
         #   命中侧加载提示名单（wjcapture.dll / version.dll / libcurl.dll 等经典
         #   劫持名）→ critical 92：这是高精度信号，维持原判。
@@ -1859,18 +1913,21 @@ def deep_scan_process(proc: dict, ctx: dict):
         fs.append(finding(
             "X003", f"疑似白加黑侧加载（{len(sideload)} 个同目录未签名 DLL"
                     f"{'，命中侧加载提示名单' if hint else ''}）",
-            "critical" if hint else "low", 92 if hint else 18, "process",
+            x003_sev, x003_w, "process",
             f"{proc['name']} 从自身目录（{proc.get('dir','')}）加载了 "
             f"{len(sideload)} 个未签名 / 签名异常的 DLL：\n" +
             "\n".join(sideload[:6]) + (f"\n… 另有 {len(sideload)-6} 个" if len(sideload) > 6 else ""),
             ("银狐核心手法：用带有效签名的合法程序（白文件）从自身目录加载恶意 DLL"
              "（黑文件），形成「白加黑」。该 DLL 命中侧加载提示名单，请立即核对其来源与签名。"
              if hint else
-             "银狐核心手法：用带有效签名的合法程序从自身目录加载恶意 DLL，形成「白加黑」。"
-             "但**大量正规软件（Steam、绿色版工具等）本就自带个别未签名 DLL，属正常现象**，"
-             "因此本条只作轻微提示。请核对：① 该 DLL 是否为该软件自带（看安装包/版本目录）；"
-             "② 该软件近期是否有异常外联（网络页会给出结论）。"
-             "确认无误后可在「安全状态 → 已知项」中一键忽略。")))
+             ("该 DLL 的签名被篡改或不受信任 —— 正常软件不会分发这种文件，请立即核对其来源与签名，"
+              "必要时断网后检查该进程的外联对象。"
+              if sideload_strong_sig else
+              "银狐核心手法：用带有效签名的合法程序从自身目录加载恶意 DLL，形成「白加黑」。"
+              "但**不少正规软件（Steam、绿色版工具等）本就自带个别未签名 DLL，属正常现象**，"
+              "因此本条只作轻微提示。请核对：① 该 DLL 是否为该软件自带（看安装包/版本目录）；"
+              "② 该软件近期是否有异常外联（网络页会给出结论）。"
+              "确认无误后可在「安全状态 → 已知项」中一键忽略。"))))
     if signed_hint:
         names = "、".join(sorted({os.path.basename(p) for p, _ in signed_hint}))
         cn0 = (signed_hint[0][1].get("cn") or "未知主体")

@@ -851,7 +851,7 @@ class NetMonitor:
         # 强信号才自动升级网络风险，避免把「绿色软件自带未签名 DLL」误判为高危：
         # 强信号 = 命中 IOC 模块 / 伪装模块 / 命中侧加载提示名单（X003 判 critical）。
         mod_strong = (mod_ioc or mod_disguised or mod_signed_sideload
-                      or (mod_sideload and mod_level == "critical"))
+                      or (mod_sideload and mod_level in ("critical", "high")))
 
         # ---- 生成规则命中
         findings: list[dict] = []

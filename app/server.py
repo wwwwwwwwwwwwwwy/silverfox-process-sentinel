@@ -847,6 +847,11 @@ class Monitor:
                     for f in mod["findings"]:
                         if f not in fs:
                             fs.append(f)
+                # 多条弱特征叠加（P/X 合并后再算一次：X003 之类的模块结论也要参与）
+                try:
+                    rules.apply_combo(fs)
+                except Exception:
+                    traceback.print_exc()
                 # 已知项过滤：只忽略"规则号 + 对象指纹 + 匹配条件 + 守卫哈希"都命中的告警
                 fs, dropped = whitelist.filter_findings(
                     fs, p, wl, integrity_ok=integ_ok)
@@ -916,7 +921,7 @@ class Monitor:
             score, level = rules.score_findings(fs)
             # 只记真正危险的（严重/可疑）；轻微/提示类（-ExecutionPolicy Bypass、
             # AppData 下的未签名开发工具等）不往时间线里刷，避免吓到使用者。
-            if level not in ("critical", "high"):
+            if level not in ("critical", "high", "medium"):
                 return
             top = sorted(fs, key=lambda f: -(f.get("weight") or 0))[:3]
             with self.lock:
@@ -1988,6 +1993,7 @@ _RULE_DOC = [
     ("P022", "运行于 Program Files 下的随机目录", "high", "Program Files (x86)\\<随机名>\\"),
     ("P024", "程序位于开机启动目录", "high", "Startup 目录"),
     ("P025", "非常规程序监听端口", "high", "无签名 + 用户目录 + LISTEN"),
+    ("P030", "多项弱特征叠加", "high", "3 条以上独立弱特征同时命中同一进程"),
     ("T001", "计划任务名命中银狐 IOC", "critical", "任务名字面命中"),
     ("T002", "冒用系统更新任务名", "critical", "MicrosoftEdgeUpdateTask* 但目标非官方目录"),
     ("T003", "隐藏的高频计划任务指向非常规目录", "high", "Hidden + ≤30min + 用户目录/随机目录"),
