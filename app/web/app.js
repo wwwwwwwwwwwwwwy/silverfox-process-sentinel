@@ -613,6 +613,17 @@ function esc(s) {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
+/* 只读渲染：内容没变就不碰 DOM。
+   原先每 2 秒 poll 都把 KPI、370 行进程表、告警、制品、网络表整片 innerHTML 重写，
+   滚动时正好撞上就掉帧；内容不变时跳过替换（也避免打断用户正在输入的表单）。 */
+function setHTML(target, html) {
+  const el = typeof target === 'string' ? $(target) : target;
+  if (!el) return false;
+  if (el.__sfHtml === html) return false;
+  el.__sfHtml = html;
+  el.innerHTML = html;
+  return true;
+}
 function fmtUptime(sec) {
   sec = Math.max(0, Math.floor(sec || 0));
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
@@ -671,6 +682,54 @@ async function poll() {
 }
 
 /* ---------------------------------------------------- 渲染 */
+/* KPI 原地更新：每 2 秒重建 7 张卡（渐变/圆环/阴影）会造成周期性掉帧。
+   首次（或卡片数量变化）才生成 DOM，之后只改文本与类名，不替换节点。 */
+function renderKpis(kpi, ringStyle, riskPct) {
+  const box = $('#kpis');
+  if (!box) return;
+  if (box.children.length !== kpi.length) {
+    box.innerHTML = kpi.map(([cls, v, label, sub], i) => i === 0 ? `
+    <div class="kpi hero ${cls}">
+      <div class="kpi-copy">
+        <b>${esc(v)}</b><span>${esc(label)}</span><i>${esc(sub)}</i>
+      </div>
+      <div class="ring" style="background:${ringStyle}"
+           title="${esc(T('kpi_risk_share'))} ${riskPct}%">
+        <span><b>${riskPct}%</b><small>${esc(T('kpi_risk_share'))}</small></span>
+      </div>
+    </div>` : `
+    <div class="kpi ${cls}">
+      <b>${esc(v)}</b><span>${esc(label)}</span><i>${esc(sub)}</i>
+    </div>`).join('');
+    return;
+  }
+  for (let i = 0; i < kpi.length; i++) {
+    const [cls, v, label, sub] = kpi[i];
+    const el = box.children[i];
+    const want = i === 0 ? ('kpi hero' + (cls ? ' ' + cls : '')) : ('kpi' + (cls ? ' ' + cls : ''));
+    if (el.className !== want) el.className = want;
+    const copy = i === 0 ? el.querySelector('.kpi-copy') : el;
+    if (!copy) continue;
+    const b = copy.querySelector('b'), sp = copy.querySelector('span'), it = copy.querySelector('i');
+    const vTxt = String(v);
+    if (b && b.textContent !== vTxt) b.textContent = vTxt;
+    if (sp && sp.textContent !== label) sp.textContent = label;
+    if (it && it.textContent !== sub) it.textContent = sub;
+    if (i === 0) {
+      const ring = el.querySelector('.ring');
+      if (ring) {
+        const wantTitle = T('kpi_risk_share') + ' ' + riskPct + '%';
+        if (ring.title !== wantTitle) ring.title = wantTitle;
+        if (el.__ring !== ringStyle) { ring.style.background = ringStyle; el.__ring = ringStyle; }
+        const rb = ring.querySelector('b'), rs = ring.querySelector('small');
+        const pctTxt = riskPct + '%', shareTxt = T('kpi_risk_share');
+        if (rb && rb.textContent !== pctTxt) rb.textContent = pctTxt;
+        if (rs && rs.textContent !== shareTxt) rs.textContent = shareTxt;
+      }
+    }
+  }
+}
+
 function render() {
   const s = STATE.summary;
   const sec = STATE.security || {};
@@ -757,19 +816,7 @@ function render() {
       `var(--med) ${_p2}% ${_p3}%,var(--low) ${_p3}% ${_p4}%,` +
       `rgba(36,138,61,.55) ${_p4}% 100%)`
     : 'conic-gradient(rgba(36,138,61,.55) 0 100%)';
-  $('#kpis').innerHTML = kpi.map(([cls, v, label, sub], i) => i === 0 ? `
-    <div class="kpi hero ${cls}">
-      <div class="kpi-copy">
-        <b>${esc(v)}</b><span>${esc(label)}</span><i>${esc(sub)}</i>
-      </div>
-      <div class="ring" style="background:${_ring}"
-           title="${esc(T('kpi_risk_share'))} ${_riskPct}%">
-        <span><b>${_riskPct}%</b><small>${esc(T('kpi_risk_share'))}</small></span>
-      </div>
-    </div>` : `
-    <div class="kpi ${cls}">
-      <b>${esc(v)}</b><span>${esc(label)}</span><i>${esc(sub)}</i>
-    </div>`).join('');
+  renderKpis(kpi, _ring, _riskPct);
 
   /* Tab 计数。
      ⚠️ 用 (LEVEL_ORDER[p.level] || 0)：后端一旦没下发 level，`undefined >= 3`
@@ -867,9 +914,9 @@ function renderProcTable() {
     </tr>`;
   }).join('');
 
-  $('#procBody').innerHTML = rows ||
+  setHTML('#procBody', rows ||
     `<tr><td colspan="7" style="text-align:center;padding:34px;color:var(--dim)">
-       ${esc(T('no_match'))}</td></tr>`;
+       ${esc(T('no_match'))}</td></tr>`);
 }
 
 /* 把筛选后的进程表转成“显示行”：树形缩进 / 同名合并 */
@@ -1096,8 +1143,8 @@ function renderNetControl(net) {
   if (NET.ticksFor !== key) {
     NET.ticksFor = key;
     sl.max = String(stops.length - 1);
-    $('#netTicks').innerHTML = stops.map((s, i) =>
-      `<span data-i="${i}">${esc(durLabel(s))}</span>`).join('');
+    setHTML('#netTicks', stops.map((s, i) =>
+      `<span data-i="${i}">${esc(durLabel(s))}</span>`).join(''));
   }
 
   if (!NET.touched) {
@@ -1131,9 +1178,9 @@ function renderNetControl(net) {
   if (badN) parts.push(Tn('net_meta_susp', { n: badN }));
   parts.push(Tn('net_meta_sample', { s: net.sample_interval, ms: net.sample_ms }));
   parts.push(net.estats ? T('net_meta_estats_ok') : T('net_meta_estats_no'));
-  $('#netProgMeta').innerHTML =
+  setHTML('#netProgMeta',
     `${phaseTxt} · ${esc(parts[0])}` +
-    parts.slice(1).map((x) => ` · <b class="hl">${esc(x)}</b>`).join('');
+    parts.slice(1).map((x) => ` · <b class="hl">${esc(x)}</b>`).join(''));
 
   $('#netStart').disabled = false;
   $('#netStop').disabled = ses.phase !== 'collecting';
@@ -1206,7 +1253,7 @@ function renderNetTable(net) {
       ? T('net_no_match') : T('net_no_traffic');
   }
 
-  $('#netBody').innerHTML = list.map((f) => {
+  setHTML('#netBody', list.map((f) => {
     const rc = regClass(f.regularity);
     const chips = (f.findings || []).slice(0, 3).map((x) =>
       `<span class="hit ${x.severity}" title="${esc(x.evidence)}">${esc(ruleTitle(x))}</span>`).join('');
@@ -1253,7 +1300,7 @@ function renderNetTable(net) {
         <div class="verdict">${esc(verdictText(f.verdict))}</div>
       </td>
     </tr>`;
-  }).join('');
+  }).join(''));
 }
 
 function renderNetNotes(net) {
@@ -1269,7 +1316,7 @@ function renderNetNotes(net) {
     }));
   }
   notes.push(Tn('note_bounds', { s: net.sample_interval }));
-  $('#netNotes').innerHTML = notes.map((n) => `<div class="netnote">${n}</div>`).join('');
+  setHTML('#netNotes', notes.map((n) => `<div class="netnote">${n}</div>`).join(''));
 }
 
 /* ---------------------------- 网络详情 ---------------------------- */
@@ -1426,7 +1473,7 @@ function renderArtifacts() {
   $('#artInfo').textContent = `${list.length} 项`;
   $('#artEmpty').classList.toggle('show', list.length === 0);
 
-  $('#artList').innerHTML = list.map((a) => {
+  setHTML('#artList', list.map((a) => {
     const open = openArt.has(a.id) ? ' open' : '';
     const fs = a.findings.map((f) => `
       <div class="finding">
@@ -1445,7 +1492,7 @@ function renderArtifacts() {
       <div class="artsub">${esc(a.subtitle || '')}</div>
       <div class="artbody">${fs}</div>
     </div>`;
-  }).join('');
+  }).join(''));
 }
 
 /* ---------------------------- 告警 */
@@ -1453,7 +1500,7 @@ function renderAlerts() {
   if (!STATE) return;
   const list = STATE.alerts;
   $('#alertEmpty').classList.toggle('show', list.length === 0);
-  $('#alertList').innerHTML = list.map((a) => {
+  setHTML('#alertList', list.map((a) => {
     const rules = (a.rules || []).map((r) => `
       <div class="alarm-rule">[${esc(r.id)}] ${esc(ruleTitle({ rule_id: r.id, title: r.title }))}
         <div class="ev">${esc(r.evidence)}</div>
@@ -1474,7 +1521,7 @@ function renderAlerts() {
       ${a.exe ? `<div class="artsub">${esc(a.exe)}</div>` : ''}
       <div class="alarm-rules">${rules}</div>
     </div>`;
-  }).join('');
+  }).join(''));
 }
 
 /* ---------------------------- 安全状态 */
@@ -1528,7 +1575,7 @@ function renderSecurity() {
   //    `$('#secBox').innerHTML = ...` 换掉了整片节点，监听器随旧节点一起被丢弃，
   //    按钮点了没反应（红队 F-010）。委托给不动的 #secBox 才不受重绘影响。
 
-  $('#secBox').innerHTML = `
+  const secHtml = `
     <div class="seccard ${itCls}">
       <h5>${esc(T('sec_integrity'))}</h5>
       <div class="big">${itIcon} ${esc(it.status_zh || '校验中…')}</div>
@@ -1571,9 +1618,11 @@ function renderSecurity() {
         (sec.ioc_sources || []).map((s) => `<li>${esc(s)}</li>`).join('')}</ul></div>
     </div>
     ${wlCard}`;
+  setHTML('#secBox', secHtml);
 
   const b = $('#btnAcceptIntegrity');
-  if (b) {
+  if (b && !b.__sfBound) {
+    b.__sfBound = true;
     b.addEventListener('click', async () => {
       const ok = await confirmBox({
         title: T('sec_accept_title'),
@@ -1644,7 +1693,7 @@ function renderWatch() {
     </tr>`;
   }).join('');
 
-  box.innerHTML = `
+  const watchHtml = `
     <div class="wcard">
       <div class="wsub">${esc(T('watch_sub'))}</div>
       <div class="wadd">
@@ -1676,6 +1725,7 @@ function renderWatch() {
       <div class="wnote">${T('watch_note')}</div>
       <div class="wnote">${T('sec_log_note')}</div>
     </div>`;
+  setHTML(box, watchHtml);
 }
 
 async function onWatchClick(ev) {
@@ -2298,7 +2348,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let pending = null;
     document.addEventListener('pointermove', (e) => {
       const el = e.target && e.target.closest
-        ? e.target.closest('.kpi,.panel.tabpane.active,.seccard,.artcard,.netctl,.netverdict,.modal,.drawer')
+        ? e.target.closest('.kpi,.seccard,.artcard,.netctl,.netverdict,.modal,.drawer')
         : null;
       if (!el) return;
       const r = el.getBoundingClientRect();

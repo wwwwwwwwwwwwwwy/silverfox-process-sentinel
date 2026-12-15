@@ -1093,3 +1093,53 @@ html.sb-sized .sidebar:not(.collapsed) .tab span{
 }
 html.sb-sized .sidebar:not(.collapsed) .tab em{display:inline-block}
 html.sb-sized .sidebar:not(.collapsed) .tab svg{width:18px;height:18px}
+
+/* ============================================================
+   滚动性能优化（2026-12-15）
+   ------------------------------------------------------------
+   症状：滚动主内容时发涩、偶发掉帧。
+   根因（实测定位）：
+     · .kpi / .panel.tabpane.active 等整块玻璃面 backdrop-filter blur(26px)，
+       随内容滚动每帧对身后背景重算模糊；
+     · 表格粘性表头 thead th backdrop-filter blur(12px) 压在滚动行上，逐帧重算；
+     · 顶栏 / 侧栏 backdrop-filter 叠在 .app-window::before 的模糊光斑上；
+     · ::after 虹彩描边用 conic-gradient + 注册属性动画（每帧重绘边框）；
+     · .app-window::before 的光斑 30 秒持续缩放漂移（整窗重绘）；
+     · 指针高光 --mx/--my 更新会重绘整块大面板的 radial-gradient；
+     · 每 2 秒 poll 把 KPI、370 行进程表、告警等整片 innerHTML 重写（JS 已加 setHTML 去重）。
+   做法：保留配色、渐变、阴影、形状与全部交互；把「实时模糊」换成等色半实底，
+   常驻装饰动画停掉（静态画面与动画任一瞬间一致）。深色主题同样去模糊、保留原底色。
+   ============================================================ */
+
+/* 1) 停掉常驻装饰动画 */
+.app-window::before{animation:none !important}
+.kpi::after,.panel.tabpane.active::after,.seccard::after,
+.netctl::after,.modal::after,.drawer::after{animation:none !important}
+
+/* 2) 去掉常驻 / 随滚动重算的 backdrop-filter（弹层遮罩的模糊保留） */
+.topbar,.sidebar,.kpi,.panel.tabpane.active,.seccard,.artcard,.wcard,.iocgrp,.rulerow,
+.netctl,.netverdict,.toast,.pagehead-live,.ring::before,.tabs,
+table.grid thead th{
+  -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
+}
+
+/* 3) 浅色主题：等效半实白底（原模糊玻璃的合成色） */
+html:not([data-theme="dark"]) .topbar{
+  background:linear-gradient(180deg,rgba(252,252,254,.96),rgba(249,249,252,.92)) !important;
+}
+html:not([data-theme="dark"]) .sidebar{background:rgba(252,252,254,.66) !important}
+html:not([data-theme="dark"]) .kpi,
+html:not([data-theme="dark"]) .panel.tabpane.active,
+html:not([data-theme="dark"]) .seccard,
+html:not([data-theme="dark"]) .netctl,
+html:not([data-theme="dark"]) .netverdict{background-color:rgba(255,255,255,.70) !important}
+html:not([data-theme="dark"]) .kpi{background-color:rgba(255,255,255,.78) !important}
+html:not([data-theme="dark"]) .artcard,
+html:not([data-theme="dark"]) .wcard,
+html:not([data-theme="dark"]) .iocgrp,
+html:not([data-theme="dark"]) .rulerow{background-color:rgba(255,255,255,.82) !important}
+html:not([data-theme="dark"]) table.grid thead th{background:rgba(251,252,254,.98) !important}
+html:not([data-theme="dark"]) .tabs{background:rgba(255,255,255,.55) !important}
+html:not([data-theme="dark"]) .pagehead-live{background:rgba(255,255,255,.62) !important}
+html:not([data-theme="dark"]) .ring::before{background:rgba(255,255,255,.92) !important}
