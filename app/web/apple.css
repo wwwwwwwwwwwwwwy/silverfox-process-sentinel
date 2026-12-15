@@ -1005,3 +1005,91 @@ main{
   main{padding:16px 14px 28px}
   .pagehead h1{font-size:24px}
 }
+
+/* ============================================================
+   可拖拽收起的侧边栏（手势驱动，弹簧由 app.js 负责）
+   拖动侧栏右缘：宽度跟手，过半或快速左甩 → 吸附收成图标栏；
+   图标栏状态下向右拖回 → 弹开恢复。
+   ============================================================ */
+.sidebar{overflow:hidden}
+.sidebar .tab{overflow:hidden;white-space:nowrap}
+.sidebar .tab span{overflow:hidden;text-overflow:ellipsis}
+
+/* 用户拖过之后，宽度由 --sb-w 控制（覆盖窄屏断点里的固定宽度） */
+html.sb-sized .sidebar{width:var(--sb-w,210px)}
+html.sb-sized .sidebar.collapsed{width:64px}
+
+/* 收起态：变成图标栏（沿用窄屏 Finder 图标栏的视觉语言） */
+.sidebar.collapsed{padding:14px 8px 10px}
+.sidebar.collapsed .side-label{display:none}
+.sidebar.collapsed .side-foot span{display:none}
+.sidebar.collapsed .side-foot{justify-content:center;padding:10px 0}
+.sidebar.collapsed .tab{
+  flex-direction:column;justify-content:center;gap:3px;
+  height:52px;padding:0;font-size:9px;
+}
+.sidebar.collapsed .tab span{display:none}
+.sidebar.collapsed .tab em{display:none}
+.sidebar.collapsed .tab svg{width:18px;height:18px}
+
+/* 右缘拖拽手柄（绝对定位在 .app-body 上，left 由 JS 跟随侧栏宽度） */
+.side-resizer{
+  position:absolute;top:0;bottom:0;left:210px;width:16px;
+  transform:translateX(-50%);z-index:60;
+  cursor:col-resize;touch-action:none;outline:none;
+  display:flex;align-items:center;justify-content:center;
+  -webkit-tap-highlight-color:transparent;
+}
+.side-resizer .grip{
+  display:flex;align-items:center;justify-content:center;gap:2px;
+  width:14px;height:36px;border-radius:8px;
+  background:rgba(255,255,255,.92);
+  box-shadow:0 1px 4px rgba(0,0,0,.14),0 0 0 1px rgba(0,0,0,.06);
+  opacity:0;transform:scale(.9);
+  transition:opacity .16s ease,transform .16s ease;
+  pointer-events:none;
+}
+.side-resizer .grip i{
+  display:block;width:2px;height:14px;border-radius:1px;
+  background:rgba(0,0,0,.32);transition:height .16s ease;
+}
+.side-resizer:hover .grip,
+.side-resizer:focus-visible .grip,
+html.sb-dragging .side-resizer .grip{opacity:1;transform:scale(1)}
+.side-resizer:hover .grip i,
+html.sb-dragging .side-resizer .grip i{height:18px}
+.side-resizer:focus-visible .grip{box-shadow:0 0 0 3px rgba(0,113,227,.38)}
+html[data-theme="dark"] .side-resizer .grip{
+  background:rgba(28,28,30,.95);
+  box-shadow:0 1px 4px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.14);
+}
+html[data-theme="dark"] .side-resizer .grip i{background:rgba(255,255,255,.48)}
+
+/* 拖动中：全局压掉过渡/选中高亮，避免跟手时出现残影 */
+html.sb-dragging,html.sb-dragging *{
+  cursor:col-resize !important;
+  user-select:none !important;-webkit-user-select:none !important;
+}
+html.sb-dragging .sidebar,
+html.sb-dragging .tab,
+html.sb-dragging main{transition:none !important}
+
+@media (prefers-reduced-motion:reduce){
+  .side-resizer .grip,.side-resizer .grip i{transition:none}
+}
+
+/* 拖拽展开态（html.sb-sized 且未收起）：无论视口宽窄都用桌面端横排布局，
+   避免窄视口下被 ≤1200px 断点改成"图标+小字竖排" */
+html.sb-sized .sidebar:not(.collapsed){padding:14px 10px 10px}
+html.sb-sized .sidebar:not(.collapsed) .side-label{display:block}
+html.sb-sized .sidebar:not(.collapsed) .side-foot{justify-content:flex-start;gap:7px;padding:10px}
+html.sb-sized .sidebar:not(.collapsed) .side-foot span{display:inline}
+html.sb-sized .sidebar:not(.collapsed) .tab{
+  flex-direction:row;justify-content:flex-start;gap:10px;
+  height:38px;padding:0 11px;font-size:13px;font-weight:500;
+}
+html.sb-sized .sidebar:not(.collapsed) .tab span{
+  display:block;font-size:13px;line-height:normal;max-width:none;
+}
+html.sb-sized .sidebar:not(.collapsed) .tab em{display:inline-block}
+html.sb-sized .sidebar:not(.collapsed) .tab svg{width:18px;height:18px}

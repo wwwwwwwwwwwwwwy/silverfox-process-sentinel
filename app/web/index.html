@@ -53,7 +53,7 @@
 </header>
 
 <div class="app-body">
-  <aside class="sidebar">
+  <aside class="sidebar" id="sidebar">
     <div class="side-label">功能导航</div>
     <nav class="tabs">
     <button class="tab active" data-tab="proc" title="进程监控">
@@ -79,6 +79,12 @@
   </nav>
     <div class="side-foot"><i></i><span>本地实时</span></div>
   </aside>
+  <div class="side-resizer" id="sideResizer" role="separator" aria-orientation="vertical"
+       aria-label="拖动调整侧栏宽度：拖过阈值自动收起为图标栏，拖回展开"
+       aria-valuemin="48" aria-valuemax="300" aria-valuenow="210" tabindex="0"
+       title="拖动收起 / 展开侧栏（双击切换）">
+    <span class="grip" aria-hidden="true"><i></i><i></i></span>
+  </div>
   <main>
 <div class="pagehead">
     <div>

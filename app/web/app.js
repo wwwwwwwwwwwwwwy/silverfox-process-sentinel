@@ -2389,3 +2389,191 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 })();
 
+/* ------------------------------------------------------------
+   可拖拽收起的侧边栏（手势驱动 + 弹簧吸附 + 图标栏）
+   - 拖动侧栏右缘：宽度跟手；拖过阈值（或快速左甩）→ 弹簧收成图标栏
+   - 收起状态下向右拖回 → 弹开恢复；双击手柄 / 键盘 ← → Enter 也能切换
+   - 记住收起状态与展开宽度（localStorage）
+   - 尊重 prefers-reduced-motion：弹簧退化为即时吸附
+   ------------------------------------------------------------ */
+(function () {
+  const sidebar = document.getElementById('sidebar');
+  const resizer = document.getElementById('sideResizer');
+  if (!sidebar || !resizer) return;
+  const root = document.documentElement;
+  const KEY_COLLAPSED = 'sf.sidebar.collapsed';
+  const KEY_WIDTH = 'sf.sidebar.width';
+  const RAIL = 64;        // 收起后的图标栏宽度（与窄屏断点一致）
+  const MIN_OPEN = 168;   // 展开时允许的最小宽度
+  const MAX_W = 300;      // 展开时允许的最大宽度
+  const CLOSE_AT = 120;   // 展开态：拖到比这还窄 → 判定收起
+  const OPEN_AT = 106;    // 收起态：拖到比这宽 → 判定展开
+  const mqReduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+  let collapsed = false;
+  let openWidth = 210;
+  let drag = null;
+  let animRaf = 0;
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  function updateAria(w) {
+    resizer.setAttribute('aria-valuenow', String(Math.round(w)));
+    resizer.setAttribute('aria-valuetext', collapsed
+      ? '侧栏已收起为图标栏，向右拖动或按右方向键展开'
+      : '侧栏宽度 ' + Math.round(w) + ' 像素，向左拖过阈值或按左方向键收起');
+  }
+  function placeHandle() {
+    if (drag) return;
+    const w = sidebar.getBoundingClientRect().width;
+    resizer.style.left = w + 'px';
+    updateAria(w);
+  }
+  function applyWidth(px) {
+    sidebar.style.width = px + 'px';
+    resizer.style.left = px + 'px';
+  }
+  function save() {
+    try {
+      localStorage.setItem(KEY_COLLAPSED, collapsed ? '1' : '0');
+      localStorage.setItem(KEY_WIDTH, String(Math.round(openWidth)));
+    } catch (e) {}
+  }
+  function cancelAnim() {
+    if (animRaf) { cancelAnimationFrame(animRaf); animRaf = 0; }
+  }
+  function commitUI() {
+    // 落定后把宽度交还给 CSS 变量，清掉内联宽度
+    root.classList.add('sb-sized');
+    root.style.setProperty('--sb-w', (collapsed ? RAIL : openWidth) + 'px');
+    sidebar.classList.toggle('collapsed', collapsed);
+    sidebar.style.width = '';
+    placeHandle();
+  }
+  function animateTo(targetW, v0) {
+    cancelAnim();
+    const fromW = sidebar.getBoundingClientRect().width;
+    root.classList.add('sb-sized');
+    // 先用内联宽度锁住起点，再切 CSS 变量/收起类，避免起点闪跳（否则键盘/双击切换没有弹簧过程）
+    sidebar.style.width = fromW + 'px';
+    root.style.setProperty('--sb-w', targetW + 'px');
+    sidebar.classList.toggle('collapsed', collapsed);
+    if (mqReduce.matches || Math.abs(fromW - targetW) < 0.6) {
+      commitUI();
+      window.dispatchEvent(new Event('resize'));
+      return;
+    }
+    // 弹簧：略欠阻尼，收尾带一点点回弹（mass = 1）
+    const k = 300, c = 26;
+    let x = fromW;
+    let v = clamp(v0 || 0, -1300, 1300);
+    let last = performance.now();
+    function step(now) {
+      const dt = Math.min(0.032, Math.max(0.001, (now - last) / 1000));
+      last = now;
+      const n = 2, h = dt / n;
+      for (let i = 0; i < n; i++) {
+        const a = -k * (x - targetW) - c * v;
+        v += a * h;
+        x += v * h;
+      }
+      if (Math.abs(x - targetW) < 0.4 && Math.abs(v) < 8) {
+        animRaf = 0;
+        sidebar.style.width = '';
+        root.style.setProperty('--sb-w', targetW + 'px');
+        placeHandle();
+        window.dispatchEvent(new Event('resize'));
+        return;
+      }
+      applyWidth(x);
+      animRaf = requestAnimationFrame(step);
+    }
+    animRaf = requestAnimationFrame(step);
+  }
+  function setCollapsed(next, v0) {
+    collapsed = !!next;
+    save();
+    animateTo(collapsed ? RAIL : openWidth, v0);
+  }
+
+  // ---- 拖动手柄（鼠标 / 触屏 / 笔统一走 Pointer Events）
+  resizer.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    cancelAnim();
+    const startW = sidebar.getBoundingClientRect().width;
+    drag = {
+      id: e.pointerId, startX: e.clientX, startW,
+      lastX: e.clientX, lastT: performance.now(), vx: 0,
+    };
+    try { resizer.setPointerCapture(e.pointerId); } catch (err) {}
+    root.classList.add('sb-dragging', 'sb-sized');
+    // 拖动期间撤掉收起态布局，让内容随宽度自然裁切/展开
+    sidebar.classList.remove('collapsed');
+    sidebar.style.width = startW + 'px';
+    resizer.style.left = startW + 'px';
+    e.preventDefault();
+  });
+  resizer.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const now = performance.now();
+    const dt = now - drag.lastT;
+    if (dt > 0) drag.vx = (e.clientX - drag.lastX) / dt;   // px/ms
+    drag.lastX = e.clientX; drag.lastT = now;
+    const w = clamp(drag.startW + (e.clientX - drag.startX), 46, MAX_W);
+    applyWidth(w);
+    e.preventDefault();
+  });
+  function endDrag(e, cancelled) {
+    if (!drag || (e && e.pointerId !== undefined && e.pointerId !== drag.id)) return;
+    const d = drag;
+    drag = null;
+    try { resizer.releasePointerCapture(d.id); } catch (err) {}
+    root.classList.remove('sb-dragging');
+    const w = sidebar.getBoundingClientRect().width;
+    const startedCollapsed = d.startW <= RAIL + 2;
+    const v0 = clamp(d.vx, -1.4, 1.4) * 1000;   // px/ms → px/s
+    let targetCollapsed;
+    if (cancelled) targetCollapsed = startedCollapsed;
+    else if (startedCollapsed) targetCollapsed = !(w > OPEN_AT || (v0 > 450 && w > RAIL + 14));
+    else targetCollapsed = (w < CLOSE_AT || (v0 < -500 && w < d.startW - 6));
+    if (!targetCollapsed && w >= MIN_OPEN) {
+      // 展开后记住用户调过的宽度（从图标栏拖开也一样；拖得不够宽则回到上次宽度）
+      openWidth = clamp(Math.round(w), MIN_OPEN, MAX_W);
+    }
+    collapsed = targetCollapsed;
+    save();
+    animateTo(collapsed ? RAIL : openWidth, v0);
+  }
+  resizer.addEventListener('pointerup', (e) => endDrag(e, false));
+  resizer.addEventListener('pointercancel', (e) => endDrag(e, true));
+  resizer.addEventListener('lostpointercapture', (e) => { if (drag) endDrag(e, true); });
+
+  // ---- 双击 / 键盘
+  resizer.addEventListener('dblclick', (e) => { e.preventDefault(); setCollapsed(!collapsed, 0); });
+  resizer.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'Home') {
+      if (!collapsed) setCollapsed(true, 0);
+      e.preventDefault();
+    } else if (e.key === 'ArrowRight' || e.key === 'End') {
+      if (collapsed) setCollapsed(false, 0);
+      e.preventDefault();
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      setCollapsed(!collapsed, 0);
+      e.preventDefault();
+    }
+  });
+
+  // ---- 初始化：恢复记忆
+  try {
+    const savedC = localStorage.getItem(KEY_COLLAPSED);
+    const savedW = parseFloat(localStorage.getItem(KEY_WIDTH) || '');
+    if (isFinite(savedW)) openWidth = clamp(Math.round(savedW), MIN_OPEN, MAX_W);
+    if (savedC !== null) {
+      collapsed = savedC === '1';
+      commitUI();
+    }
+  } catch (e) {}
+  placeHandle();
+  window.addEventListener('resize', placeHandle);
+  window.addEventListener('load', placeHandle);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(placeHandle).catch(() => {});
+})();
