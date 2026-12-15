@@ -13,32 +13,108 @@ try {
     [Win32.Shell]::SetCurrentProcessExplicitAppUserModelID('SilverFox.Sentinel') | Out-Null
 } catch {}
 
+$port = 8787
+try { $u = [Uri]$Url; if ($u.Port -gt 0) { $port = $u.Port } } catch {}
+
+$startingHtml = @'
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;background:#f5f7fb;font-family:"Microsoft YaHei UI","Segoe UI",sans-serif;color:#1f2937}
+.box{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.spin{width:26px;height:26px;border:3px solid #d9e0ee;border-top-color:#2563eb;border-radius:50%;animation:r .9s linear infinite}
+@keyframes r{to{transform:rotate(360deg)}}
+h1{font-size:16px;font-weight:600;margin:6px 0 0}p{font-size:13px;color:#6b7280;margin:0}
+</style></head><body><div class="box"><div class="spin"></div><h1>正在启动服务…</h1><p>银狐进程监视器正在启动后台服务，通常几秒钟就好</p></div></body></html>
+'@
+
+function Test-ServicePort {
+    $c = $null
+    try {
+        $c = New-Object System.Net.Sockets.TcpClient
+        $ar = $c.BeginConnect('127.0.0.1', $port, $null, $null)
+        if ($ar.AsyncWaitHandle.WaitOne(150)) {
+            try { $c.EndConnect($ar); return $true } catch { return $false }
+        }
+        return $false
+    } catch {
+        return $false
+    } finally {
+        if ($c) { try { $c.Close() } catch {} }
+    }
+}
+
 [System.Windows.Forms.Application]::EnableVisualStyles()
-$form = New-Object System.Windows.Forms.Form
-$form.Text = '银狐进程监视器'
-$form.Width = 1520
-$form.Height = 960
-$form.StartPosition = 'CenterScreen'
-$form.MinimumSize = New-Object System.Drawing.Size(900, 600)
-$form.BackColor = [System.Drawing.Color]::White
-$form.ShowIcon = $true
-if ($Icon -and (Test-Path $Icon)) { try { $form.Icon = New-Object System.Drawing.Icon($Icon) } catch {} }
+$script:form = New-Object System.Windows.Forms.Form
+$script:form.Text = '银狐进程监视器'
+$script:form.Width = 1520
+$script:form.Height = 960
+$script:form.StartPosition = 'CenterScreen'
+$script:form.MinimumSize = New-Object System.Drawing.Size(900, 600)
+$script:form.BackColor = [System.Drawing.Color]::White
+$script:form.ShowIcon = $true
+if ($Icon -and (Test-Path $Icon)) { try { $script:form.Icon = New-Object System.Drawing.Icon($Icon) } catch {} }
 
-$wv = New-Object Microsoft.Web.WebView2.WinForms.WebView2
-$wv.Dock = 'Fill'
-$wv.DefaultBackgroundColor = [System.Drawing.Color]::White
-$form.Controls.Add($wv)
+$script:wv = New-Object Microsoft.Web.WebView2.WinForms.WebView2
+$script:wv.Dock = 'Fill'
+$script:wv.DefaultBackgroundColor = [System.Drawing.Color]::White
+$script:form.Controls.Add($script:wv)
 
-$wv.add_CoreWebView2InitializationCompleted({
+$script:showingStarting = $false
+$script:localNav = $false
+$script:pollTimer = New-Object System.Windows.Forms.Timer
+$script:pollTimer.Interval = 400
+
+function Show-Starting {
+    if (-not $script:showingStarting) {
+        $script:showingStarting = $true
+        $script:localNav = $true
+        try { $script:wv.CoreWebView2.NavigateToString($startingHtml) } catch { $script:localNav = $false }
+    }
+}
+
+$script:wv.add_CoreWebView2InitializationCompleted({
     param($sender, $e)
-    if ($e.IsSuccess) { try { $sender.CoreWebView2.Navigate($Url) } catch {} }
+    if (-not $e.IsSuccess) { return }
+    if (Test-ServicePort) {
+        $script:localNav = $false
+        try { $sender.CoreWebView2.Navigate($Url) } catch {}
+    } else {
+        Show-Starting
+        $script:pollTimer.Start()
+    }
 })
-$form.Add_Shown({
+
+$script:wv.add_NavigationCompleted({
+    param($sender, $e)
+    if ($script:localNav) {
+        # 本地"正在启动服务"页自己的导航完成事件，忽略（轮询定时器继续跑）
+        $script:localNav = $false
+        return
+    }
+    if ($e.IsSuccess) {
+        $script:pollTimer.Stop()
+        $script:showingStarting = $false
+        return
+    }
+    # 服务还没起来，或后台被看门狗重启：回到启动页并持续重试，窗口不用手动刷新
+    Show-Starting
+    $script:pollTimer.Start()
+})
+
+$script:pollTimer.Add_Tick({
+    if (Test-ServicePort) {
+        $script:pollTimer.Stop()
+        $script:showingStarting = $false
+        $script:localNav = $false
+        try { $script:wv.CoreWebView2.Navigate($Url) } catch {}
+    }
+})
+
+$script:form.Add_Shown({
     try {
         $props = New-Object Microsoft.Web.WebView2.WinForms.CoreWebView2CreationProperties
         $props.UserDataFolder = (Join-Path $env:LOCALAPPDATA 'SilverFoxSentinel\webview2-data')
-        $wv.CreationProperties = $props
-        $wv.EnsureCoreWebView2Async($null) | Out-Null
+        $script:wv.CreationProperties = $props
+        $script:wv.EnsureCoreWebView2Async($null) | Out-Null
     } catch {}
 })
-[System.Windows.Forms.Application]::Run($form)
+[System.Windows.Forms.Application]::Run($script:form)

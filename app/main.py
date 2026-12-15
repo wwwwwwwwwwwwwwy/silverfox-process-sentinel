@@ -137,14 +137,35 @@ def find_running_instance() -> str | None:
 
 def main():
     # 卡死诊断：每 15 秒把线程栈写进 service-stack.log（不依赖控制台）
+    # ⚠️ 2026-12-15：原来只追加不封顶 —— 挂机 10 小时涨到 9.4MB（约 20MB/天），
+    #    磁盘一直在被白白写入。现在文件超过 512KB 就 ftruncate(0)（O_APPEND 下从头写），
+    #    单文件封顶 512KB；启动时若上次残留 >1MB 也先清掉。
     try:
         import faulthandler
-        _fh = open(os.path.join(server.WORKSPACE, "service-stack.log"),
-                   "a", encoding="utf-8", errors="replace")
+        import threading
+        _stack_path = os.path.join(server.WORKSPACE, "service-stack.log")
+        try:
+            if os.path.getsize(_stack_path) > 1024 * 1024:
+                open(_stack_path, "w").close()
+        except OSError:
+            pass
+        _fh = open(_stack_path, "a", encoding="utf-8", errors="replace")
         _fh.write("\n===== %s =====\n" % time.strftime("%Y-%m-%d %H:%M:%S"))
         _fh.flush()
         faulthandler.enable(file=_fh, all_threads=True)
         faulthandler.dump_traceback_later(15, repeat=True, file=_fh)
+
+        def _trim_stack_log():
+            while True:
+                time.sleep(30)
+                try:
+                    if os.path.getsize(_stack_path) > 512 * 1024:
+                        os.ftruncate(_fh.fileno(), 0)
+                except Exception:
+                    pass
+
+        threading.Thread(target=_trim_stack_log, name="stack-log-trim",
+                         daemon=True).start()
     except Exception:
         pass
 

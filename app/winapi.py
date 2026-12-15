@@ -174,7 +174,11 @@ def sweep_orphan_helpers() -> int:
         return 0
     own = set(_OWN_CHILDREN)
     try:
-        it = psutil.process_iter(["pid", "name", "cmdline"])
+        # ⚠️ 只取 pid/name（快速路径），命中 pwsh.exe 的才去读命令行。
+        # 2026-12-15 实测：process_iter 带 cmdline 属性要对 340 个进程逐个取命令行，
+        # 单这一项就吃掉 5.2 秒 —— 冷启动直接慢半截。按名字过滤后只剩几个 pwsh，
+        # 其余进程的命令行根本不用碰。
+        it = psutil.process_iter(["pid", "name"])
     except Exception:
         return 0
     for p in it:
@@ -183,7 +187,10 @@ def sweep_orphan_helpers() -> int:
                 continue
             if p.pid in own:
                 continue
-            cl = " ".join(p.info.get("cmdline") or [])
+            try:
+                cl = " ".join(p.cmdline() or [])
+            except Exception:
+                continue
             if _PREAMBLE_B64 not in cl:
                 continue
             p.kill()

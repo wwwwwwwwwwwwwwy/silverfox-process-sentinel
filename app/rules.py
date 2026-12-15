@@ -28,6 +28,7 @@ import base64
 import os
 import re
 import unicodedata
+from functools import lru_cache
 
 import iocs
 
@@ -102,6 +103,7 @@ def score_findings(fs: list[dict]) -> tuple[float, str]:
 # 工具函数
 # ================================================================
 
+@lru_cache(maxsize=16384)
 def norm(p: str) -> str:
     return (p or "").replace("/", "\\").lower()
 
@@ -133,6 +135,7 @@ _CONFUSABLES = str.maketrans({
 })
 
 
+@lru_cache(maxsize=4096)
 def normalize_process_name(name: str) -> str:
     """把进程名折叠成"人眼看到的那个词"。
 
@@ -176,17 +179,25 @@ def _levenshtein(a: str, b: str) -> int:
     return d[-1][-1]
 
 
-def system_name_lookalike(name: str) -> str:
-    """如果 name 是某个系统进程名的同形/错拼版本，返回那个系统名；否则空串。
+_SYS_NAME_MAP: dict[str, str] | None = None
 
-    精确同名（大小写不敏感）不算伪装 —— 那由 P001 按路径判断。
-    """
+
+def _sys_name_map() -> dict[str, str]:
+    """归一化后的系统进程名 → 原名。只算一次。"""
+    global _SYS_NAME_MAP
+    if _SYS_NAME_MAP is None:
+        _SYS_NAME_MAP = {normalize_process_name(k): k
+                         for k in iocs.SYSTEM_PROCESS_PARENTS}
+    return _SYS_NAME_MAP
+
+
+@lru_cache(maxsize=4096)
+def _lookalike_cached(name: str) -> str:
     raw = str(name or "").strip().lower()
     folded = normalize_process_name(name)
     if not folded:
         return ""
-    sys_map = {normalize_process_name(k): k
-               for k in iocs.SYSTEM_PROCESS_PARENTS}
+    sys_map = _sys_name_map()
     if folded in sys_map:
         # 归一化后同名，但原始写法不同 → 同形/零宽/全角伪装
         return "" if raw == sys_map[folded].lower() else sys_map[folded]
@@ -194,6 +205,19 @@ def system_name_lookalike(name: str) -> str:
         if abs(len(folded) - len(sn)) <= 1 and _levenshtein(folded, sn) == 1:
             return orig
     return ""
+
+
+def system_name_lookalike(name: str) -> str:
+    """如果 name 是某个系统进程名的同形/错拼版本，返回那个系统名；否则空串。
+
+    精确同名（大小写不敏感）不算伪装 —— 那由 P001 按路径判断。
+    每个进程每轮都要调一次（300+ 次/轮），进程名高度重复，故按名字缓存结果；
+    系统名映射表也只建一次（原来每次调用都重建 + 逐条算编辑距离）。
+    """
+    try:
+        return _lookalike_cached(name)
+    except TypeError:          # 万一传入不可哈希对象
+        return _lookalike_cached(str(name or ""))
 
 
 def _parts(p: str) -> list[str]:
@@ -215,14 +239,8 @@ def is_loopback_ip(ip: str) -> bool:
     return x.startswith("127.") or x in ("::1", "0:0:0:0:0:0:0:1", "localhost")
 
 
-def in_dirs(path: str, dirs: list[str]) -> str | None:
-    """返回命中的目录片段，未命中返回 None。
-
-    按**路径段**匹配（段级包含），修复初版子串匹配的两个实测缺陷：
-    1. 误报：`C:\\Program Files\\TempDir\\app.exe` 误命中 `\\Temp`；
-    2. 漏报/绕过：攻击者在用户目录自建 `windows\\system32` 子目录
-       （`C:\\Users\\Public\\windows\\system32\\svchost.exe`）被当作系统目录放行。
-    """
+@lru_cache(maxsize=8192)
+def _in_dirs_cached(path: str, dirs: tuple) -> str | None:
     parts = _parts(path)
     for d in dirs:
         dp = _parts(d)
@@ -232,6 +250,18 @@ def in_dirs(path: str, dirs: list[str]) -> str | None:
             if parts[i:i + len(dp)] == dp:
                 return d
     return None
+
+
+def in_dirs(path: str, dirs) -> str | None:
+    """返回命中的目录片段，未命中返回 None。
+
+    按**路径段**匹配（段级包含），修复初版子串匹配的两个实测缺陷：
+    1. 误报：`C:\\Program Files\\TempDir\\app.exe` 误命中 `\\Temp`；
+    2. 漏报/绕过：攻击者在用户目录自建 `windows\\system32` 子目录
+       （`C:\\Users\\Public\\windows\\system32\\svchost.exe`）被当作系统目录放行。
+    结果按 (路径, 目录表) 缓存：每轮 900+ 次调用里绝大多数是同一批 exe 反复比对。
+    """
+    return _in_dirs_cached(path or "", dirs if isinstance(dirs, tuple) else tuple(dirs))
 
 
 # 系统目录必须锚定到真实 %WINDIR%，不能用段级包含 ——
@@ -485,7 +515,7 @@ def nonstandard_target(exe: str) -> str:
             return f"{root}\\{rel}（随机命名）"
 
     for root in iocs.RANDOM_INSTALL_ROOTS:
-        m = re.search(re.escape(root) + r"\\([^\\]+)", exe, re.I)
+        m = _root_child_match(exe, root)
         if m and looks_random_dir(m.group(1)):
             return f"{root}\\{m.group(1)}\\（随机命名目录）"
     return ""
@@ -524,6 +554,8 @@ _PATH_IOC_PATTERNS = [
     (r"\\users\\public\\venwin\.lock", "C:\\Users\\Public\\venwin.lock（CNCERT G01 主机特征）"),
     (r"\\lnte\\lnte\\scuttled\.dll", "C:\\Program Files (x86)\\lnte\\lnte\\scuttled.dll（CNCERT G01 主机特征）"),
 ]
+# 预编译：规则里每轮对全部进程反复 re.search(字符串) 会走模块级缓存查找，直接编译好更快
+_PATH_IOC_RES = [(re.compile(p), desc) for p, desc in _PATH_IOC_PATTERNS]
 
 
 def bin_from_binpath(binpath: str) -> str:
@@ -600,6 +632,87 @@ def is_own_aux_process(proc: dict, ctx: dict) -> bool:
             return False
         cur = parent.get("ppid") or 0
     return False
+
+
+_ROOT_CHILD_CACHE: dict[str, re.Pattern] = {}
+
+
+def _root_child_match(exe: str, root: str):
+    """exe 是否位于 root 的直接子项下，返回匹配（root 的正则只编译一次）。"""
+    rx = _ROOT_CHILD_CACHE.get(root)
+    if rx is None:
+        rx = re.compile(re.escape(root) + r"\\([^\\]+)", re.I)
+        _ROOT_CHILD_CACHE[root] = rx
+    return rx.search(exe)
+
+
+_CMD_RULE_DEFS = [
+    (r"add-mppreference.*(-exclusionpath|-exclusionprocess|-exclusionextension"
+     r"|-disablerealtimemonitoring|-disablerealtimemonitoring\s+\$true)",
+     "P009", "命令行写入 Windows Defender 排除项/关闭实时防护", "critical", 88,
+     "CNCERT 报告明确将该行为列为银狐标志性动作：把 C:\\Users、C:\\ProgramData、"
+     "C:\\Windows\\System32 等大范围目录加入 Defender 排除项，或直接关闭实时防护。"),
+    # ⚠️ 取数型 cmdlet（Invoke-RestMethod / Invoke-WebRequest 及其缩写 irm/iwr）
+    #    一律排除；.NET 解码类型名要求后跟 `(`，即真的是在被调用。
+    (r"invoke-expression|downloadstring|downloaddata|frombase64string\s*\("
+     r"|convert-frombase64string|\b(?:iex|icm)\s*[(\s'\"]",
+     "P010", "命令行内存加载 / 下载执行", "high", 82,
+     "典型无文件攻击：从网络或 Base64 取载荷直接在内存执行。"
+     "（注意：Invoke-RestMethod / Invoke-WebRequest 只是 HTTP 取数，"
+     "不执行取回的字节，故明确不计入本条。）"),
+    (r"-(?:encodedcommand|enc)\b(?::|\s+)[a-z0-9+/=]{32,}",
+     "P010B", "命令行使用 Base64 编码执行", "medium", 55,
+     "银狐会用 -EncodedCommand 隐藏真实命令，但**这一手法在正规运维中同样常见**"
+     "（SCCM / Intune / 各类安装程序、以及本工具自身的签名校验都使用它）。"
+     "因此单独出现只给中等权重，需与其他特征叠加才升级。"
+     "（已覆盖 -EncodedCommand / -EncodedCommand: / -enc 三种写法。）"),
+    (r"(?=.*-(?:executionpolicy|ep)\s+bypass)(?=.*(-windowstyle\s+hidden|-w\s+hidden"
+     r"|-encodedcommand|-enc\b|-nop\b|-noprofile|\.ps1))"
+     r"|set-executionpolicy\s+(unrestricted|bypass)",
+     "P011", "命令行静默绕过 PowerShell 策略", "medium", 50,
+     "火绒报告中的银狐命令：`powershell -ExecutionPolicy Bypass -File \\updated.ps1`、"
+     "`Set-ExecutionPolicy Unrestricted -Scope CurrentUser`。"
+     "注意：单独出现 -ExecutionPolicy Bypass 在正规安装程序中也常见，"
+     "因此本条只给中等权重，需与其他特征叠加才升级。"),
+    (r"register-scheduledtask.*(-xml|-action\s+new-scheduledtaskaction)"
+     r"|schtasks.*/create.*(/ru\s+system|/rl\s+highest)",
+     "P012", "命令行注册 SYSTEM 级计划任务", "high", 80,
+     "银狐使用 `Register-ScheduledTask -TaskPath $taskPath -Xml $xmlContent -Force` 建立持久化。"),
+    (r"vssadmin\s+delete\s+shadows|wbadmin\s+delete|wevtutil\s+cl|clear-eventlog|"
+     r"netsh\s+(advfirewall|firewall).*(add|set|delete)|"
+     r"bcdedit.*(recoveryenabled\s+no|bootstatuspolicy\s+ignoreallfailures)|"
+     r"icacls.*(/grant\s+everyone|/deny)|net\s+user\s+\S+\s+/add|"
+     r"net\s+localgroup\s+administrators\s+\S+\s+/add",
+     "P013", "命令行破坏系统恢复/日志/防火墙/ACL/建账户", "high", 78,
+     "破坏取证与恢复能力、篡改 ACL、创建账户提权的典型远控/勒索前置动作。"),
+    # ⚠️ /pid 分支必须绑定"目标是安全软件"的前提，否则任何清理子进程的
+    #    taskkill /pid N /f /t 都会被判 critical —— 那是纯噪音。
+    (r"taskkill.*(/im\s+(360|huorong|kxe|qqpcmgr|avp|msmpeng|windefend|defender)"
+     r"|(/f\b|/t\b).*(360|huorong|kxe|qqpcmgr|avp|msmpeng|windefend|defender)"
+     r"|(360|huorong|kxe|qqpcmgr|avp|msmpeng|windefend|defender).*(/f\b|/t\b))"
+     r"|stop-process.*(-name|-processname)\s+(360|huorong|kxe|qqpcmgr|avp|msmpeng"
+     r"|windefend|defender)|sc\s+(stop|delete|config)\s+(windefend|wscsvc|sense"
+     r"|mdcoresvc|mpssvc)",
+     "P014", "命令行终止安全软件进程/服务", "critical", 92,
+     "银狐内置 212 个安全软件映像名列表用于批量查杀，配合 BYOVD 驱动强杀。"
+     "（已覆盖 taskkill / Stop-Process / sc stop 三种写法。）"
+     "\n\n【本条为何不覆盖 `taskkill /pid <纯数字>`】按 PID 杀进程本身没有任何"
+     "恶意语义 —— 任何程序收尾清理自己拉起的子进程都会这么做（实测本机 3 条"
+     "此类命令全部来自正规桌面程序）。银狐的真实手法是按**映像名**批量查杀"
+     "安全软件（`/im 360tray.exe` 等），因此本条只认能指认目标的写法。"),
+    (r"reg\s+add.*\\run\b", "P015", "命令行写入注册表启动项", "high", 72,
+     "银狐使用 HKCU\\...\\CurrentVersion\\Run 建立用户级持久化。"),
+]
+_CMD_RULES = [(re.compile(p), rid, title, sev, w, advice)
+               for (p, rid, title, sev, w, advice) in _CMD_RULE_DEFS]
+# 必要字面量预筛（语义安全：正则能命中 ⇒ 字面量必在串里；只是省掉整串回溯）。
+# P011 用了两个 (?=.*...) 前瞻，对 4KB 的 Base64 命令行每条都要全串扫两遍 ——
+# 实测单条规则就吃掉 50.9ms/轮（占整个 rules_process 的 85%），而它的两个分支
+# 分别必然包含 "bypass"（-ep/-executionpolicy bypass，以及 set-executionpolicy bypass）
+# 或 "unrestricted"（set-executionpolicy unrestricted）。加上这层预筛后掉到噪声级。
+_CMD_PREFILTER = {
+    "P011": ("bypass", "unrestricted"),
+}
 
 
 def rules_process(proc: dict, ctx: dict) -> list[dict]:
@@ -783,67 +896,13 @@ def rules_process(proc: dict, ctx: dict) -> list[dict]:
     #   WorkBuddyAI.exe 与另一个无父进程记录的工具调用，目标全是自己的子进程。
     #   修复要点：按 PID 杀进程**本身没有任何恶意语义**，唯一有意义的场景是
     #   "能指认出目标是安全软件"；指认不出来就不该定罪。
-    cmd_rules = [
-        (r"add-mppreference.*(-exclusionpath|-exclusionprocess|-exclusionextension"
-         r"|-disablerealtimemonitoring|-disablerealtimemonitoring\s+\$true)",
-         "P009", "命令行写入 Windows Defender 排除项/关闭实时防护", "critical", 88,
-         "CNCERT 报告明确将该行为列为银狐标志性动作：把 C:\\Users、C:\\ProgramData、"
-         "C:\\Windows\\System32 等大范围目录加入 Defender 排除项，或直接关闭实时防护。"),
-        # ⚠️ 取数型 cmdlet（Invoke-RestMethod / Invoke-WebRequest 及其缩写 irm/iwr）
-        #    一律排除；.NET 解码类型名要求后跟 `(`，即真的是在被调用。
-        (r"invoke-expression|downloadstring|downloaddata|frombase64string\s*\("
-         r"|convert-frombase64string|\b(?:iex|icm)\s*[(\s'\"]",
-         "P010", "命令行内存加载 / 下载执行", "high", 82,
-         "典型无文件攻击：从网络或 Base64 取载荷直接在内存执行。"
-         "（注意：Invoke-RestMethod / Invoke-WebRequest 只是 HTTP 取数，"
-         "不执行取回的字节，故明确不计入本条。）"),
-        (r"-(?:encodedcommand|enc)\b(?::|\s+)[a-z0-9+/=]{32,}",
-         "P010B", "命令行使用 Base64 编码执行", "medium", 55,
-         "银狐会用 -EncodedCommand 隐藏真实命令，但**这一手法在正规运维中同样常见**"
-         "（SCCM / Intune / 各类安装程序、以及本工具自身的签名校验都使用它）。"
-         "因此单独出现只给中等权重，需与其他特征叠加才升级。"
-         "（已覆盖 -EncodedCommand / -EncodedCommand: / -enc 三种写法。）"),
-        (r"(?=.*-(?:executionpolicy|ep)\s+bypass)(?=.*(-windowstyle\s+hidden|-w\s+hidden"
-         r"|-encodedcommand|-enc\b|-nop\b|-noprofile|\.ps1))"
-         r"|set-executionpolicy\s+(unrestricted|bypass)",
-         "P011", "命令行静默绕过 PowerShell 策略", "medium", 50,
-         "火绒报告中的银狐命令：`powershell -ExecutionPolicy Bypass -File \\updated.ps1`、"
-         "`Set-ExecutionPolicy Unrestricted -Scope CurrentUser`。"
-         "注意：单独出现 -ExecutionPolicy Bypass 在正规安装程序中也常见，"
-         "因此本条只给中等权重，需与其他特征叠加才升级。"),
-        (r"register-scheduledtask.*(-xml|-action\s+new-scheduledtaskaction)"
-         r"|schtasks.*/create.*(/ru\s+system|/rl\s+highest)",
-         "P012", "命令行注册 SYSTEM 级计划任务", "high", 80,
-         "银狐使用 `Register-ScheduledTask -TaskPath $taskPath -Xml $xmlContent -Force` 建立持久化。"),
-        (r"vssadmin\s+delete\s+shadows|wbadmin\s+delete|wevtutil\s+cl|clear-eventlog|"
-         r"netsh\s+(advfirewall|firewall).*(add|set|delete)|"
-         r"bcdedit.*(recoveryenabled\s+no|bootstatuspolicy\s+ignoreallfailures)|"
-         r"icacls.*(/grant\s+everyone|/deny)|net\s+user\s+\S+\s+/add|"
-         r"net\s+localgroup\s+administrators\s+\S+\s+/add",
-         "P013", "命令行破坏系统恢复/日志/防火墙/ACL/建账户", "high", 78,
-         "破坏取证与恢复能力、篡改 ACL、创建账户提权的典型远控/勒索前置动作。"),
-        # ⚠️ /pid 分支必须绑定"目标是安全软件"的前提，否则任何清理子进程的
-        #    taskkill /pid N /f /t 都会被判 critical —— 那是纯噪音。
-        (r"taskkill.*(/im\s+(360|huorong|kxe|qqpcmgr|avp|msmpeng|windefend|defender)"
-         r"|(/f\b|/t\b).*(360|huorong|kxe|qqpcmgr|avp|msmpeng|windefend|defender)"
-         r"|(360|huorong|kxe|qqpcmgr|avp|msmpeng|windefend|defender).*(/f\b|/t\b))"
-         r"|stop-process.*(-name|-processname)\s+(360|huorong|kxe|qqpcmgr|avp|msmpeng"
-         r"|windefend|defender)|sc\s+(stop|delete|config)\s+(windefend|wscsvc|sense"
-         r"|mdcoresvc|mpssvc)",
-         "P014", "命令行终止安全软件进程/服务", "critical", 92,
-         "银狐内置 212 个安全软件映像名列表用于批量查杀，配合 BYOVD 驱动强杀。"
-         "（已覆盖 taskkill / Stop-Process / sc stop 三种写法。）"
-         "\n\n【本条为何不覆盖 `taskkill /pid <纯数字>`】按 PID 杀进程本身没有任何"
-         "恶意语义 —— 任何程序收尾清理自己拉起的子进程都会这么做（实测本机 3 条"
-         "此类命令全部来自正规桌面程序）。银狐的真实手法是按**映像名**批量查杀"
-         "安全软件（`/im 360tray.exe` 等），因此本条只认能指认目标的写法。"),
-        (r"reg\s+add.*\\run\b", "P015", "命令行写入注册表启动项", "high", 72,
-         "银狐使用 HKCU\\...\\CurrentVersion\\Run 建立用户级持久化。"),
-    ]
     # 只有命令行里出现 -enc 才去做 Base64 解码（避免给每个进程白付一次开销）
     own_ps = bool(cmd) and ("-enc" in lcmd) and looks_like_own_aux_ps(cmd)
-    for pat, rid, title, sev, w, advice in cmd_rules:
-        if re.search(pat, lcmd):
+    for rx, rid, title, sev, w, advice in _CMD_RULES:
+        must = _CMD_PREFILTER.get(rid)
+        if must and not any(k in lcmd for k in must):
+            continue
+        if rx.search(lcmd):
             adv = advice
             if own_ps and rid in ("P010B", "P011"):
                 adv = advice + _OWN_PS_HINT
@@ -906,8 +965,8 @@ def rules_process(proc: dict, ctx: dict) -> list[dict]:
     # 导致 mixed_case 判定失效）。全小写的 Microsoft / Defender / EdgeWebView
     # 这类合法目录因此不会被误判 —— 这是初版实现踩过的坑。
     hit_desc = ""
-    for pat, desc in _PATH_IOC_PATTERNS:
-        if re.search(pat, nex):
+    for rx, desc in _PATH_IOC_RES:
+        if rx.search(nex):
             hit_desc = desc
             break
     if not hit_desc and exe:
@@ -917,7 +976,7 @@ def rules_process(proc: dict, ctx: dict) -> list[dict]:
             (r"\Program Files (x86)", r"C:\Program Files (x86)"),
             (r"\Program Files", r"C:\Program Files"),
         ):
-            m = re.search(re.escape(root) + r"\\([^\\]+)", exe, re.I)
+            m = _root_child_match(exe, root)
             if m and looks_random(m.group(1)):
                 hit_desc = (f"{label}\\{m.group(1)}\\ —— 随机命名目录，"
                             f"符合 CNCERT G01 载荷目录特征")
@@ -931,7 +990,7 @@ def rules_process(proc: dict, ctx: dict) -> list[dict]:
     # ---- P022 Program Files (x86) 下的随机目录 ---------------------------
     if exe:
         for root in iocs.RANDOM_INSTALL_ROOTS:
-            m = re.search(re.escape(root) + r"\\([^\\]+)", exe, re.I)
+            m = _root_child_match(exe, root)
             if m and looks_random(m.group(1)) and is_untrusted(proc):
                 fs.append(finding(
                     "P022", "运行于 Program Files 下的随机目录", "high", 70, "process",
@@ -967,6 +1026,9 @@ def _is_browser(lname: str) -> bool:
 _OWN_PS_MARK = "$ErrorActionPreference='SilentlyContinue';$ProgressPreference='SilentlyContinue'"
 
 
+_ENC_CMD_RX = re.compile(r"-(?:encodedcommand|enc)\b[:\s]+([A-Za-z0-9+/=]{40,})", re.I)
+
+
 def looks_like_own_aux_ps(cmd: str) -> bool:
     """命令行里的 Base64 载荷解出来，是不是**本工具自己**的 PowerShell 开头。
 
@@ -980,7 +1042,7 @@ def looks_like_own_aux_ps(cmd: str) -> bool:
     对方的校验进程会被本实例看到并告警。这一句说明能让人立刻明白
     "这不是恶意行为，是同类工具的兄弟进程"，而不是去查一个不存在的木马。
     """
-    m = re.search(r"-(?:encodedcommand|enc)\b[:\s]+([A-Za-z0-9+/=]{40,})", cmd, re.I)
+    m = _ENC_CMD_RX.search(cmd)
     if not m:
         return False
     b64 = m.group(1)
@@ -1395,8 +1457,8 @@ def rules_registry(art: dict, sig_cache: dict | None = None) -> list[dict]:
 
         # R004B：注册表启动项命中银狐主机侧路径 IOC（如 %APPDATA%\Adobe\h<长数字>.ini）
         ioc_desc = ""
-        for pat, desc in _PATH_IOC_PATTERNS:
-            if re.search(pat, nval):
+        for rx, desc in _PATH_IOC_RES:
+            if rx.search(nval):
                 ioc_desc = desc
                 break
         if ioc_desc:
