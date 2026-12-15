@@ -74,9 +74,19 @@ def _focus_window(title: str = "银狐进程监视器") -> bool:
 
 
 def _native_host(port: int) -> bool:
-    """优先用 WinForms + WebView2 原生窗口：没有浏览器外壳，也没有 Edge 黑边。"""
+    """启动原生窗口程序 SilverFoxUI.exe（.NET WinForms 纯本地控件，不带浏览器内核/网页）。"""
     if _focus_window():
         return True
+    exe = os.path.join(BASE, "SilverFoxUI.exe")
+    if os.path.isfile(exe):
+        try:
+            subprocess.Popen(
+                [exe, "-Url", "http://127.0.0.1:%d/" % port],
+                cwd=BASE, creationflags=CREATE_NO_WINDOW)
+            return True
+        except Exception:
+            pass
+    # 兜底：旧版 pwsh + WebView2 宿主（仅当 SilverFoxUI.exe 缺失时）
     host = os.path.join(BASE, "native_host.ps1")
     if not os.path.isfile(host):
         return False
@@ -90,7 +100,7 @@ def _native_host(port: int) -> bool:
         subprocess.Popen(
             [pwsh, "-NoProfile", "-ExecutionPolicy", "Bypass",
              "-WindowStyle", "Hidden", "-File", host,
-             "-Url", f"http://127.0.0.1:{port}/",
+             "-Url", "http://127.0.0.1:%d/" % port,
              "-Icon", os.path.join(DATA, "sentinel.ico")],
             creationflags=CREATE_NO_WINDOW)
         return True
