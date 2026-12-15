@@ -47,7 +47,14 @@ $script:form = New-Object System.Windows.Forms.Form
 $script:form.Text = '银狐进程监视器'
 $script:form.Width = 1520
 $script:form.Height = 960
-$script:form.StartPosition = 'CenterScreen'
+$script:form.StartPosition = 'Manual'
+try {
+    # 双屏时 CenterScreen 会按鼠标所在显示器居中，副屏坐标带负偏移时会跑出屏幕；显式居中到主屏工作区
+    $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $px = $wa.X + [Math]::Max(0, [int](($wa.Width - $script:form.Width) / 2))
+    $py = $wa.Y + [Math]::Max(0, [int](($wa.Height - $script:form.Height) / 2))
+    $script:form.Location = New-Object System.Drawing.Point($px, $py)
+} catch {}
 $script:form.MinimumSize = New-Object System.Drawing.Size(900, 600)
 $script:form.BackColor = [System.Drawing.Color]::White
 $script:form.ShowIcon = $true

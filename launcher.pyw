@@ -74,38 +74,36 @@ def _focus_window(title: str = "银狐进程监视器") -> bool:
 
 
 def _native_host(port: int) -> bool:
-    """启动原生窗口程序 SilverFoxUI.exe（.NET WinForms 纯本地控件，不带浏览器内核/网页）。"""
+    """启动 WinForms + WebView2 窗口宿主：渲染的仍是原版网页界面，与旧版 UI 完全一致。"""
     if _focus_window():
         return True
+    host = os.path.join(BASE, "native_host.ps1")
+    if os.path.isfile(host):
+        cands = [shutil.which("pwsh"),
+                 r"C:\Program Files\PowerShell\7\pwsh.exe",
+                 r"C:\Users\21419\Tools\PowerShell\7.7.0\pwsh.exe"]
+        pwsh = next((c for c in cands if c and os.path.isfile(c)), "")
+        if pwsh:
+            try:
+                subprocess.Popen(
+                    [pwsh, "-NoProfile", "-ExecutionPolicy", "Bypass",
+                     "-WindowStyle", "Hidden", "-File", host,
+                     "-Url", "http://127.0.0.1:%d/" % port,
+                     "-Icon", os.path.join(DATA, "sentinel.ico")],
+                    creationflags=CREATE_NO_WINDOW)
+                return True
+            except Exception:
+                pass
+    # 兜底：纯原生 WinForms 实验版（仅当旧宿主缺失时）
     exe = os.path.join(BASE, "SilverFoxUI.exe")
     if os.path.isfile(exe):
         try:
-            subprocess.Popen(
-                [exe, "-Url", "http://127.0.0.1:%d/" % port],
-                cwd=BASE, creationflags=CREATE_NO_WINDOW)
+            subprocess.Popen([exe, "-Url", "http://127.0.0.1:%d/" % port],
+                             cwd=BASE, creationflags=CREATE_NO_WINDOW)
             return True
         except Exception:
             pass
-    # 兜底：旧版 pwsh + WebView2 宿主（仅当 SilverFoxUI.exe 缺失时）
-    host = os.path.join(BASE, "native_host.ps1")
-    if not os.path.isfile(host):
-        return False
-    cands = [shutil.which("pwsh"),
-             r"C:\Program Files\PowerShell\7\pwsh.exe",
-             r"C:\Users\21419\Tools\PowerShell\7.7.0\pwsh.exe"]
-    pwsh = next((c for c in cands if c and os.path.isfile(c)), "")
-    if not pwsh:
-        return False
-    try:
-        subprocess.Popen(
-            [pwsh, "-NoProfile", "-ExecutionPolicy", "Bypass",
-             "-WindowStyle", "Hidden", "-File", host,
-             "-Url", "http://127.0.0.1:%d/" % port,
-             "-Icon", os.path.join(DATA, "sentinel.ico")],
-            creationflags=CREATE_NO_WINDOW)
-        return True
-    except Exception:
-        return False
+    return False
 
 
 def open_window(port: int) -> bool:
