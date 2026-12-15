@@ -3,9 +3,12 @@
 
 流程：
   1. 服务已经在跑 → 直接打开窗口（关窗后再双击就是这一步）；
-  2. 服务没跑 → 触发计划任务 SilverFoxSentinel（最高权限，无 UAC 弹窗），
-     等端口就绪后用 Edge/Chrome 的 --app 模式开窗。
-窗口本身以普通权限运行，只有后台服务是管理员权限。
+  2. 服务没跑 → 以**当前用户（普通权限）**直接拉起 watchdog.py --run，
+     不需要管理员、不建计划任务、没有 UAC 弹窗；
+  3. 同时立刻打开原生窗口（WinForms + WebView2），加载页自动等待服务就绪后跳转。
+
+后台服务与界面同为普通用户权限：能正常监控进程、签名、外联与系统痕迹；
+只有 Defender 排除项等少数需要管理员权限的系统设置读不到（界面会如实标注）。
 """
 
 from __future__ import annotations
@@ -16,13 +19,11 @@ import os
 import shutil
 import subprocess
 import sys
-import time
 import urllib.request
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(os.environ.get("LOCALAPPDATA") or "", "SilverFoxSentinel")
 PORT_FILE = os.path.join(DATA, "runtime_port.txt")
-TASK = "SilverFoxSentinel"
 CREATE_NO_WINDOW = 0x08000000
 
 
@@ -73,15 +74,56 @@ def _focus_window(title: str = "银狐进程监视器") -> bool:
     return False
 
 
+def _pythonw() -> str:
+    """找 pythonw.exe：python_path.txt → 当前解释器同目录 → PATH。"""
+    try:
+        with open(os.path.join(BASE, "python_path.txt"), "r", encoding="utf-8") as f:
+            p = (f.read() or "").strip()
+        if p and os.path.isfile(p):
+            return p
+    except Exception:
+        pass
+    exe = sys.executable or ""
+    if exe:
+        cand = os.path.join(os.path.dirname(exe), "pythonw.exe")
+        if os.path.isfile(cand):
+            return cand
+        if os.path.basename(exe).lower() == "pythonw.exe" and os.path.isfile(exe):
+            return exe
+    for name in ("pythonw.exe", "python.exe"):
+        w = shutil.which(name)
+        if w:
+            return w
+    return ""
+
+
+def start_service() -> bool:
+    """以普通用户权限拉起后台服务（watchdog.py --run → app/main.py --no-window）。"""
+    pyw = _pythonw()
+    wd = os.path.join(BASE, "watchdog.py")
+    if not pyw or not os.path.isfile(wd):
+        return False
+    try:
+        subprocess.Popen(
+            [pyw, wd, "--run"],
+            cwd=BASE, creationflags=CREATE_NO_WINDOW,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL)
+        return True
+    except Exception:
+        return False
+
+
 def _native_host(port: int) -> bool:
-    """启动 WinForms + WebView2 窗口宿主：渲染的仍是原版网页界面，与旧版 UI 完全一致。"""
+    """启动 WinForms + WebView2 窗口宿主：渲染原版界面（无地址栏/无标签页）。"""
     if _focus_window():
         return True
     host = os.path.join(BASE, "native_host.ps1")
     if os.path.isfile(host):
         cands = [shutil.which("pwsh"),
                  r"C:\Program Files\PowerShell\7\pwsh.exe",
-                 r"C:\Users\21419\Tools\PowerShell\7.7.0\pwsh.exe"]
+                 os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe"),
+                 r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"]
         pwsh = next((c for c in cands if c and os.path.isfile(c)), "")
         if pwsh:
             try:
@@ -94,7 +136,7 @@ def _native_host(port: int) -> bool:
                 return True
             except Exception:
                 pass
-    # 兜底：纯原生 WinForms 实验版（仅当旧宿主缺失时）
+    # 兜底：纯原生 WinForms 版（仅当旧宿主缺失时）
     exe = os.path.join(BASE, "SilverFoxUI.exe")
     if os.path.isfile(exe):
         try:
@@ -134,16 +176,6 @@ def open_window(port: int) -> bool:
         return False
 
 
-def start_task() -> bool:
-    try:
-        r = subprocess.run(["schtasks.exe", "/run", "/tn", TASK],
-                           capture_output=True, creationflags=CREATE_NO_WINDOW,
-                           timeout=15)
-        return r.returncode == 0
-    except Exception:
-        return False
-
-
 def main() -> int:
     # 上次“退出监视器”会留下 pause 标记；双击即视为恢复监控
     try:
@@ -151,12 +183,12 @@ def main() -> int:
     except Exception:
         pass
     port = read_port() or 8787
+    # 先确保服务在跑（即使残留了一个旧窗口也不影响拉起服务）；
+    # 窗口会自己等端口就绪后跳转，不再要求"必须先手动启动服务"
+    if not ping(port):
+        start_service()
     if _focus_window():
         return 0
-    # 服务没起来也先把窗口开出来：窗口里显示“正在启动服务”，
-    # 宿主每秒看一次 runtime_port.txt，服务好了自动导航。
-    if not ping(port):
-        start_task()
     open_window(port)
     return 0
 

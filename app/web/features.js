@@ -44,11 +44,17 @@
     qa('#setMask [data-set]').forEach((el) => {
       const k = el.dataset.set;
       // 轻量模式下，从属开关显示“实际生效值”（关），避免看起来开着却不起作用；
-      // lite 与 dev_mode 是两个独立的总开关，不受轻量模式禁用
+      // lite / dev_mode / sensitive 是独立总开关，不受轻量模式禁用
       const selfKey = (k === 'lite' || k === 'dev_mode' || k === 'sensitive');
       el.checked = selfKey ? !!S[k] : !!(EFF ? EFF[k] : S[k]);
-      if (k !== 'lite' && k !== 'dev_mode' && k !== 'sensitive') el.disabled = !!S.lite;
-      else el.disabled = false;
+      let dis = false;
+      if (k !== 'lite' && k !== 'dev_mode' && k !== 'sensitive') dis = !!S.lite;
+      if (k === 'sensitive' && S.dev_mode) dis = true;
+      el.disabled = dis;
+      if (k === 'sensitive' && el.parentElement) {
+        el.parentElement.title = S.dev_mode
+          ? '开发者模式开启时不能同时开启超级敏感模式（请先关闭开发者模式）' : '';
+      }
     });
     const t = q('#setDailyTime');
     if (t) t.value = S.daily_time || '20:00';

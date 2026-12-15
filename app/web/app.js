@@ -43,13 +43,13 @@ const LANGS = {
     app_name: '银狐进程监视器',
     btn_scan: '立即重扫', btn_export: '导出报告',
     pill_init: '初始化', pill_admin_ok: '管理员权限',
-    pill_admin_no: '普通权限 · 部分检测受限', pill_admin_check: '权限检测中',
+    pill_admin_no: '普通权限运行中', pill_admin_check: '权限检测中',
     uptime: '运行',
     st_changed: '⚠ 程序文件已被改动', st_first: '首次扫描中…',
     st_scanning: '扫描中…', st_ok: '监控中 · 未见异常',
     st_crit_n: '发现 {n} 个严重进程', st_high_n: '{n} 个高危进程待核查',
     admin_ok_tip: '已获得完整检测能力',
-    admin_no_tip: '建议右键以管理员身份运行，才能读取 Defender 排除项与受保护进程信息',
+    admin_no_tip: '普通权限即可监控进程、签名与联网；Defender 排除项等少数系统设置需管理员权限才可读取，不影响主要检测',
 
     tab_proc: '进程监控', tab_net: '网络监控', tab_art: '系统痕迹',
     tab_alert: '告警时间线', tab_rules: '规则与 IOC',
@@ -245,13 +245,13 @@ const LANGS = {
     app_name: '银狐木马监视器',
     btn_scan: '重新检查', btn_export: '导出报告',
     pill_init: '正在启动', pill_admin_ok: '权限完整',
-    pill_admin_no: '权限不足 · 有些东西查不到', pill_admin_check: '正在检查权限',
+    pill_admin_no: '普通权限运行中', pill_admin_check: '正在检查权限',
     uptime: '已运行',
     st_changed: '⚠ 程序文件被改过', st_first: '第一次检查中…',
     st_scanning: '正在检查…', st_ok: '正在盯着 · 目前没问题',
     st_crit_n: '发现 {n} 个严重问题', st_high_n: '{n} 个可疑问题待确认',
     admin_ok_tip: '权限完整，能查的都查得到',
-    admin_no_tip: '右键以管理员身份运行，才能看到杀毒软件的白名单设置和部分受保护的程序信息',
+    admin_no_tip: '不用管理员也能正常监控；只有杀毒软件白名单这类系统设置看不到，不影响主要检测',
 
     tab_proc: '运行中的程序', tab_net: '联网行为', tab_art: '系统里留下的东西',
     tab_alert: '发现的问题', tab_rules: '检查规则与特征库',
@@ -761,7 +761,7 @@ function render() {
   }
 
   const pa = $('#pillAdmin');
-  pa.className = 'pill ' + (s.admin ? '' : 'warn');
+  pa.className = 'pill';
   pa.innerHTML = s.admin
     ? `<i class="dot"></i><span>${esc(T('pill_admin_ok'))}</span>`
     : `<i class="dot"></i><span>${esc(T('pill_admin_no'))}</span>`;

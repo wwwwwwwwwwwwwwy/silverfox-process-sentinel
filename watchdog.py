@@ -258,7 +258,7 @@ def start_monitor():
                              creationflags=CREATE_NO_WINDOW,
                              stdout=lf,
                              stderr=lf)
-        log("已拉起监视器（管理员，无窗口）")
+        log("已拉起监视器（无窗口）")
     except Exception as e:
         log("拉起监视器失败：" + repr(e))
 

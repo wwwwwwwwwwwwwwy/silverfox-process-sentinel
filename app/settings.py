@@ -46,6 +46,9 @@ def _coerce(cfg: dict) -> dict:
     for k in ("lite", "tray", "notify", "history", "autostart",
               "lowfreq", "daily_report", "dev_mode", "sensitive"):
         out[k] = bool(out.get(k))
+    # 开发者模式（白名单/信任）与超级敏感模式（宁肯多报）互斥：开发者模式开启时敏感模式不可用
+    if out.get("dev_mode"):
+        out["sensitive"] = False
     if out.get("theme") not in _VALID_THEME:
         out["theme"] = "auto"
     try:
