@@ -29,6 +29,7 @@ from urllib.parse import urlparse, parse_qs
 import auditlog
 import autostart
 import collector
+import devtrust
 import fastwatch
 import history
 import integrity
@@ -824,6 +825,7 @@ class Monitor:
         ctx = self._ctx()
         wl = whitelist.load()
         integ_ok = self._whitelist_integrity_ok()
+        dev_mode = bool(settings.load().get("dev_mode"))
         for p in self.procs:
             # ⚠️ 逐进程隔离（2026-10-08 加固）。
             #    原先只有 rules_process 被 try 包住，后面几步（并回 mod_scan 结论、
@@ -852,6 +854,17 @@ class Monitor:
                     rules.apply_combo(fs)
                 except Exception:
                     traceback.print_exc()
+                # 开发者白名单（仅 dev_mode 开启时生效）：命中即整程序信任 ——
+                # 该进程上的全部发现不计分、不标记、不告警
+                p["dev_trusted"] = False
+                if dev_mode:
+                    try:
+                        _de = devtrust.match_any(p)
+                    except Exception:
+                        _de = None
+                    if _de:
+                        p["dev_trusted"] = True
+                        fs = []
                 # 已知项过滤：只忽略"规则号 + 对象指纹 + 匹配条件 + 守卫哈希"都命中的告警
                 fs, dropped = whitelist.filter_findings(
                     fs, p, wl, integrity_ok=integ_ok)
@@ -918,8 +931,14 @@ class Monitor:
         所以告警文案明确标注「短命进程」与采集方式，避免用户在主表里找不到它。
         """
         try:
+            if settings.load().get("dev_mode"):
+                try:
+                    if devtrust.match_any(p):
+                        return
+                except Exception:
+                    pass
             score, level = rules.score_findings(fs)
-            # 只记真正危险的（严重/可疑）；轻微/提示类（-ExecutionPolicy Bypass、
+            # 只记值得一看的（严重/可疑/留意）；轻微/提示类（-ExecutionPolicy Bypass、
             # AppData 下的未签名开发工具等）不往时间线里刷，避免吓到使用者。
             if level not in ("critical", "high", "medium"):
                 return
@@ -1107,6 +1126,7 @@ class Monitor:
                 "cmdline_str": (p.get("cmdline_str") or "")[:512],
                 "score": p.get("score"), "level": p.get("level"),
                 "new": p.get("new"), "whitelisted": p.get("whitelisted"),
+                "dev_trusted": bool(p.get("dev_trusted")),
                 "signature": {"kind": sig.get("kind"), "cn": sig.get("cn"),
                               "signer": sig.get("signer")},
                 "connections": [{"status": c.get("status"),
@@ -1222,6 +1242,7 @@ class Monitor:
                                 # 已知项随 state 一起下发：前端 poll() 会整体替换 STATE，
                 # 单独 fetch 挂在 STATE 上的字段会被下一轮冲掉（实测踩过）。
                 "whitelist": whitelist.listing(),
+                "dev_trust": devtrust.listing(),
                 # ⚠️ 必须随 state 一起下发：前端 poll() 是整体替换 STATE，
                 #    任何"单独 fetch 后挂在 STATE 上"的字段都会被下一轮冲掉（实测踩过）。
                 "watch": watch.listing(),
@@ -1239,6 +1260,7 @@ class Monitor:
                     "lowfreq": bool(cfg.get("lowfreq")),
                     "history": bool(eff.get("history")),
                     "tray": tray.running(),
+                    "dev_mode": bool(cfg.get("dev_mode")),
                 },
                 "history": history.summary(),
             }
@@ -1887,6 +1909,24 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._json({"ok": True, "entry": e,
                             "msg": "已加入已知项，该告警不再显示"})
+        elif p == "/api/dev/trust/add":
+            if not settings.load().get("dev_mode"):
+                self._json({"ok": False, "msg": "开发者模式未开启：请先在设置（齿轮）里打开「开发者模式」"}, 403)
+                return
+            try:
+                e = devtrust.add(str(body.get("match_type") or ""),
+                                 str(body.get("value") or ""),
+                                 str(body.get("note") or ""))
+            except ValueError as ex:
+                self._json({"ok": False, "msg": str(ex)}, 400)
+                return
+            self._json({"ok": True, "entry": e, "msg": "已加入开发者白名单，该程序不再标记"})
+        elif p == "/api/dev/trust/remove":
+            if not settings.load().get("dev_mode"):
+                self._json({"ok": False, "msg": "开发者模式未开启"}, 403)
+                return
+            ok = devtrust.remove(str(body.get("id") or ""))
+            self._json({"ok": bool(ok), "msg": "已移出开发者白名单" if ok else "未找到该条目"})
         elif p == "/api/whitelist/remove":
             try:
                 ok = whitelist.remove(str(body.get("id") or ""))

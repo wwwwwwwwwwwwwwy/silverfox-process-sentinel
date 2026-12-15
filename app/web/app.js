@@ -848,6 +848,7 @@ function render() {
   renderAlerts();
   renderSecurity();
   renderWatch();
+  renderDevTrust();
   if (!RULES_LOADED) loadRules();
 }
 
@@ -904,6 +905,7 @@ function renderProcTable() {
       `<span class="hit ${f.severity}" title="${esc(f.evidence)}">${esc(ruleTitle(f))}</span>`).join('');
     const more = showF.length > 3
       ? `<span class="hit">+${showF.length - 3}</span>` : '';
+    const devChip = p.dev_trusted ? '<span class="hit" title="命中开发者白名单：该程序的全部发现不计分、不标记、不告警">已信任（开发者白名单）</span>' : '';
     const nc = (p.connections || []).length;
     return `<tr class="${lv}" data-pid="${p.pid}">
       <td><span class="badge ${lv}">${esc(LEVEL_ZH[lv] || lv)}</span>
@@ -913,7 +915,7 @@ function renderProcTable() {
       <td><div class="pth" title="${esc(p.exe)}">${esc(p.exe || T('path_unreadable'))}</div></td>
       <td><span class="sig ${sv.cls}">${sv.mark} ${esc(sv.txt)}${sv.cn ? `<small title="${esc(sv.cn)}">${esc(sv.cn)}</small>` : ''}</span></td>
       <td>${nc ? `<span class="netdot"></span> <span class="mono">${nc}</span>` : '<span class="netdot none"></span>'}</td>
-      <td><div class="hits">${hits}${more}</div></td>
+      <td><div class="hits">${devChip}${hits}${more}</div></td>
     </tr>`;
   }).join('');
 
@@ -1650,6 +1652,49 @@ function renderSecurity() {
         而 #watchBox 这个元素本身在整个会话里不会被替换。
      2. **数据必须随 /api/state 一起下发。** poll() 是整体替换 STATE，
         任何"单独 fetch 后挂在 STATE 上"的字段都会被下一轮冲掉（实测踩过）。 */
+/* ---------------------------- 开发者白名单（开发者模式专用） */
+function renderDevTrust() {
+  const head = $('#devTrustHead'), box = $('#devTrustBox');
+  if (!head || !box) return;
+  const on = !!(STATE && STATE.settings && STATE.settings.dev_mode);
+  if (!on) {
+    head.style.display = 'none';
+    box.style.display = 'none';
+    return;
+  }
+  head.style.display = '';
+  box.style.display = '';
+  const dt = STATE.dev_trust || {};
+  const entries = dt.entries || [];
+  const types = dt.match_types || [];
+  const cntEl = $('#devTrustCount');
+  if (cntEl) cntEl.textContent = entries.length ? entries.length + ' 条' : '';
+  const labelOf = (t) => {
+    const f = types.find((x) => x.type === t);
+    return f ? f.label : t;
+  };
+  const rows = entries.map((e) => `<tr>
+      <td><code>${esc(labelOf((e.match || {}).type))}</code></td>
+      <td><div class="wpathline" style="white-space:normal">${esc((e.match || {}).value || '')}</div>
+          ${e.note ? `<div class="wstatus">${esc(e.note)}</div>` : ''}</td>
+      <td class="wact"><button class="btn mini" data-dtrm="${esc(e.id)}">移除</button></td>
+    </tr>`).join('');
+  const opts = types.map((t) => `<option value="${esc(t.type)}">${esc(t.label)}</option>`).join('');
+  setHTML(box, `
+    <div class="wcard">
+      <div class="wsub">开发者模式已开启：命中的程序会被<b>整程序信任</b>（全部发现不计分、不标记、不告警）。仅对自己确认安全的开发工具使用。</div>
+      <div class="wadd">
+        <select id="devTrustType" style="padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--panel);color:var(--fg);font-size:12.5px">${opts}</select>
+        <input type="text" id="devTrustValue" placeholder="例如 D:\\Tools\\myapp\\myapp.exe 或 python.exe" autocomplete="off" spellcheck="false">
+        <input type="text" id="devTrustNote" placeholder="备注（可选）" autocomplete="off" style="max-width:160px">
+        <button class="btn primary" id="btnDevTrustAdd">加入</button>
+      </div>
+      ${entries.length ? `<table class="wtable"><thead><tr><th>匹配方式</th><th>匹配内容 / 备注</th><th class="wact">操作</th></tr></thead><tbody>${rows}</tbody></table>`
+        : `<div class="wnone">还没有开发者白名单条目。可在上面手动添加，或在进程详情里点「加入开发者白名单」。</div>`}
+      <div class="wnote">条目保存在数据目录 dev_trust.json，只在「开发者模式」开启时生效；关闭开发者模式后立即失效（条目保留）。</div>
+    </div>`);
+}
+
 function renderWatch() {
   const box = $('#watchBox');
   if (!box) return;
@@ -1890,6 +1935,8 @@ async function openDetail(pid) {
         <button class="btn" data-act="copy" data-path="${esc(p.exe)}">${esc(T('act_copy'))}</button>
         ${p.exe ? `<button class="btn" data-act="defender" data-path="${esc(p.exe)}">Defender 扫描</button>` : ''}
         <button class="btn" data-act="mute" data-name="${esc(p.name)}">静音 1 小时</button>
+        ${(STATE.settings && STATE.settings.dev_mode) ? `<button class="btn" data-act="devtrust" data-pid="${p.pid}"
+          data-name="${esc(p.name)}" data-exe="${esc(p.exe || '')}" data-cmd="${esc(p.cmdline_str || '')}">加入开发者白名单</button>` : ''}
         ${p.pid > 4 ? `<button class="btn danger" data-act="kill" data-pid="${p.pid}"
           data-name="${esc(p.name)}">${esc(T('act_kill'))}</button>` : ''}
       </div>
@@ -2042,6 +2089,33 @@ document.addEventListener('DOMContentLoaded', () => {
   // 委托目标 #watchBox 本身在整个会话里不被替换。
   const wb = $('#watchBox');
   if (wb) wb.addEventListener('click', onWatchClick);
+
+  // 「开发者白名单」面板：事件委托（#devTrustBox 本身不被替换）
+  const dtb = $('#devTrustBox');
+  if (dtb) dtb.addEventListener('click', async (e) => {
+    const rm = e.target.closest('[data-dtrm]');
+    if (rm) {
+      const ok = await confirmBox({
+        title: '移出开发者白名单',
+        body: '<p>移除后该程序会重新参与检测。</p>',
+        okText: '移出',
+      });
+      if (!ok) return;
+      const r = await api('/api/dev/trust/remove', { id: rm.dataset.dtrm });
+      toast(r.msg || (r.ok ? '已移除' : '失败'), r.ok ? 'ok' : 'err');
+      if (r.ok) poll();
+      return;
+    }
+    if (e.target.closest('#btnDevTrustAdd')) {
+      const mt = ($('#devTrustType') || {}).value || '';
+      const val = (($('#devTrustValue') || {}).value || '').trim();
+      const note = (($('#devTrustNote') || {}).value || '').trim();
+      if (!val) { toast('请填写匹配内容', 'err'); return; }
+      const r = await api('/api/dev/trust/add', { match_type: mt, value: val, note });
+      toast(r.msg || (r.ok ? '已加入开发者白名单' : '加入失败'), r.ok ? 'ok' : 'err');
+      if (r.ok) poll();
+    }
+  });
 
   $$('.tab').forEach((t) => t.addEventListener('click', () => {
     $$('.tab').forEach((x) => x.classList.remove('active'));
@@ -2278,6 +2352,39 @@ document.addEventListener('DOMContentLoaded', () => {
     } else if (act === 'mute') {
       const r = await api('/api/mute', { name: btn.dataset.name, minutes: 60 });
       toast(r.msg || (r.ok ? '已静音 1 小时' : '静音失败'), r.ok ? 'ok' : 'err');
+    } else if (act === 'devtrust') {
+      // 开发者模式：整程序加入开发者白名单
+      const exe = btn.dataset.exe || '';
+      const dir = exe.includes('\\') ? exe.slice(0, exe.lastIndexOf('\\')) : '';
+      const boxP = confirmBox({
+        title: '加入开发者白名单', okText: '加入白名单', danger: false,
+        body: `<p>命中后该程序上的<b>全部发现都不再计分、不标记、不告警</b>。仅对你确认安全的程序使用。</p>
+          <p><b>匹配方式</b><br>
+          <select id="devMt" style="width:100%;padding:6px 8px;border-radius:7px;border:1px solid var(--border);background:var(--panel);color:var(--fg);font-size:12.5px">
+            <option value="exe_path">完整路径（精确匹配）</option>
+            <option value="exe_prefix">路径前缀（该程序所在文件夹）</option>
+            <option value="proc_name">程序名（同名程序都信任）</option>
+            <option value="cmdline_contains">命令行包含（文本）</option>
+          </select></p>
+          <p><b>匹配内容</b><br><input id="devVal" type="text" value="${esc(exe)}"
+            style="width:100%;box-sizing:border-box;padding:7px 9px;border-radius:7px;border:1px solid var(--border);background:var(--panel);color:var(--fg);font-size:12.5px"></p>
+          <p><b>备注（可选）</b><br><input id="devNote" type="text" placeholder="为什么信任它？"
+            style="width:100%;box-sizing:border-box;padding:7px 9px;border-radius:7px;border:1px solid var(--border);background:var(--panel);color:var(--fg);font-size:12.5px"></p>`,
+      });
+      const sel = $('#devMt'), inp = $('#devVal');
+      if (sel && inp) {
+        const auto = { exe_path: exe, exe_prefix: dir, proc_name: btn.dataset.name || '', cmdline_contains: '' };
+        sel.addEventListener('change', () => { inp.value = auto[sel.value] || ''; });
+      }
+      const ok = await boxP;
+      if (!ok) return;
+      const match_type = sel ? sel.value : 'exe_path';
+      const value = (inp ? inp.value : '').trim();
+      const note = (($('#devNote') || {}).value || '').trim();
+      if (!value) { toast('请填写匹配内容', 'err'); return; }
+      const r = await api('/api/dev/trust/add', { match_type, value, note });
+      toast(r.msg || (r.ok ? '已加入开发者白名单' : '加入失败'), r.ok ? 'ok' : 'err');
+      if (r.ok) poll();
     } else if (act === 'kill') {
       const ok = await confirmBox({
         title: '确认结束进程',

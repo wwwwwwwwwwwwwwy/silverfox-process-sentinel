@@ -238,6 +238,11 @@
     <h2 class="sec"><span data-t="sec_status">安全状态</span> <span id="secChecked"></span></h2>
     <div class="secgrid" id="secBox"></div>
 
+    <h2 class="sec" id="devTrustHead" style="margin-top:22px;display:none">
+      <span>开发者白名单</span> <span id="devTrustCount"></span>
+    </h2>
+    <div class="watchbox" id="devTrustBox" style="display:none"></div>
+
     <!-- 受监控的文件 / 目录（2026-10-07 新增）：把"文件被改动就告警"从
          「只管本程序」扩展到「用户指定的任意路径」。 -->
     <h2 class="sec" style="margin-top:22px">
@@ -331,6 +336,14 @@
           <span><b>巡检时间</b></span>
           <input class="set-time" type="time" id="setDailyTime" value="20:00">
         </div>
+      </div>
+
+      <div class="set-group">
+        <h3>开发者</h3>
+        <label class="set-row">
+          <span><b>开发者模式</b><small>允许自己维护白名单：按程序名 / 路径 / 命令行信任某个程序，命中后不再标记（不熟悉请保持关闭）</small></span>
+          <input class="sw" type="checkbox" data-set="dev_mode">
+        </label>
       </div>
 
       <div class="set-group">

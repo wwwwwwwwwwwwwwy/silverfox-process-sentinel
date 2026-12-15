@@ -43,9 +43,12 @@
     if (!S) return;
     qa('#setMask [data-set]').forEach((el) => {
       const k = el.dataset.set;
-      // 轻量模式下，从属开关显示“实际生效值”（关），避免看起来开着却不起作用
-      el.checked = k === 'lite' ? !!S.lite : !!(EFF ? EFF[k] : S[k]);
-      if (k !== 'lite') el.disabled = !!S.lite;
+      // 轻量模式下，从属开关显示“实际生效值”（关），避免看起来开着却不起作用；
+      // lite 与 dev_mode 是两个独立的总开关，不受轻量模式禁用
+      const selfKey = (k === 'lite' || k === 'dev_mode');
+      el.checked = selfKey ? !!S[k] : !!(EFF ? EFF[k] : S[k]);
+      if (k !== 'lite' && k !== 'dev_mode') el.disabled = !!S.lite;
+      else el.disabled = false;
     });
     const t = q('#setDailyTime');
     if (t) t.value = S.daily_time || '20:00';
@@ -76,6 +79,7 @@
       S = r.settings; EFF = r.effective;
       if (patch.theme) applyTheme(S.theme);
       syncUI();
+      try { if (typeof poll === 'function') poll(); } catch (e) {}
       if (r.msg && typeof toast === 'function') toast(r.msg, 'ok');
       return r;
     } catch (e) {
