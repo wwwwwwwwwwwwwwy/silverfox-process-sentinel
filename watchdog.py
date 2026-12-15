@@ -225,16 +225,33 @@ def acquire_instance() -> bool:
     return False
 
 
+def _prefer_pythonw(p: str) -> str:
+    """优先换成同目录的 pythonw.exe（GUI 版，无控制台窗口）。"""
+    p = (p or "").strip().strip('"')
+    if not p:
+        return ""
+    if os.path.basename(p).lower() == "pythonw.exe":
+        return p if os.path.isfile(p) else ""
+    if os.path.isfile(p):
+        cand = os.path.join(os.path.dirname(p), "pythonw.exe")
+        if os.path.isfile(cand):
+            return cand
+        return p
+    return ""
+
+
 def _pythonw() -> str:
     """优先用 python_path.txt 里的 pythonw；它没有控制台窗口。"""
     try:
         with open(os.path.join(BASE, "python_path.txt"), "r", encoding="utf-8") as f:
             p = (f.read() or "").strip()
-        if p and os.path.isfile(p):
-            return p
+        w = _prefer_pythonw(p)
+        if w:
+            return w
     except Exception:
         pass
-    return sys.executable
+    w = _prefer_pythonw(sys.executable or "")
+    return w or sys.executable
 
 
 def start_monitor():
@@ -256,6 +273,7 @@ def start_monitor():
             lf.flush()
             subprocess.Popen([pyw, main_py, "--no-window"], cwd=BASE,
                              creationflags=CREATE_NO_WINDOW,
+                             stdin=subprocess.DEVNULL,
                              stdout=lf,
                              stderr=lf)
         log("已拉起监视器（无窗口）")

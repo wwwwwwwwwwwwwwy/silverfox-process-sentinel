@@ -74,26 +74,70 @@ def _focus_window(title: str = "银狐进程监视器") -> bool:
     return False
 
 
+def _prefer_pythonw(p: str) -> str:
+    """拿到解释器路径后，一律优先换成同目录的 pythonw.exe（GUI 版，无控制台）。"""
+    p = (p or "").strip().strip('"')
+    if not p:
+        return ""
+    if os.path.basename(p).lower() == "pythonw.exe":
+        return p if os.path.isfile(p) else ""
+    if os.path.isfile(p):
+        cand = os.path.join(os.path.dirname(p), "pythonw.exe")
+        if os.path.isfile(cand):
+            return cand
+        return p
+    return ""
+
+
 def _pythonw() -> str:
     """找 pythonw.exe：python_path.txt → 当前解释器同目录 → PATH。"""
     try:
         with open(os.path.join(BASE, "python_path.txt"), "r", encoding="utf-8") as f:
             p = (f.read() or "").strip()
-        if p and os.path.isfile(p):
-            return p
-    except Exception:
-        pass
-    exe = sys.executable or ""
-    if exe:
-        cand = os.path.join(os.path.dirname(exe), "pythonw.exe")
-        if os.path.isfile(cand):
-            return cand
-        if os.path.basename(exe).lower() == "pythonw.exe" and os.path.isfile(exe):
-            return exe
-    for name in ("pythonw.exe", "python.exe"):
-        w = shutil.which(name)
+        w = _prefer_pythonw(p)
         if w:
             return w
+    except Exception:
+        pass
+    w = _prefer_pythonw(sys.executable or "")
+    if w:
+        return w
+    for name in ("pythonw.exe", "python.exe"):
+        w = _prefer_pythonw(shutil.which(name) or "")
+        if w:
+            return w
+    return ""
+
+
+def _find_shell() -> str:
+    """找启动 native_host.ps1 用的 PowerShell：优先真实 pwsh，跳过商店应用别名。
+
+    按 PATH 顺序找真实安装的 pwsh.exe（跳过 WindowsApps 下的应用执行别名，
+    避免商店 broker 弹窗/启动慢）；找不到再退回系统自带的 Windows PowerShell 5.1。
+    """
+    # 1) 先在 PATH 里找真实安装的 pwsh.exe（跳过 WindowsApps 别名）
+    for d in (os.environ.get("PATH") or "").split(os.pathsep):
+        d = d.strip().strip('"')
+        if not d or "windowsapps" in d.lower():
+            continue
+        p = os.path.join(d, "pwsh.exe")
+        if os.path.isfile(p):
+            return p
+    # 2) 常见安装目录
+    cands = []
+    for env in ("ProgramFiles", "ProgramFiles(x86)"):
+        b = os.environ.get(env) or ""
+        if b:
+            cands.append(os.path.join(b, "PowerShell", "7", "pwsh.exe"))
+    cands.append(r"C:\Program Files\PowerShell\7\pwsh.exe")
+    for c in cands:
+        if os.path.isfile(c):
+            return c
+    # 3) 退回系统自带的 Windows PowerShell 5.1（Win10/11 必有）
+    for c in (os.path.expandvars(r"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"),
+              r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"):
+        if os.path.isfile(c):
+            return c
     return ""
 
 
@@ -120,11 +164,7 @@ def _native_host(port: int) -> bool:
         return True
     host = os.path.join(BASE, "native_host.ps1")
     if os.path.isfile(host):
-        cands = [shutil.which("pwsh"),
-                 r"C:\Program Files\PowerShell\7\pwsh.exe",
-                 os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe"),
-                 r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"]
-        pwsh = next((c for c in cands if c and os.path.isfile(c)), "")
+        pwsh = _find_shell()
         if pwsh:
             try:
                 subprocess.Popen(
@@ -132,7 +172,9 @@ def _native_host(port: int) -> bool:
                      "-WindowStyle", "Hidden", "-File", host,
                      "-Url", "http://127.0.0.1:%d/" % port,
                      "-Icon", os.path.join(DATA, "sentinel.ico")],
-                    creationflags=CREATE_NO_WINDOW)
+                    creationflags=CREATE_NO_WINDOW,
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL)
                 return True
             except Exception:
                 pass

@@ -2611,21 +2611,27 @@ def defender_scan(path: str) -> dict:
 
 def _pythonw_exe() -> str:
     """优先用安装目录 python_path.txt 里的 pythonw.exe（无控制台窗口）。"""
+    def _prefer(p: str) -> str:
+        p = (p or "").strip().strip('"')
+        if not p:
+            return ""
+        if os.path.basename(p).lower() == "pythonw.exe":
+            return p if os.path.isfile(p) else ""
+        if os.path.isfile(p):
+            cand = os.path.join(os.path.dirname(p), "pythonw.exe")
+            if os.path.isfile(cand):
+                return cand
+            return p
+        return ""
     try:
         with open(os.path.join(PROGRAM_DIR, "python_path.txt"), "r", encoding="utf-8") as f:
             p = (f.read() or "").strip()
-        if p and os.path.isfile(p):
-            return p
+        w = _prefer(p)
+        if w:
+            return w
     except Exception:
         pass
-    exe = sys.executable or ""
-    if exe:
-        if os.path.basename(exe).lower() == "pythonw.exe" and os.path.isfile(exe):
-            return exe
-        cand = os.path.join(os.path.dirname(exe), "pythonw.exe")
-        if os.path.isfile(cand):
-            return cand
-    return exe
+    return _prefer(sys.executable or "") or (sys.executable or "")
 
 
 def request_elevation(port: int = 0) -> tuple[bool, str]:
@@ -2647,7 +2653,8 @@ def request_elevation(port: int = 0) -> tuple[bool, str]:
         fn.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR,
                        wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_int]
         fn.restype = wintypes.HINSTANCE
-        r = fn(None, "runas", pyw, params, PROGRAM_DIR, 1)
+        # SW_HIDE：即使解释器路径异常指向 python.exe，也不弹黑框（UAC 仍由 runas 触发）
+        r = fn(None, "runas", pyw, params, PROGRAM_DIR, 0)
         code = int(r) if r else 0
         if code > 32:
             return True, "已请求管理员权限，请在 UAC 弹窗中点击「是」"

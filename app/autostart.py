@@ -21,16 +21,31 @@ LNK = os.path.join(STARTUP, "SilverFoxSentinel.lnk")
 ICON = os.path.join(paths.DATA_DIR, "sentinel.ico")
 
 
+def _prefer_pythonw(p: str) -> str:
+    p = (p or "").strip().strip('"')
+    if not p:
+        return ""
+    if os.path.basename(p).lower() == "pythonw.exe":
+        return p if os.path.isfile(p) else ""
+    if os.path.isfile(p):
+        cand = os.path.join(os.path.dirname(p), "pythonw.exe")
+        if os.path.isfile(cand):
+            return cand
+        return p
+    return ""
+
+
 def _pythonw() -> str:
     try:
         with open(os.path.join(paths.PROGRAM_DIR, "python_path.txt"),
                   "r", encoding="utf-8") as f:
             p = (f.read() or "").strip()
-        if p and os.path.isfile(p):
-            return p
+        w = _prefer_pythonw(p)
+        if w:
+            return w
     except Exception:
         pass
-    return sys.executable
+    return _prefer_pythonw(sys.executable or "") or sys.executable
 
 
 def enabled() -> bool:

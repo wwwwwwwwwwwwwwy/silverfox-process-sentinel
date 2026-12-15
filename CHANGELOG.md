@@ -15,6 +15,17 @@
 
 ---
 
+## v2026.12.16.3（2026-12-16）
+
+### 启动全链路无黑框（Windows 10/11 通用，仅影响本程序）
+- 修复桌面快捷方式带「以管理员身份运行」标志的问题：去掉 RunAsUser 标志后双击为普通权限启动、不弹 UAC。
+- `launcher.pyw`：新增 `_prefer_pythonw()`，`python_path.txt` / 当前解释器指向 `python.exe` 时自动换成同目录 `pythonw.exe`；子进程全部使用 `CREATE_NO_WINDOW`（不创建控制台，也不会把 WinForms 窗口隐藏）。
+- `_find_shell()`：跳过 `WindowsApps` 商店应用别名，优先 PATH / 安装目录里真实的 PowerShell 7（pwsh.exe），没有则回退系统自带 Windows PowerShell 5.1。
+- `native_host.ps1` 改为 UTF-8 with BOM：修复 Windows PowerShell 5.1 解析无 BOM UTF-8 中文脚本报语法错误的问题（此前未装 PowerShell 7 的电脑打不开窗口）。
+- `watchdog.py`、`app/elevate.py`、`app/server.py`、`app/autostart.py` 同样把解释器归一为 `pythonw.exe`；提权 `ShellExecuteW runas` 使用 SW_HIDE，UAC 弹窗保留但不会闪控制台。
+- 新增 `启动银狐监视器.vbs`（wscript 无窗口启动器）；移除旧的 `启动银狐监视器.bat`、`启动界面.bat`（.bat 双击必然出现 cmd 控制台且旧脚本走废弃路径）。
+- 实测：桌面快捷方式与 VBS 冷启动的可见控制台窗口事件均为 0，主窗口正常出现（pwsh 7 约 3.3 秒，PowerShell 5.1 约 5.5 秒），`admin=False`。
+
 ## v2026.12.16.2（2026-12-16）
 
 ### 开发者模式：一键切换到管理员权限
