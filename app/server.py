@@ -671,8 +671,13 @@ class Monitor:
         # 已知项过滤（制品类：任务/服务/驱动/hosts/注册表/文件系统）
         wl = whitelist.load()
         integ_ok = self._whitelist_integrity_ok()
+        sensitive = bool(settings.load().get("sensitive"))
         kept, suppressed = [], 0
         for item in af:
+            try:
+                rules.apply_sensitivity(item.get("findings", []), sensitive)
+            except Exception:
+                traceback.print_exc()
             fs, dropped = whitelist.filter_findings(
                 item.get("findings", []), item, wl, integrity_ok=integ_ok)
             if dropped:
@@ -810,6 +815,7 @@ class Monitor:
             # 只靠"父进程 == 自己"不够 —— venv 启动器与 MSIX 应用执行别名
             # 都会让 ppid 不等于本进程，详见 rules.is_own_aux_process。
             "own_children": winapi.own_child_create_times(),
+            "sensitive": bool(settings.load().get("sensitive")),
         }
 
     def _whitelist_integrity_ok(self) -> bool:
@@ -826,6 +832,7 @@ class Monitor:
         wl = whitelist.load()
         integ_ok = self._whitelist_integrity_ok()
         dev_mode = bool(settings.load().get("dev_mode"))
+        sensitive = bool(settings.load().get("sensitive"))
         for p in self.procs:
             # ⚠️ 逐进程隔离（2026-10-08 加固）。
             #    原先只有 rules_process 被 try 包住，后面几步（并回 mod_scan 结论、
@@ -851,7 +858,8 @@ class Monitor:
                             fs.append(f)
                 # 多条弱特征叠加（P/X 合并后再算一次：X003 之类的模块结论也要参与）
                 try:
-                    rules.apply_combo(fs)
+                    rules.apply_combo(fs, sensitive)
+                    rules.apply_sensitivity(fs, sensitive)
                 except Exception:
                     traceback.print_exc()
                 # 开发者白名单（仅 dev_mode 开启时生效）：命中即整程序信任 ——
@@ -937,6 +945,12 @@ class Monitor:
                         return
                 except Exception:
                     pass
+            _sens = bool(settings.load().get("sensitive"))
+            try:
+                rules.apply_combo(fs, _sens)
+                rules.apply_sensitivity(fs, _sens)
+            except Exception:
+                pass
             score, level = rules.score_findings(fs)
             # 只记值得一看的（严重/可疑/留意）；轻微/提示类（-ExecutionPolicy Bypass、
             # AppData 下的未签名开发工具等）不往时间线里刷，避免吓到使用者。
@@ -1261,6 +1275,7 @@ class Monitor:
                     "history": bool(eff.get("history")),
                     "tray": tray.running(),
                     "dev_mode": bool(cfg.get("dev_mode")),
+                    "sensitive": bool(cfg.get("sensitive")),
                 },
                 "history": history.summary(),
             }

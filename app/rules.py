@@ -103,7 +103,7 @@ def score_findings(fs: list[dict]) -> tuple[float, str]:
 _COMBO_WEAK_IDS = {"P010B", "P005", "P006", "P007", "P019", "X003"}
 
 
-def apply_combo(fs: list[dict]) -> list[dict]:
+def apply_combo(fs: list[dict], sensitive: bool = False) -> list[dict]:
     """多条弱特征叠加 → 追加一条“多项弱特征叠加”发现。
 
     校准原则（2026-12-15）：
@@ -121,20 +121,77 @@ def apply_combo(fs: list[dict]) -> list[dict]:
         if rid not in _COMBO_WEAK_IDS:
             continue
         try:
-            w = float(f.get("weight") or 0)
+            # 用原始权重判断“弱特征”（超级敏感模式会把权重抬升，仍按原始档位计数）
+            w = float(f.get("_base_weight", f.get("weight")) or 0)
         except (TypeError, ValueError):
             w = 0.0
         if 0 < w < 30 and rid not in seen_ids:
             seen_ids.append(rid)
             weak.append(f)
-    if len(seen_ids) < 3:
+    need = 2 if sensitive else 3
+    if len(seen_ids) < need:
         return fs
     titles = "；".join(f"{f.get('rule_id')} {f.get('title', '')}" for f in weak[:8])
     fs.append(finding(
-        "P030", f"多项弱特征叠加（{len(seen_ids)} 条）", "high", 52, "process",
+        "P030", f"多项弱特征叠加（{len(seen_ids)} 条）", "high",
+        70 if sensitive else 52, "process",
         f"以下 {len(seen_ids)} 条独立弱特征同时出现在同一进程上：{titles}",
-        "单独每一条在正规软件里都可能出现；但 3 条以上独立弱特征同时命中同一进程，"
-        "风险明显升高。请核对该程序的来源、安装包以及它的外联对象。"))
+        ("超级敏感模式：2 条弱特征叠加即升级。单条在正规软件里可能正常，请核对该程序的来源、"
+         "安装包与外联对象。" if sensitive else
+         "单独每一条在正规软件里都可能出现；但 3 条以上独立弱特征同时命中同一进程，"
+         "风险明显升高。请核对该程序的来源、安装包以及它的外联对象。")))
+    return fs
+
+
+def apply_sensitivity(fs: list[dict], enabled: bool = False) -> list[dict]:
+    """超级敏感模式：把弱信号整体抬升，让轻微异常也被标记出来。
+
+    规则（按原始权重分档，幂等，关闭后可从 _base_weight/_base_sev 还原）：
+      · 提示 info（权重 0）→ medium 32（“留意”）
+      · 轻微 low（1–29）→ high 56（“可疑”）
+      · 中危 medium（30–54）→ high 68（“可疑”）
+      · 高危 high（55–79）→ critical 84（“严重”）
+      · 严重 critical（≥80）保持
+    同时 apply_combo 的门槛从 3 条弱特征降到 2 条，权重 70。
+    """
+    for f in fs:
+        rid = f.get("rule_id")
+        if "_base_weight" not in f:
+            f["_base_weight"] = f.get("weight", 0) or 0
+            f["_base_sev"] = f.get("severity", "low")
+        if not enabled:
+            bw = f.pop("_base_weight", None)
+            bs = f.pop("_base_sev", None)
+            if bw is not None:
+                f["weight"] = bw
+            if bs is not None:
+                f["severity"] = bs
+                try:
+                    f["severity_zh"] = SEVERITY_ZH.get(bs, f.get("severity_zh", ""))
+                except Exception:
+                    pass
+            continue
+        if rid == "P030":
+            # 权重与级别由 apply_combo 按模式给定，不参与二次抬升
+            continue
+        base_w = float(f.get("_base_weight") or 0)
+        base_sev = f.get("_base_sev") or "low"
+        if base_w <= 0 or base_sev == "info":
+            nw, ns = 32, "medium"
+        elif base_w < 30:
+            nw, ns = 56, "high"
+        elif base_w < 55:
+            nw, ns = 68, "high"
+        elif base_w < 80:
+            nw, ns = 84, "critical"
+        else:
+            nw, ns = int(round(base_w)), "critical"
+        f["weight"] = nw
+        f["severity"] = ns
+        try:
+            f["severity_zh"] = SEVERITY_ZH.get(ns, ns)
+        except Exception:
+            pass
     return fs
 
 
@@ -1053,7 +1110,9 @@ def rules_process(proc: dict, ctx: dict) -> list[dict]:
             f"{name}（{exe}）正在监听：" + "，".join(c.get("laddr", "") for c in listeners[:3]),
             "远控组件常监听端口等待连接。请确认该端口用途。"))
 
-    apply_combo(fs)
+    _sens = bool(ctx.get("sensitive"))
+    apply_combo(fs, _sens)
+    apply_sensitivity(fs, _sens)
     return fs
 
 

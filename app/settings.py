@@ -31,6 +31,7 @@ DEFAULTS = {
     "daily_report": False,   # 每天定时生成一份报告
     "daily_time": "20:00",
     "dev_mode": False,       # 开发者模式：允许自己维护开发者白名单
+    "sensitive": False,      # 超级敏感模式：弱信号整体抬升，宁肯多报
     "mutes": {},             # 进程名 -> 静音到期时间戳
 }
 
@@ -43,7 +44,7 @@ def _coerce(cfg: dict) -> dict:
     out = dict(DEFAULTS)
     out.update(cfg or {})
     for k in ("lite", "tray", "notify", "history", "autostart",
-              "lowfreq", "daily_report", "dev_mode"):
+              "lowfreq", "daily_report", "dev_mode", "sensitive"):
         out[k] = bool(out.get(k))
     if out.get("theme") not in _VALID_THEME:
         out["theme"] = "auto"

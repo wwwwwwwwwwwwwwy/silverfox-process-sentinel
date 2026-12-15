@@ -45,9 +45,9 @@
       const k = el.dataset.set;
       // 轻量模式下，从属开关显示“实际生效值”（关），避免看起来开着却不起作用；
       // lite 与 dev_mode 是两个独立的总开关，不受轻量模式禁用
-      const selfKey = (k === 'lite' || k === 'dev_mode');
+      const selfKey = (k === 'lite' || k === 'dev_mode' || k === 'sensitive');
       el.checked = selfKey ? !!S[k] : !!(EFF ? EFF[k] : S[k]);
-      if (k !== 'lite' && k !== 'dev_mode') el.disabled = !!S.lite;
+      if (k !== 'lite' && k !== 'dev_mode' && k !== 'sensitive') el.disabled = !!S.lite;
       else el.disabled = false;
     });
     const t = q('#setDailyTime');
