@@ -12,8 +12,8 @@
     },
     {
       "path": "app/collector.py",
-      "sha256": "e52bff61883759b1c4d55c075279afe7ab3b63944a05a59d21b69a21b6001058",
-      "size": 19553
+      "sha256": "fe63e413927405af4b2f255f24eb03b4e2d256c3dc9edd7c5c366fe0cddd82e1",
+      "size": 19091
     },
     {
       "path": "app/devtrust.py",
@@ -42,18 +42,18 @@
     },
     {
       "path": "app/integrity.py",
-      "sha256": "8662f654360bde51c83f4ed48754cb20a7353ea420b5cbc42e0d1642d4285a9e",
-      "size": 19591
+      "sha256": "a0bb498ee23f06c2483f8ff88634416a4813bc1b9d2a7cc8b40462d4da3eabf5",
+      "size": 19189
     },
     {
       "path": "app/iocs.py",
-      "sha256": "d1d0aa2b2f52b843903f57542906ed9326152097d1f13ad06546429c46d21b7c",
-      "size": 15717
+      "sha256": "1cc5bde7d2809e0c2ee0746d3472b5295272059bc1996c8b4979e87afa414fba",
+      "size": 15420
     },
     {
       "path": "app/main.py",
-      "sha256": "6c5c0f8384b094b5463bb280c7a46fa4a649435681c50713aa39eaeb9d37d587",
-      "size": 18890
+      "sha256": "7be07dfeb06127bca4781b27b7ba9b2ed13c729bc8557939c9f6fd6d0022828a",
+      "size": 18454
     },
     {
       "path": "app/netapi.py",
@@ -62,8 +62,8 @@
     },
     {
       "path": "app/netmon.py",
-      "sha256": "e5ba5678d570b2f673b145b76ffd47f7d9dd4f0c760d7f65d1fa674eb18c3c9a",
-      "size": 57995
+      "sha256": "a0cfd5e6d49d2849ce1ab01bef3e2be1c082bdf0befea18d6c19dccd240eb016",
+      "size": 56767
     },
     {
       "path": "app/paths.py",
@@ -102,7 +102,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "2b96b03cca60d9d1f3cc795cf041370785f274ca34b0dfdf7894bb1a788e5a12",
+      "sha256": "21a139bb3160b1781536a290a720e2ed72e12ce952713e9d83fed54cd5c1bc6a",
       "size": 2415
     },
     {
@@ -117,13 +117,13 @@
     },
     {
       "path": "app/web/apple-ui.css",
-      "sha256": "525787c799bcb9d874885c30f423960f3159499783e9782a0707a190b1a721aa",
-      "size": 9531
+      "sha256": "fab6d82ce1cd1328e011310652873e669291515f29ae836badea8a4124a3b93a",
+      "size": 9530
     },
     {
       "path": "app/web/apple.css",
-      "sha256": "dabb44c1c3d92451e5c0ab0591456b3bd87c0ebc4ad838cac1abb96422b17e45",
-      "size": 49079
+      "sha256": "6e2534f0b924ecaa97e5f310b646d72c95d9bb7af1b0210a8721f20d4d33c116",
+      "size": 48139
     },
     {
       "path": "app/web/cn.css",
@@ -152,23 +152,23 @@
     },
     {
       "path": "app/web/index.html",
-      "sha256": "80635eeaeb5e9edd8ca905221a197e94ad488814f61eb587b669f0b9eec0760b",
-      "size": 19986
+      "sha256": "8ecf431a25c5f91512d7628b3abbf6376c09f4fe29cd76eca47ab2dfd60f2785",
+      "size": 19563
     },
     {
       "path": "app/web/style.css",
-      "sha256": "8794e16f54f963a9b29236837e241ea28d63690b258f07be3d14bfd38746998f",
-      "size": 34899
+      "sha256": "1d48995d81d04efad9f5eb4ac2939b2fd47f3c74037b7771f03d0179cd1e9a7f",
+      "size": 34272
     },
     {
       "path": "app/whitelist.py",
-      "sha256": "85f392445d5176c0458a46c623f8dd31e1d9e7e32f327e02f12e0c0b99f381d0",
-      "size": 25547
+      "sha256": "b57f2887f340472fc0343d5313ac81d8f504e076722a1132ebc570c516eda630",
+      "size": 24989
     },
     {
       "path": "app/winapi.py",
-      "sha256": "12f67ae613b221e16e669c1086b89154eecf39ccb1f1d846b0907d567a8085ba",
-      "size": 42245
+      "sha256": "08b6f8c41bbd0e7a0344b3afb6fab2a45549e7e2dc3ee62aa68a4503625f7ade",
+      "size": 41285
     },
     {
       "path": "launcher.pyw",
@@ -177,8 +177,8 @@
     },
     {
       "path": "native_host.ps1",
-      "sha256": "ccdde6d12deb04c166395e94afc6a60f1e22813c8cf0f92ca70954039b7abc3b",
-      "size": 6345
+      "sha256": "ed7e38f80e270fe634ef1ff31a6d1c24689a268dfa1902ce5ca4b73084a5751d",
+      "size": 6201
     },
     {
       "path": "watchdog.py",
@@ -193,9 +193,9 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "更新到 v2026.12.16.7：同步主题样式文件，验证签名自动更新通道",
-  "published_at": "2026-12-16T03:48:39Z",
+  "notes": "更新到 v2026.12.16.8：签名自动更新正式版（清单按 git LF 字节校验，IOC/版本文件验签后自动安装）",
+  "published_at": "2026-12-16T03:50:49Z",
   "schema": 1,
-  "tag": "v2026.12.16.7",
-  "version": "2026.12.16.7"
+  "tag": "v2026.12.16.8",
+  "version": "2026.12.16.8"
 }

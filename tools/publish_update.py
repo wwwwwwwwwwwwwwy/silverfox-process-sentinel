@@ -41,15 +41,26 @@ IOC_RE = re.compile(r'^\s*IOC_VERSION\s*=\s*["\']([^"\']+)["\']', re.M)
 PUBKEY_RE = re.compile(r'^\s*PUBKEY_HEX\s*=\s*["\']([0-9a-fA-F]{64})["\']', re.M)
 
 
-def sha256_file(path: str) -> str:
-    h = hashlib.sha256()
+BINARY_EXT = {".png", ".jpg", ".jpeg", ".ico", ".exe", ".dll", ".zip", ".gif", ".bin"}
+
+
+def canonical_bytes(rel: str, data: bytes) -> bytes:
+    """与 GitHub raw 提供的 git blob 字节对齐。
+
+    仓库 `.gitattributes` 为 `* text=auto eol=lf`：文本文件进 git 时 CRLF 会归一成 LF，
+    raw.githubusercontent.com / tag zip 取到的也是 LF 字节。因此清单必须按 LF 归一后的
+    内容计算大小和 SHA-256，否则 Windows 上 CRLF 文件下载回来会校验失败。
+    """
+    ext = os.path.splitext(rel)[1].lower()
+    if ext in BINARY_EXT:
+        return data
+    return data.replace(b"\r\n", b"\n")
+
+
+def manifest_entry(rel: str, path: str):
     with open(path, "rb") as f:
-        while True:
-            b = f.read(65536)
-            if not b:
-                break
-            h.update(b)
-    return h.hexdigest()
+        data = canonical_bytes(rel, f.read())
+    return {"path": rel, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
 
 def read_text(path: str) -> str:
@@ -143,13 +154,9 @@ def main() -> int:
     entries = []
     total = 0
     for rel, p in files:
-        size = os.path.getsize(p)
-        total += size
-        entries.append({
-            "path": rel,
-            "size": size,
-            "sha256": sha256_file(p),
-        })
+        ent = manifest_entry(rel, p)
+        total += ent["size"]
+        entries.append(ent)
     manifest = {
         "schema": 1,
         "version": ver,
