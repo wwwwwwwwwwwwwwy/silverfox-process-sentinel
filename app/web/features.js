@@ -11,6 +11,7 @@
   let EFF = null;        // effective
   let healthTimer = 0;
   let elevating = false;
+  let enhancing = false;
   let updating = false;
   let announcedUpdateVersion = '';
   let announcementOpening = false;
@@ -78,7 +79,81 @@
         ? '' : '先在设置里打开「记录进程历史」';
     }
     syncElevate();
+    syncEnhanced();
     syncUpdate();
+  }
+
+  /* ---------------------------------------------------- 增强检测（内核事件 + 内存注入扫描） */
+  function syncEnhanced() {
+    const row = q('#setRowEnhanced');
+    if (!row) return;
+    const btn = q('#btnEnhanced');
+    const desc = q('#setEnhancedDesc');
+    const enh = (typeof STATE !== 'undefined' && STATE && STATE.enhanced) ? STATE.enhanced : null;
+    const admin = isAdmin();
+    let state = '';
+    let reason = '';
+    if (enh && enh.etw) { state = enh.etw.state || ''; reason = enh.etw.reason || ''; }
+    if (btn) {
+      btn.disabled = admin || enhancing;
+      btn.textContent = admin ? '已启用' : (enhancing ? '正在提权…' : '开启增强检测');
+      btn.title = admin ? '当前已是管理员权限' : '点击后弹出 UAC 确认，确认后服务以管理员权限重启';
+    }
+    if (desc) {
+      if (admin) {
+        if (state === 'running') {
+          const st = (enh.etw.stats || {});
+          desc.textContent = '已启用：内核事件实时监控（进程 ' + (st.process_events || 0) +
+            ' · 线程 ' + (st.thread_events || 0) + ' · 镜像 ' + (st.image_events || 0) +
+            '）+ 内存/线程注入扫描。可实时发现短命进程、远程线程注入与反射加载的内存 PE。';
+        } else {
+          desc.textContent = '已以管理员权限运行，但内核事件未启用：' + (reason || '未知原因') +
+            '。内存/线程注入扫描仍在运行（用户态）。';
+        }
+      } else {
+        desc.textContent = '普通权限下仅做用户态内存/线程扫描。开启后服务会以管理员权限重启（UAC 点「是」），' +
+          '启用内核事件实时采集（短命进程、线程注入、镜像加载）+ 完整内存注入扫描，发现反射加载的内存 PE。';
+      }
+    }
+  }
+
+  async function enableEnhanced() {
+    if (enhancing) return;
+    if (isAdmin()) {
+      if (typeof toast === 'function') toast('当前已经是管理员权限', 'ok');
+      return;
+    }
+    enhancing = true;
+    syncEnhanced();
+    if (typeof toast === 'function') toast('已弹出管理员权限确认框，请点「是」', 'ok');
+    let ok = false;
+    try {
+      const r = await api('/api/enhanced/enable', {});
+      if (!r || !r.ok) {
+        if (typeof toast === 'function') toast((r && r.msg) || '请求管理员权限失败', 'err');
+        enhancing = false; syncEnhanced();
+        return;
+      }
+      if (typeof toast === 'function') toast(r.msg || '已请求管理员权限，正在重启服务', 'ok');
+      ok = true;
+    } catch (e) {
+      if (typeof toast === 'function') toast('请求管理员权限失败', 'err');
+      enhancing = false; syncEnhanced();
+      return;
+    }
+    if (!ok) return;
+    for (let i = 0; i < 60; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      try {
+        const p = await fetch('/api/ping', { cache: 'no-store' }).then((x) => x.json());
+        if (p && p.app === 'yinhu-sentinel') {
+          const st = await fetch('/api/state?slim=1', { cache: 'no-store' }).then((x) => x.json());
+          if (st && st.summary && st.summary.admin) { location.reload(); return; }
+        }
+      } catch (e) {}
+    }
+    enhancing = false; syncEnhanced();
+    if (typeof toast === 'function') toast('服务重启超时，请重新打开桌面快捷方式', 'err');
   }
 
   /* ---------------------------------------------------- 签名自动更新 */
@@ -463,6 +538,8 @@
 
     const elv = q('#btnElevate');
     if (elv) elv.addEventListener('click', elevate);
+    const enhBtn = q('#btnEnhanced');
+    if (enhBtn) enhBtn.addEventListener('click', enableEnhanced);
     const pa = q('#pillAdmin');
     if (pa) pa.addEventListener('click', () => {
       if (S && S.dev_mode && !isAdmin()) elevate();
@@ -557,6 +634,7 @@
         const r = await orig.apply(this, arguments);
         updateHealth();
         try { syncElevate(); } catch (e) {}
+        try { syncEnhanced(); } catch (e) {}
         try { syncUpdate(); } catch (e) {}
         return r;
       };

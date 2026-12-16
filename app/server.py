@@ -30,10 +30,12 @@ import auditlog
 import autostart
 import collector
 import devtrust
+import etw
 import fastwatch
 import history
 import integrity
 import iocs
+import memscan
 import netmon
 import paths
 import settings
@@ -185,6 +187,19 @@ class Monitor:
         self.fast_alerts = 0
         self.fast_watcher = None
 
+        # ---- 增强检测（红队第二轮）：ETW 内核事件 + 用户态内存/线程注入扫描 ----
+        # ETW 需要管理员；memscan 在普通权限下也能扫当前用户的进程。
+        self.etw = None
+        self.mem_scanner = memscan.MemScanner(deep_budget_s=0.9)
+        self.mem_facts: dict = {}       # (pid, create_time) -> 内存/线程事实
+        self.image_facts: dict = {}     # (pid, create_time) -> [从可写目录加载的镜像路径]
+        self.last_mem_scan = 0.0
+        self._last_thread_scan = 0.0
+        self.mem_scan_stats: dict = {}
+        self.mem_interval = 45.0
+        self.last_etw_attempt = 0.0
+        self._etw_last_state = ""
+
         # ---- 网络心跳检测引擎 ----
         # ⚠️ 锁序约定（防死锁，改动时务必遵守）：
         #     netmon 线程可能在持 netmon.lock 时通过告警回调去拿 self.lock，
@@ -240,6 +255,12 @@ class Monitor:
         except Exception:
             traceback.print_exc()
             self.fast_watcher = None
+        # 增强检测：管理员权限时启动内核事件实时采集（NT Kernel Logger）。
+        # 非管理员/会话被占用时自动降级为仅用户态 memscan，不影响主功能。
+        try:
+            self._maybe_start_etw(force=True)
+        except Exception:
+            traceback.print_exc()
         # 「打开时自动扫描」：启动即开始一轮网络观测，无需用户点任何按钮。
         # 网络监控改为懒启动：用户点“重新检查”/打开网络页时才采样。
         # 启动即采样 120 秒对“只是打开看看”的用户是白耗 CPU。
@@ -334,7 +355,421 @@ class Monitor:
                 self._spawn_once("integrity", self.check_integrity)
             if time.time() - self.last_watch > self.watch_interval:
                 self._spawn_once("watch", self.check_watch)
+            # 增强检测：周期内存/线程扫描（低配下自动降频）；ETW 掉线则每 60s 尝试拉起
+            _eff = settings.effective()
+            _mem_iv = 300.0 if _eff.get("lowfreq") else (180.0 if _eff.get("lite") else 90.0)
+            self.mem_interval = _mem_iv
+            if time.time() - self.last_mem_scan > _mem_iv:
+                self._spawn_once("mem", self._memscan_cycle)
+            if winapi.is_admin() and time.time() - self.last_etw_attempt > 60.0:
+                self._maybe_start_etw(force=False)
             time.sleep(max(0.2, self.proc_interval - (time.time() - t0)))
+
+    # ------------------------------------------------------------ 增强检测（内核事件 / 内存扫描）
+    def _maybe_start_etw(self, force: bool = False):
+        now = time.time()
+        if self.etw is not None and self.etw.status().get("running"):
+            return
+        if not force and now - self.last_etw_attempt < 60.0:
+            return
+        self.last_etw_attempt = now
+        if not winapi.is_admin():
+            return
+        if self.etw is None:
+            self.etw = etw.EtwMonitor(on_process=self._on_etw_process,
+                                      on_thread=self._on_etw_thread,
+                                      on_image=self._on_etw_image)
+        ok = False
+        try:
+            ok = bool(self.etw.start())
+        except Exception:
+            traceback.print_exc()
+            ok = False
+        st = self.etw.status()
+        sig = str(st.get("state", "")) + ":" + str(st.get("reason") or "")
+        if sig != self._etw_last_state:
+            self._etw_last_state = sig
+            try:
+                if ok:
+                    auditlog.write("enhanced", "info", "内核事件监控已启用",
+                                   "NT Kernel Logger 实时采集：进程 / 线程 / 镜像加载")
+                else:
+                    auditlog.write("enhanced", "info", "内核事件监控未启用",
+                                   str(st.get("reason") or "未知原因"))
+            except Exception:
+                pass
+
+    def _stop_etw(self):
+        try:
+            if self.etw is not None:
+                self.etw.stop()
+        except Exception:
+            traceback.print_exc()
+
+    @staticmethod
+    def _query_proc_image(pid: int) -> str:
+        """进程还活着时取完整可执行路径（普通权限只能取同用户进程）。"""
+        try:
+            import ctypes
+            import ctypes.wintypes as wt
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
+            k32.OpenProcess.restype = wt.HANDLE
+            k32.QueryFullProcessImageNameW.argtypes = [wt.HANDLE, wt.DWORD, wt.LPWSTR,
+                                                       ctypes.POINTER(wt.DWORD)]
+            k32.QueryFullProcessImageNameW.restype = wt.BOOL
+            k32.CloseHandle.argtypes = [wt.HANDLE]
+            h = k32.OpenProcess(0x1000, False, pid)      # PROCESS_QUERY_LIMITED_INFORMATION
+            if not h:
+                return ""
+            try:
+                buf = ctypes.create_unicode_buffer(1024)
+                sz = wt.DWORD(1024)
+                if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(sz)):
+                    return buf.value
+                return ""
+            finally:
+                k32.CloseHandle(h)
+        except Exception:
+            return ""
+
+    def _on_etw_process(self, pid: int, ppid: int, image_name: str, cmdline: str):
+        """ETW 进程启动事件：几毫秒级实时评分，专抓 1 秒内退出的短命进程。"""
+        try:
+            if pid <= 4 or pid == os.getpid():
+                return
+            own = winapi.own_child_create_times()
+            if pid in own:
+                return
+            image_name = str(image_name or "")
+            exe = image_name or self._query_proc_image(pid)
+            # Kernel-Process 的 ProcessStart 事件不带命令行：进程还活着就顺手读一次
+            # （绝大多数短命进程在事件到达时仍存活几十~几百毫秒）。
+            cmdline = str(cmdline or "")
+            if exe and not cmdline:
+                try:
+                    import psutil as _ps
+                    _pr = _ps.Process(pid)
+                    cmdline = " ".join(_pr.cmdline() or [])
+                except Exception:
+                    pass
+            name = os.path.basename(exe) if exe else os.path.basename(image_name)
+            if not name:
+                name = image_name or "?"
+            with self.lock:
+                parent = next((p for p in self.procs if p["pid"] == ppid), None)
+                sig = self.sig_cache.get(exe.lower()) if exe else None
+                if exe and not sig:
+                    self.pending_sig.add(exe)
+            sig = dict(sig) if sig else {"kind": "unknown"}
+            p = {
+                "pid": pid, "ppid": ppid, "name": name, "exe": exe,
+                "dir": os.path.dirname(exe) if exe else "",
+                "ext": os.path.splitext(name)[1].lower(),
+                "cmdline": (cmdline or "").split(), "cmdline_str": cmdline or "",
+                "cmdline_loaded": True, "cmdline_denied": False,
+                "username": (parent or {}).get("username", ""),
+                "parent_name": (parent or {}).get("name", ""),
+                "create_time": time.time(), "rss_mb": 0, "threads": 0, "status": "",
+                "cpu": 0, "signature": sig, "connections": [],
+            }
+            with self.lock:
+                ctx = self._ctx()
+                try:
+                    fs = rules.rules_process(p, ctx)
+                except Exception:
+                    fs = []
+                try:
+                    fs.extend(rules.etw_early_findings(p))
+                except Exception:
+                    pass
+                try:
+                    rules.apply_sensitivity(fs, bool(settings.load().get("sensitive")))
+                except Exception:
+                    pass
+                if settings.load().get("dev_mode"):
+                    try:
+                        if devtrust.match_any(p):
+                            fs = []
+                    except Exception:
+                        pass
+                if fs:
+                    try:
+                        fs, _dropped = whitelist.filter_findings(
+                            fs, p, whitelist.load(), integrity_ok=self._whitelist_integrity_ok())
+                    except Exception:
+                        pass
+                score, level = rules.score_findings(fs)
+                if not fs or level not in ("critical", "high", "medium"):
+                    return
+                for a in self.alerts[:80]:
+                    if a.get("etw") and a.get("pid") == pid and time.time() - (a.get("ts") or 0) < 12:
+                        return
+                p["findings"] = fs
+                p["score"] = score
+                p["level"] = level
+                self._push_alert(p, etw=True)
+                del self.alerts[200:]
+        except Exception:
+            traceback.print_exc()
+
+    def _quick_pid_threads(self, pid: int):
+        """对一个进程做一次完整线程枚举（ETW 发现可疑线程时调用，拿到该进程全部非镜像线程数）。"""
+        try:
+            tids = memscan._threads_snapshot().get(pid) or []
+            if not tids:
+                return []
+            h = memscan.k32.OpenProcess(memscan.PROCESS_QUERY_INFORMATION | memscan.PROCESS_VM_READ,
+                                        False, pid)
+            if not h:
+                return None
+            try:
+                mods = memscan.proc_modules(h)
+                if mods is None:
+                    return None
+                return memscan._scan_threads(h, mods, tids)
+            finally:
+                try:
+                    memscan.k32.CloseHandle(h)
+                except Exception:
+                    pass
+        except Exception:
+            return None
+
+    def _on_etw_thread(self, pid: int, tid: int, addr: int, region: dict):
+        """ETW 线程启动事件：Win32StartAddr 不在任何模块 → 疑似远程线程 / Shellcode 注入。"""
+        try:
+            if pid <= 4 or pid == os.getpid():
+                return
+            region = region or {}
+            item = {"tid": tid, "addr": addr, "base": region.get("base", 0),
+                    "size": region.get("size", 0), "protect": region.get("protect", -1),
+                    "protect_zh": region.get("protect_zh", "未知"), "type": 0, "state": 0,
+                    "executable": bool(region.get("executable")),
+                    "private": bool(region.get("private"))}
+            # 先在锁外做一次该进程的全量线程快照：像 ESurfingSvr 这类自带加壳/JIT 的
+            # 正规软件常有 3 个以上这类线程（只算 info 提示）；而真正的远程线程注入
+            # 通常只有 1~2 个线程。用全量计数避免把前者误报成「留意」。
+            quick = self._quick_pid_threads(pid)
+            with self.lock:
+                proc = next((p for p in self.procs if p["pid"] == pid), None)
+                stub = False
+                if proc is None:
+                    # 新进程还没进 1~2 秒一次的进程快照：用 psutil 现建一条临时记录，
+                    # 线索按 (pid, create_time) 存下；下一次主扫描会用同一个 create_time 接上。
+                    try:
+                        import psutil as _ps
+                        _pp = _ps.Process(pid)
+                        _exe = _pp.exe() or ""
+                        _nm = _pp.name() or os.path.basename(_exe)
+                        _ct = _pp.create_time()
+                        _sig = self.sig_cache.get(_exe.lower()) if _exe else None
+                        if _exe and not _sig:
+                            self.pending_sig.add(_exe)
+                        proc = {"pid": pid, "ppid": _pp.ppid(), "name": _nm, "exe": _exe,
+                                "dir": os.path.dirname(_exe),
+                                "ext": os.path.splitext(_nm)[1].lower(),
+                                "cmdline": [], "cmdline_str": "", "cmdline_loaded": False,
+                                "username": "", "parent_name": "", "create_time": _ct,
+                                "rss_mb": 0, "threads": 0, "status": "", "cpu": 0,
+                                "signature": dict(_sig) if _sig else {"kind": "unknown"},
+                                "connections": []}
+                        stub = True
+                    except Exception:
+                        return
+                key = (pid, proc.get("create_time"))
+                fact = self.mem_facts.setdefault(key, {})
+                lst = fact.setdefault("threads_outside", [])
+                before = {(x.get("tid"), x.get("addr")) for x in lst}
+                items = list(quick) if quick else [item]
+                if quick and not any(x.get("addr") == addr and x.get("tid") == tid for x in items):
+                    items.append(item)
+                added = 0
+                for x in items:
+                    k = (x.get("tid"), x.get("addr"))
+                    if k not in before and len(lst) < 64:
+                        lst.append(x)
+                        before.add(k)
+                        added += 1
+                fact["ts"] = time.time()
+                if added == 0 and quick is not None:
+                    return
+                n_out = len(lst)
+                if stub:
+                    fs = rules.memory_findings(proc, fact)
+                    try:
+                        rules.apply_sensitivity(fs, bool(settings.load().get("sensitive")))
+                    except Exception:
+                        pass
+                    if settings.load().get("dev_mode"):
+                        try:
+                            if devtrust.match_any(proc):
+                                fs = []
+                        except Exception:
+                            pass
+                    if fs:
+                        try:
+                            fs, _dr = whitelist.filter_findings(
+                                fs, proc, whitelist.load(),
+                                integrity_ok=self._whitelist_integrity_ok())
+                        except Exception:
+                            pass
+                    proc["findings"] = fs
+                    proc["score"], proc["level"] = rules.score_findings(fs)
+                else:
+                    self._score_all()
+                lv = proc.get("level")
+                # 可信进程仅有 1~2 个非镜像线程 → 留意但也要进时间线；>=3 个（自带运行时形态）只提示
+                if lv in ("critical", "high") or (lv == "medium" and n_out <= 2):
+                    for a in self.alerts[:80]:
+                        if a.get("pid") == pid and time.time() - (a.get("ts") or 0) < 60 \
+                                and any(r.get("id") == "P032" for r in (a.get("rules") or [])):
+                            return
+                    self._push_alert(proc, etw=True)
+                    del self.alerts[200:]
+        except Exception:
+            traceback.print_exc()
+
+    def _on_etw_image(self, pid: int, path: str, base: int, size: int, rawpath: str = ""):
+        """ETW 镜像加载事件：从 Public/Temp/Downloads 加载的 DLL 记入事实，签名完成后由 _score_all 定罪。"""
+        try:
+            if not path or not pid or pid == os.getpid():
+                return
+            ext = os.path.splitext(path)[1].lower()
+            if ext not in (".dll", ".ocx"):
+                return
+            with self.lock:
+                if path.lower() not in self.sig_cache:
+                    self.pending_sig.add(path)
+                proc = next((p for p in self.procs if p["pid"] == pid), None)
+                ct = proc.get("create_time") if proc else None
+                if ct is None:
+                    try:
+                        import psutil as _ps
+                        ct = _ps.Process(pid).create_time()
+                    except Exception:
+                        return
+                key = (pid, ct)
+                lst = self.image_facts.setdefault(key, [])
+                if path not in lst:
+                    lst.append(path)
+                    if len(lst) > 32:
+                        del lst[32:]
+        except Exception:
+            traceback.print_exc()
+
+    def _memscan_cycle(self):
+        with self.lock:
+            snap = [(p["pid"], p.get("name") or "", p.get("create_time")) for p in self.procs]
+        if not snap:
+            self.last_mem_scan = time.time()
+            return
+        skip = {os.getpid()} | set(winapi.own_child_create_times().keys())
+        # 优先深度扫描「可疑/未签名/可写目录」进程：正常的签名进程排在后面轮转。
+        with self.lock:
+            _prio = {}
+            for p in self.procs:
+                ex = (p.get("exe") or "")
+                pv = 0
+                if p.get("level") not in (None, "clean"):
+                    pv = 2
+                elif ex and rules.in_dirs(ex, iocs.WRITABLE_DIRS):
+                    pv = 2
+                elif rules.sig_kind(p) not in ("ok", "packaged"):
+                    pv = 1
+                _prio[p["pid"]] = pv
+        snap.sort(key=lambda x: -_prio.get(x[0], 0))
+        plist = [{"pid": pid, "name": nm, "create_time": ct} for pid, nm, ct in snap]
+        # ETW 运行中：新线程由内核事件实时覆盖，不再每轮枚举全部线程（省 CPU）；
+        # 每 10 分钟补一次全量线程扫描，覆盖 ETW 启动前就存在 / 事件漏掉的线程。
+        etw_on = bool(self.etw is not None and self.etw.status().get("running"))
+        now0 = time.time()
+        do_threads = (not etw_on) or (now0 - self._last_thread_scan > 600.0)
+        if do_threads:
+            self._last_thread_scan = now0
+        try:
+            res = self.mem_scanner.scan(plist, skip_pids=skip, deep_slice=48,
+                                        check_threads=do_threads)
+        except Exception:
+            traceback.print_exc()
+            self.last_mem_scan = time.time()
+            return
+        now = time.time()
+        with self.lock:
+            ctimes = {pid: ct for pid, _n, ct in snap}
+            alive = {(pid, ct) for pid, ct in ctimes.items()}
+            for k in list(self.mem_facts.keys()):
+                if k not in alive:
+                    self.mem_facts.pop(k, None)
+            for k in list(self.image_facts.keys()):
+                if k not in alive:
+                    self.image_facts.pop(k, None)
+            touched = set()
+            for pid, fact in (res.get("facts") or {}).items():
+                ct = ctimes.get(pid)
+                if ct is None:
+                    continue
+                key = (pid, ct)
+                cur = dict(self.mem_facts.get(key) or {})
+                if fact.get("threads_outside"):
+                    seen = {(x.get("tid"), x.get("addr"))
+                            for x in (cur.get("threads_outside") or [])}
+                    lst = list(cur.get("threads_outside") or [])
+                    for x in fact["threads_outside"]:
+                        if (x.get("tid"), x.get("addr")) not in seen:
+                            lst.append(x)
+                    cur["threads_outside"] = lst[:64]
+                if fact.get("mem"):
+                    cur["mem"] = fact["mem"]
+                cur["ts"] = now
+                self.mem_facts[key] = cur
+                touched.add(pid)
+            self.mem_scan_stats = dict(res.get("stats") or {})
+            self.last_mem_scan = now
+            if not touched:
+                return
+            try:
+                self._score_all()
+            except Exception:
+                traceback.print_exc()
+            for p in self.procs:
+                if p["pid"] not in touched or p.get("level") not in ("critical", "high"):
+                    continue
+                ids = {f.get("rule_id") for f in (p.get("findings") or [])}
+                if not (ids & {"P032", "P033"}):
+                    continue
+                dup = False
+                for a in self.alerts[:80]:
+                    if a.get("pid") == p["pid"] and time.time() - (a.get("ts") or 0) < 60 \
+                            and any(r.get("id") in ("P032", "P033") for r in (a.get("rules") or [])):
+                        dup = True
+                        break
+                if not dup:
+                    self._push_alert(p, source="mem")
+                    del self.alerts[200:]
+
+    def _enhanced_status(self) -> dict:
+        admin = winapi.is_admin()
+        if self.etw is not None:
+            etw_st = self.etw.status()
+        else:
+            etw_st = {"state": "unavailable" if not admin else "idle", "running": False,
+                      "reason": "未以管理员权限运行" if not admin else "", "stats": {}}
+        if not admin and not etw_st.get("running"):
+            etw_st = dict(etw_st)
+            etw_st["state"] = "unavailable"
+            etw_st["reason"] = "未以管理员权限运行"
+        return {
+            "admin": admin,
+            "etw": etw_st,
+            "memscan": {
+                "last_scan": self.last_mem_scan,
+                "interval": self.mem_interval,
+                "stats": self.mem_scan_stats,
+                "facts": len(self.mem_facts),
+                "image_facts": len(self.image_facts),
+            },
+        }
 
     # ------------------------------------------------------------ 受监控文件
     def check_watch(self, force_full: bool = False):
@@ -660,6 +1095,13 @@ class Monitor:
             cands.append(f.get("path", ""))
             if f.get("target"):
                 cands.append(f.get("target", ""))
+        # 红队第二轮新增制品：COM 劫持指向的 DLL/EXE、BITS 通知命令行里的 EXE
+        for c in art.get("com_hijack", []) or []:
+            if isinstance(c, dict):
+                cands.append(c.get("exe", ""))
+        for j in art.get("bits", []) or []:
+            if isinstance(j, dict) and j.get("notify_cmd"):
+                cands.append(rules._extract_exe_from_cmd(str(j.get("notify_cmd") or "")))
         for c in cands:
             if c and os.path.isfile(c) and c.lower() not in self.sig_cache:
                 self.pending_sig.add(c)
@@ -671,7 +1113,10 @@ class Monitor:
               rules.rules_drivers(art) +
               rules.rules_hosts(art) +
               rules.rules_registry(art, self.sig_cache) +
-              rules.rules_filesystem(art))
+              rules.rules_filesystem(art) +
+              rules.rules_wmi(art, self.sig_cache) +
+              rules.rules_com(art, self.sig_cache) +
+              rules.rules_bits(art))
         # 已知项过滤（制品类：任务/服务/驱动/hosts/注册表/文件系统）
         wl = whitelist.load()
         integ_ok = self._whitelist_integrity_ok()
@@ -860,6 +1305,31 @@ class Monitor:
                     for f in mod["findings"]:
                         if f not in fs:
                             fs.append(f)
+                # 红队第二轮：内存 / 线程注入事实（ETW Thread Start + 周期 memscan）
+                _mkey = (p["pid"], p.get("create_time"))
+                _mfact = self.mem_facts.get(_mkey)
+                if _mfact:
+                    try:
+                        for f in rules.memory_findings(p, _mfact):
+                            if f not in fs:
+                                fs.append(f)
+                    except Exception:
+                        traceback.print_exc()
+                # ETW 镜像加载事件：从强可写目录加载的 DLL，签名确认不可信后补 X006
+                _imgs = self.image_facts.get(_mkey)
+                if _imgs:
+                    _un = []
+                    for _ip in _imgs:
+                        _s = self.sig_cache.get(_ip.lower())
+                        if _s and _s.get("kind") in rules.UNTRUSTED_KINDS:
+                            _un.append(_ip)
+                    if _un and not any(f.get("rule_id") == "X006" for f in fs):
+                        fs.append(rules.finding(
+                            "X006", "从公共可写目录加载未签名 DLL", "high", 72, "process",
+                            f"{p.get('name', '?')} 运行中从用户可写目录加载了未签名 DLL：\n"
+                            + "\n".join(_un[:6]),
+                            "内核镜像加载事件捕获：进程从 Public / Temp / Downloads 加载了无有效签名的 DLL。"
+                            "请核对该 DLL 来源；若进程来源不明，优先断网再查。"))
                 # 多条弱特征叠加（P/X 合并后再算一次：X003 之类的模块结论也要参与）
                 try:
                     rules.apply_combo(fs, sensitive)
@@ -905,14 +1375,27 @@ class Monitor:
                 if any(a.get("fast") and a.get("pid") == p["pid"]
                        for a in self.alerts[:100]):
                     continue
+                # 去重：同一 PID 已经被 ETW 内核事件实时报过，也别再补一条
+                if any(a.get("etw") and a.get("pid") == p["pid"]
+                       for a in self.alerts[:100]):
+                    continue
                 self._push_alert(p)
         self.known = now_ids
 
-    def _push_alert(self, p: dict):
+    def _push_alert(self, p: dict, etw: bool = False, source: str = ""):
         # 排序键用 .get 兜底：告警推送发生在扫描线程里，一条畸形 finding
         # 不该让告警时间线整体停摆（同 _score_all 的加固理由）。
         top = sorted(p.get("findings", []), key=lambda f: -(f.get("weight") or 0))[:3]
-        self.alerts.insert(0, {
+        if etw:
+            text = (f"内核事件实时捕获：{display_proc_name(p)} (PID {p['pid']}) · "
+                    + "；".join(f["title"] for f in top))
+        elif source == "mem":
+            text = (f"内存扫描发现：{display_proc_name(p)} (PID {p['pid']}) · "
+                    + "；".join(f["title"] for f in top))
+        else:
+            text = (f"新增{p.get('level') or 'clean'}级进程：{display_proc_name(p)} (PID {p['pid']}) · "
+                    + "；".join(f["title"] for f in top))
+        alert = {
             "time": time.strftime("%H:%M:%S"),
             "ts": time.time(),
             "level": p["level"],
@@ -931,9 +1414,13 @@ class Monitor:
                        # 这类关键提示就写在 advice 里，而用户最先看到的就是告警时间线。
                        # 初版只带 evidence，导致提示只在进程详情里出现、在最需要的地方缺席。
                        "advice": f.get("advice", "")} for f in top],
-            "text": f"新增{p.get('level') or 'clean'}级进程：{display_proc_name(p)} (PID {p['pid']}) · " +
-                    "；".join(f["title"] for f in top),
-        })
+            "text": text,
+        }
+        if etw:
+            alert["etw"] = True
+        if source:
+            alert["source"] = source
+        self.alerts.insert(0, alert)
         del self.alerts[200:]
 
     def _fast_finding(self, p: dict, fs: list[dict]):
@@ -962,6 +1449,12 @@ class Monitor:
                 return
             top = sorted(fs, key=lambda f: -(f.get("weight") or 0))[:3]
             with self.lock:
+                # 去重：同一 PID 已经被 ETW 内核事件实时报过，就别再补一条
+                if any(a.get("pid") == (p.get("pid") or 0)
+                       and (a.get("etw") or a.get("fast"))
+                       and time.time() - (a.get("ts") or 0) < 15
+                       for a in self.alerts[:60]):
+                    return
                 self.alerts.insert(0, {
                     "time": time.strftime("%H:%M:%S"),
                     "ts": time.time(),
@@ -1266,6 +1759,7 @@ class Monitor:
                 "watch": watch.listing(),
                 "watch_state": self.watch_result or {"findings": [], "targets": [], "stats": {}},
                 "auditlog": auditlog.stats(),
+                "enhanced": self._enhanced_status(),
                 "net": net,
 "processes": self._slim_procs() if slim else self.procs,
                 "artifacts": af,
@@ -1972,6 +2466,20 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             ok, msg = request_elevation(port)
             self._json({"ok": ok, "msg": msg}, 200 if ok else 400)
+        elif p == "/api/enhanced/enable":
+            # 增强检测（ETW 内核事件 + 内存注入扫描）需要管理员权限：
+            # 用户主动点击后弹一次 UAC，由 elevate.py 重启服务为管理员权限。
+            # 与开发者模式无关，任何用户都可开启；仍需通过 POST 令牌/同源校验。
+            if winapi.is_admin():
+                self._json({"ok": True, "already": True, "msg": "当前已经是管理员权限，增强检测已启用"})
+                return
+            port = 0
+            try:
+                port = int(self.server.server_address[1])
+            except Exception:
+                pass
+            ok, msg = request_elevation(port)
+            self._json({"ok": ok, "msg": msg}, 200 if ok else 400)
         elif p == "/api/whitelist/remove":
             try:
                 ok = whitelist.remove(str(body.get("id") or ""))
@@ -2156,6 +2664,18 @@ _RULE_DOC = [
      "进程行为已判 critical/high，且确实保持着公网连接"),
     ("N006", "白加黑侧加载进程持有公网连接", "high",
      "模块侧加载强信号 + 进程持有公网连接"),
+    ("P032", "线程起始地址不在任何已加载模块内", "high",
+     "疑似远程线程注入 / Shellcode 线程（ETW 线程事件 + 内存扫描）"),
+    ("P033", "进程私有可执行内存中出现 PE 映像", "high",
+     "反射式 DLL 加载 / 手动映射（私有 MEM_PRIVATE 可执行区含 MZ/PE 头）"),
+    ("P035", "新进程：可写目录 + 随机命名（签名未验完）", "medium",
+     "ETW 进程启动事件实时捕获：强可写目录 + 随机文件名，签名尚未校验"),
+    ("R007", "WMI 事件订阅（持久化）", "high",
+     "root\\subscription 中存在 __EventFilter + EventConsumer 命令/脚本消费者"),
+    ("R008", "COM 劫持（HKCU CLSID 覆盖）", "high",
+     "HKCU\\Software\\Classes\\CLSID 指向用户可写目录或未签名组件"),
+    ("R009", "BITS 任务通知命令（持久化）", "high",
+     "BITS 任务 NotifyCmdLine 在下载完成后执行命令"),
 ]
 
 # 规则号 → 规则名（报告里还原网络行的判定依据用，见 _flow_rules_text）。
@@ -2204,6 +2724,7 @@ def ioc_catalog() -> dict:
 _KIND_ZH = {
     "task": "计划任务", "service": "系统服务", "driver": "内核驱动",
     "hosts": "hosts 文件", "registry": "注册表", "file": "文件特征",
+    "wmi": "WMI 订阅", "com": "COM 劫持", "bits": "BITS 任务",
 }
 _LEVELS = ("critical", "high", "medium", "low")
 # 规则号 → 规则名（_RULE_TITLE）在文件后部、_RULE_DOC 之后构建，
@@ -2289,6 +2810,7 @@ def _match_too_broad(mtype: str, value: str) -> str:
 _ARTIFACT_SECTION_ZH = {
     "tasks": "计划任务", "drivers": "内核驱动", "run_keys": "注册表启动项",
     "defender": "Defender 排除项", "suspicious_reg": "可疑注册表键",
+    "wmi_sub": "WMI 事件订阅", "bits": "BITS 任务",
 }
 
 

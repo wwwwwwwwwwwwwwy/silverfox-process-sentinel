@@ -397,11 +397,9 @@ def enrich_process(pid: int) -> dict:
             out["modules"].append({"path": path})
     except Exception as e:
         out["error"] = f"模块枚举受限：{e}"
-    try:
-        for f in p.open_files():
-            out["open_files"].append(f.path)
-    except Exception:
-        pass
+    # 不再调用 psutil.Process.open_files()：实测 psutil 7.2.2 在 Windows 上每次调用会
+    # 在进程内创建上百~上千个原生线程（weixin 实测 +1459），既拖慢系统又让 ETW 线程事件
+    # 洪水淹没实时监控；界面/规则均未使用 open_files，故省略（保留空列表字段兼容）。
     return out
 
 
@@ -446,6 +444,12 @@ def collect_artifacts() -> dict:
                     else winapi.get_startup_files()),
         "defender": snap["defender"],
         "suspicious_reg": snap["suspicious_reg"],
+        "wmi_filters": snap.get("wmi_filters") or [],
+        "wmi_sub": snap.get("wmi_sub") or [],
+        "wmi_bindings": snap.get("wmi_bindings") or [],
+        "bits": snap.get("bits") or [],
+        "com_hijack": winapi.get_com_hijack(),
+        "_unavailable": list(snap.get("_unavailable") or []),
         "services": collect_services(),
         "elapsed": 0.0,
         "admin": winapi.is_admin(),

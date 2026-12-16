@@ -14,10 +14,12 @@ import base64
 import ctypes
 import json
 import os
+import re
 import subprocess
 import tempfile
 import threading
 import time
+import winreg
 from typing import Any
 
 import psutil
@@ -605,6 +607,44 @@ try {
   $out.startup = @($stlist)
 } catch { $out.startup = @() }
 
+# ---- WMI 永久事件订阅（无文件持久化）----
+try {
+  $out.wmi_filters = @(Get-CimInstance -Namespace root/subscription -ClassName __EventFilter -ErrorAction Stop |
+    ForEach-Object { [pscustomobject]@{ name=[string]$_.Name; query=[string]$_.Query; eventns=[string]$_.EventNamespace } })
+} catch { $out.wmi_filters = @() }
+try {
+  $wc = @()
+  $wc += @(Get-CimInstance -Namespace root/subscription -ClassName CommandLineEventConsumer -ErrorAction SilentlyContinue |
+    ForEach-Object { [pscustomobject]@{ type='CommandLineEventConsumer'; name=[string]$_.Name;
+                                        command=[string]$_.CommandLineTemplate; script='' } })
+  $wc += @(Get-CimInstance -Namespace root/subscription -ClassName ActiveScriptEventConsumer -ErrorAction SilentlyContinue |
+    ForEach-Object { [pscustomobject]@{ type='ActiveScriptEventConsumer'; name=[string]$_.Name;
+                                        command=''; script=([string]$_.ScriptingEngine + ' | ' +
+                                        [string]$_.ScriptFileName + ' | ' + [string]$_.ScriptText) } })
+  $out.wmi_sub = @($wc)
+} catch { $out.wmi_sub = @() }
+try {
+  $wb = @(Get-CimInstance -Namespace root/subscription -ClassName __FilterToConsumerBinding -ErrorAction Stop |
+    ForEach-Object {
+      $f = [string]$_.Filter; $c = [string]$_.Consumer; $ctype = ''; $fname = $f; $cname = $c
+      if ($f -match 'Name\s*=\s*"([^"]+)"') { $fname = $matches[1] }
+      if ($c -match '^\s*([A-Za-z0-9_]+)\s*\(') { $ctype = $matches[1] }
+      if ($c -match 'Name\s*=\s*"([^"]+)"') { $cname = $matches[1] }
+      [pscustomobject]@{ filter=$fname; consumer=$cname; consumer_type=$ctype }
+    })
+  $out.wmi_bindings = @($wb)
+} catch { $out.wmi_bindings = @() }
+
+# ---- BITS 任务（NotifyCmdLine 持久化手法）----
+try {
+  $bits = $null
+  try { $bits = Get-BitsTransfer -AllUsers -ErrorAction Stop } catch { $bits = Get-BitsTransfer -ErrorAction Stop }
+  $out.bits = @($bits | ForEach-Object {
+    [pscustomobject]@{ id=[string]$_.JobId; owner=[string]$_.OwnerAccount;
+                       name=[string]$_.DisplayName; state=[string]$_.JobState;
+                       notify_cmd=[string]$_.NotifyCmdLine; file=[string]$_.FilePath } })
+} catch { $out.bits = @() }
+
 # ⚠️ 分节输出，而不是最后一次性输出整个对象。
 #    合并调用是为了性能（5 个进程 → 1 个），但"只在末尾输出一次"意味着
 #    任一小节挂起、脚本被超时 kill 时，stdout 为空 → 五类制品同时归零，
@@ -620,6 +660,10 @@ Emit 'run_keys'       @($out.run_keys)
 Emit 'defender'       $out.defender
 Emit 'suspicious_reg' @($out.suspicious_reg)
 Emit 'startup'        @($out.startup)
+Emit 'wmi_filters'    @($out.wmi_filters)
+Emit 'wmi_sub'        @($out.wmi_sub)
+Emit 'wmi_bindings'   @($out.wmi_bindings)
+Emit 'bits'           @($out.bits)
 """
     # 逐节解析：节头形如 `##SEC tasks`，下一行是该节的压缩 JSON。
     # 缺的节记进 _unavailable —— 让"没查到"和"没取到"分得开。
@@ -645,11 +689,13 @@ Emit 'startup'        @($out.startup)
     empty = {"tasks": [], "drivers": [], "run_keys": [],
              "defender": {"accessible": False, "paths": [], "processes": [],
                           "extensions": []},
-             "suspicious_reg": [], "startup": []}
+             "suspicious_reg": [], "startup": [],
+             "wmi_filters": [], "wmi_sub": [], "wmi_bindings": [], "bits": []}
     if not isinstance(data, dict):
         # 完全没取到：把各类都标成"未取到"，而不是让上层以为"查过了、没异常"。
         empty["_unavailable"] = ["tasks", "drivers", "run_keys",
-                                 "defender", "suspicious_reg", "startup"]
+                                 "defender", "suspicious_reg", "startup",
+                                 "wmi_filters", "wmi_sub", "wmi_bindings", "bits"]
         return empty
 
     def _lst(v):
@@ -716,7 +762,25 @@ Emit 'startup'        @($out.startup)
             "wd": str(sf.get("wd", "") or ""),
         })
 
+    wmi_filters = [{"name": str(x.get("name", "")), "query": str(x.get("query", "") or ""),
+                    "eventns": str(x.get("eventns", "") or "")}
+                   for x in _lst(data.get("wmi_filters")) if isinstance(x, dict)]
+    wmi_sub = [{"type": str(x.get("type", "")), "name": str(x.get("name", "")),
+                "command": str(x.get("command", "") or ""),
+                "script": str(x.get("script", "") or "")}
+               for x in _lst(data.get("wmi_sub")) if isinstance(x, dict)]
+    wmi_bindings = [{"filter": str(x.get("filter", "")), "consumer": str(x.get("consumer", "")),
+                     "consumer_type": str(x.get("consumer_type", "") or "")}
+                    for x in _lst(data.get("wmi_bindings")) if isinstance(x, dict)]
+    bits = [{"id": str(x.get("id", "")), "owner": str(x.get("owner", "") or ""),
+             "name": str(x.get("name", "") or ""), "state": str(x.get("state", "") or ""),
+             "notify_cmd": str(x.get("notify_cmd", "") or ""),
+             "file": str(x.get("file", "") or "")}
+            for x in _lst(data.get("bits")) if isinstance(x, dict)]
+
     return {"tasks": tasks, "drivers": drivers, "run_keys": run_keys,
+            "wmi_filters": wmi_filters, "wmi_sub": wmi_sub,
+            "wmi_bindings": wmi_bindings, "bits": bits,
             "defender": defender, "suspicious_reg": susp, "startup": startup,
             # F-008：本次**没取到**的小节。上层必须把它显示出来 ——
             # "没查到"与"没取到"混在一起，对反木马工具就是假阴性。
@@ -979,6 +1043,121 @@ def get_startup_files() -> list[dict]:
                     out.append({"dir": d, "name": n, "path": fp})
         except Exception:
             continue
+    return out
+
+
+# ---------------------------------------------------------------- COM 劫持扫描
+
+def _com_parse_exe(val: str) -> str:
+    """从 LocalServer32 / InprocServer32 的命令行值里取出可执行文件/DLL 路径。"""
+    s = os.path.expandvars((val or "").strip())
+    if not s:
+        return ""
+    if s.startswith('"'):
+        end = s.find('"', 1)
+        return s[1:end] if end > 0 else s.strip('"')
+    m = re.match(r'^([A-Za-z]:\\[^ ]+?\.(?:exe|dll|ocx|scr|com|cpl))(?:[\s,]|$)', s, re.I)
+    if m:
+        return m.group(1)
+    if s.lower().startswith(("http://", "https://")):
+        return s
+    return s.split()[0] if s.split() else ""
+
+
+def get_com_hijack() -> list[dict]:
+    """枚举 HKCU\\Software\\Classes\\CLSID 下由当前用户覆盖的 COM 注册。
+
+    银狐等木马常用 HKCU CLSID 劫持：在用户 hive 写入 InprocServer32/LocalServer32
+    指向恶意 DLL/EXE，系统加载对应 COM 组件时就会执行。这里只做只读枚举，
+    是否可疑交给 rules.rules_com 结合目录/签名/HKLM 是否同名判断。
+    """
+    out: list[dict] = []
+    hklm_clsid = r"Software\Classes\CLSID"
+
+    def _hklm_exists(guid: str):
+        for root in (winreg.HKEY_LOCAL_MACHINE,):
+            for sub in (hklm_clsid + "\\" + guid, r"Software\Classes\WOW6432Node\CLSID\\" + guid):
+                try:
+                    k = winreg.OpenKey(root, sub)
+                    hk = winreg.OpenKey(k, "InprocServer32")
+                    v = str(winreg.QueryValueEx(hk, "")[0] or "")
+                except OSError:
+                    try:
+                        k = winreg.OpenKey(root, sub)
+                        hk = winreg.OpenKey(k, "LocalServer32")
+                        v = str(winreg.QueryValueEx(hk, "")[0] or "")
+                    except OSError:
+                        continue
+                return True, _com_parse_exe(v)
+        return False, ""
+
+    def _scan_base(sub_base: str):
+        try:
+            base = winreg.OpenKey(winreg.HKEY_CURRENT_USER, sub_base)
+        except OSError:
+            return
+        i = 0
+        while True:
+            try:
+                guid = winreg.EnumKey(base, i)
+            except OSError:
+                break
+            i += 1
+            full = sub_base + "\\" + guid
+            try:
+                ck = winreg.OpenKey(winreg.HKEY_CURRENT_USER, full)
+            except OSError:
+                continue
+            for field in ("InprocServer32", "LocalServer32", "TreatAs", "ScriptletURL"):
+                try:
+                    sk = winreg.OpenKey(ck, field)
+                    raw = str(winreg.QueryValueEx(sk, "")[0] or "")
+                except OSError:
+                    continue
+                if not raw:
+                    continue
+                if field == "TreatAs":
+                    # 指向另一个 CLSID：解析其真实服务器
+                    tgt = raw.strip("{} ").upper()
+                    target_raw = ""
+                    for root, sb in ((winreg.HKEY_CURRENT_USER, sub_base),
+                                     (winreg.HKEY_LOCAL_MACHINE, hklm_clsid)):
+                        try:
+                            tk = winreg.OpenKey(root, sb + "\\" + tgt)
+                            for ff in ("InprocServer32", "LocalServer32"):
+                                try:
+                                    vv = str(winreg.QueryValueEx(winreg.OpenKey(tk, ff), "")[0] or "")
+                                    if vv:
+                                        target_raw = vv
+                                        break
+                                except OSError:
+                                    continue
+                        except OSError:
+                            continue
+                        if target_raw:
+                            break
+                    exe = _com_parse_exe(target_raw) if target_raw else ""
+                    if not exe:
+                        continue
+                    hk, hk_path = _hklm_exists(guid)
+                    out.append({"guid": guid, "field": field, "path": raw,
+                                "resolved_path": target_raw, "exe": exe,
+                                "hklm_exists": hk, "hklm_path": hk_path,
+                                "key": "HKCU\\" + full})
+                    break
+                exe = _com_parse_exe(raw)
+                if not exe:
+                    continue
+                hk, hk_path = _hklm_exists(guid)
+                out.append({"guid": guid, "field": field, "path": raw, "exe": exe,
+                            "hklm_exists": hk, "hklm_path": hk_path,
+                            "key": "HKCU\\" + full})
+                break
+            if len(out) >= 300:
+                return
+
+    _scan_base(r"Software\Classes\CLSID")
+    _scan_base(r"Software\Classes\WOW6432Node\CLSID")
     return out
 
 

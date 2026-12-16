@@ -230,6 +230,21 @@ def analyze_intervals(times: list[float], merge_window: float) -> dict | None:
     reg_mad_capped = min(reg_mad, max(0.0, 100.0 - cv * 120.0))
     reg = max(reg_cv, reg_mad_capped) if n >= 4 else reg_cv
 
+    # 有界抖动（红队第二轮补充）：
+    # C2 的 jitter 通常是「基准周期 ± 百分比」的均匀分布（如 sleep 60s jitter 50%
+    # → 间隔在 30~60s 内均匀取值）。这种流量 CV 可能到 0.3~0.5，规律性分数被压到
+    # 55 以下 → 旧 N001 漏报。但它的「有界性」仍然明显：几乎所有间隔都落在中位数
+    # 附近的一个带内（band_frac 高），且分位距相对中位数不大（spread 低）。
+    # 纯随机/泊松/指数间隔的 band_frac 只有 0.4 左右、spread > 2，能区分开。
+    if n >= 4 and med > 0:
+        p10 = ds[max(0, int(round(0.10 * (n - 1))))]
+        p90 = ds[min(n - 1, int(round(0.90 * (n - 1))))]
+        band = sum(1 for x in d if 0.45 * med <= x <= 1.75 * med) / n
+        spread = (p90 - p10) / med
+        bounded = bool(band >= 0.72 and spread <= 1.55)
+    else:
+        band, spread, bounded = 0.0, 9.9, False
+
     return {
         "n": n,
         "events": len(merged),
@@ -244,6 +259,9 @@ def analyze_intervals(times: list[float], merge_window: float) -> dict | None:
         "regularity_cv": round(reg_cv, 1),
         "regularity_mad": round(reg_mad, 1),
         "jitter_pct": round(cv * 100, 1),
+        "band_frac": round(band, 3),
+        "spread_ratio": round(spread, 3),
+        "bounded_jitter": bounded,
         "confidence": round(min(1.0, n / 6.0), 3),
         "times": [round(t, 3) for t in merged],
         "intervals": [round(x, 3) for x in d],
@@ -778,6 +796,17 @@ class NetMonitor:
         resolution_limited = bool(best and best["median"] < 4 * sample_interval)
         if resolution_limited:
             notes.append("间隔接近采样精度，结论可靠性下降")
+        # 有界抖动心跳（红队第二轮补充）：C2 的 jitter 通常是「基准周期 ± 百分比」
+        # 的均匀分布（如 sleep 60s jitter 50% → 间隔在 30~60s 内均匀取值）。
+        # 这种流量 CV 可能到 0.3~0.5，规律性分数被压到 55 以下 → 旧 N001 漏报；
+        # 但它的「有界性」仍明显：几乎所有间隔都落在中位数附近的带内（band_frac 高），
+        # 且分位距相对中位数不大（spread 低）。纯随机/指数间隔 band_frac 仅约 0.4、
+        # spread > 2，能区分开。
+        bounded = bool(best and best.get("bounded_jitter") and not resolution_limited)
+        band_frac = float(best.get("band_frac") or 0.0) if best else 0.0
+        spread_ratio = float(best.get("spread_ratio") or 0.0) if best else 0.0
+        if bounded and (regularity is None or regularity < REG_EMIT_MIN):
+            notes.append("间隔集中在中位数附近的一个有界带内（疑似心跳随机抖动 jitter）")
 
         if best is None:
             n_ev = max(len(fl.conn_events), len(fl.byte_events))
@@ -875,13 +904,18 @@ class NetMonitor:
         # 只有规律性、没有任何旁证时不出规则：软件更新检查、遥测上报、NTP 同步
         # 都极其规律，只凭"像机器打拍子"就告警，用户三天内就会对告警脱敏。
         # （规律性本身仍然完整展示在界面上，只是不进入风险维度。）
-        if regularity is not None and regularity >= REG_EMIT_MIN and (untrusted or ep_score >= 45):
-            if regularity >= 85:
+        # 红队第二轮：规律性 >= 55 走原路径；规律性被随机抖动压低但「有界抖动」
+        # 成立时也走 N001（权重略低，仍要求 untrusted 或端点可疑这两条旁证之一）。
+        n001_reg = regularity is not None and regularity >= REG_EMIT_MIN
+        if (n001_reg or bounded) and (untrusted or ep_score >= 45):
+            if n001_reg and regularity >= 85:
                 w, sev = 66, "high"
-            elif regularity >= 70:
+            elif n001_reg and regularity >= 70:
                 w, sev = 54, "medium"
-            else:
+            elif n001_reg:
                 w, sev = 38, "medium"
+            else:
+                w, sev = 42, "medium"      # 有界抖动路径
             # 内网目标下调权重：C2 服务器在公网，内网规律流量更可能是
             # 局域网设备轮询、内网服务心跳这类正常行为。
             # 只压 N001 这一条 —— 若进程本身已被判 critical/high，
@@ -893,20 +927,28 @@ class NetMonitor:
             detail = (f"观测到 {best['events']} 次事件、{best['n']} 个间隔，"
                       f"平均 {fmt_duration(best['mean'])}，抖动 {best['jitter_pct']:.1f}%"
                       f"（变异系数 {best['cv']:.3f}）")
+            if not n001_reg:
+                detail += (f"\n有界抖动：{band_frac * 100:.0f}% 的间隔落在中位数附近的窄带内"
+                           f"（分位距/中位数 {spread_ratio:.2f}），呈周期性 + 随机抖动特征")
             if internal:
                 detail += "\n目标位于内网 —— 权重已下调（C2 服务器通常位于公网）"
+            n001_title = (f"外联呈现周期性心跳（规律性 {regularity:.0f}）" if n001_reg
+                          else "外联呈现有界抖动心跳（周期性 + 随机 jitter）")
             findings.append(rules.finding(
-                "N001", f"外联呈现周期性心跳（规律性 {regularity:.0f}）", sev, w, "network",
+                "N001", n001_title, sev, w, "network",
                 f"{ev_base}\n证据来源：{reg_src}\n{detail}"
                 + ("\n⚠ 会话开始前该连接已存在，首个事件时刻为估计值" if fl.pre_existing else ""),
-                "固定周期、低抖动的外联是 C2 心跳的典型特征。"
+                "固定周期或带随机抖动的周期性外联都是 C2 心跳的典型特征（jitter 用来躲避规律性检测）。"
                 "但软件更新检查、遥测上报同样具有周期性 —— 请结合进程签名与目标地址判断。"))
 
-        if regularity is not None and regularity >= 70 and plevel in ("critical", "high"):
+        if ((regularity is not None and regularity >= 70)
+                or (bounded and regularity is not None and regularity >= 40)) \
+                and plevel in ("critical", "high"):
             findings.append(rules.finding(
                 "N003", "规律性外联 + 进程本身已判高风险（联合判定）", "critical", 88, "network",
                 f"{ev_base}\n进程风险：{plevel}（{pscore:.0f} 分）\n"
-                f"网络规律性：{regularity:.0f}（{reg_src}）",
+                f"网络规律性：{regularity:.0f}（{reg_src}）"
+                + ("；有界抖动周期成立" if bounded else ""),
                 "进程行为检测与网络规律性检测相互独立地指向同一目标，"
                 "两者共振时应视为高度疑似 C2 通道，建议立即处置。"))
 
@@ -949,6 +991,9 @@ class NetMonitor:
             else:
                 notes.append("进程签名未判为不可信、目标端点亦无可疑特征 —— "
                              "仅作规律性观察，不计入风险")
+        elif not findings and bounded:
+            notes.append("存在有界抖动周期，但缺少旁证（进程可信 / 端点无可疑特征）—— "
+                         "仅作观察，不计入风险")
 
         # 判决语
         if level == "critical":
@@ -961,6 +1006,8 @@ class NetMonitor:
             verdict = "低度可疑，可继续观察"
         elif regularity is not None and regularity >= 70:
             verdict = "规律性高但上下文无可疑特征"
+        elif bounded and level in ("clean", "low"):
+            verdict = "有界抖动周期但上下文无可疑特征"
         else:
             verdict = "未见异常"
 
@@ -986,6 +1033,9 @@ class NetMonitor:
             "regularity_source": reg_src,
             "regularity_confidence": conf,
             "resolution_limited": resolution_limited,
+            "bounded_jitter": bounded,
+            "interval_band": round(band_frac, 3) if best else None,
+            "interval_spread": round(spread_ratio, 3) if best else None,
             "conn_events": len(fl.conn_events),
             "byte_events": len(fl.byte_events),
             "conn_stats": _slim(conn_stats),

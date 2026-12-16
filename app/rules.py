@@ -2641,3 +2641,278 @@ def deep_scan_process(proc: dict, ctx: dict):
             "「白文件在明处、黑 DLL 在暗处」的典型落地方式，旧逻辑只查进程自身目录，看不到这一层。"
             "请核对该 DLL 的来源；若该进程是刚启动的陌生程序，优先断网再查。"))
     return fs, pending_sigs
+
+
+# ================================================================
+# 内核事件 / 内存注入 / WMI / COM / BITS（红队第二轮，2026-12-16）
+# ================================================================
+
+def memory_findings(proc: dict, fact: dict) -> list[dict]:
+    """把 memscan / ETW 线程事件的内存事实转换成 P032（非镜像线程）/ P033（私有内存 PE 映像）。
+
+    严重度分层（避免对正规加壳/自带 JIT 运行时误报，又不放过真正的注入）：
+      · 进程不可信 / 位于用户可写目录 / 随机名：高危~严重；
+      · 可信进程但只有 1~2 个非镜像线程/PE 区（典型的远程线程注入 / 反射 DLL）：
+        medium 52「留意」，若同时有 P032+P033 由评分公式自然升到「可疑」；
+      · 可信进程且数量 ≥3（更像自带 JIT / 加壳运行时的批量线程）：仅 info 提示，不计分。
+    """
+    fs: list[dict] = []
+    if not fact or not isinstance(fact, dict):
+        return fs
+    exe = proc.get("exe") or ""
+    name = proc.get("name") or "?"
+    base = os.path.splitext(name)[0]
+    untrusted = is_untrusted(proc)
+    strong = in_dirs(exe, iocs.WRITABLE_DIRS_STRONG)
+    weak = in_dirs(exe, iocs.WRITABLE_DIRS)
+    rnd = looks_random(base)
+    outside = fact.get("threads_outside") or []
+    mem = fact.get("mem") or {}
+    pe_regions = mem.get("pe_regions") or []
+
+    if outside:
+        first = outside[0]
+        try:
+            faddr = hex(int(first.get("addr") or 0))
+        except Exception:
+            faddr = str(first.get("addr"))
+        ev = (f"进程 {name}（PID {proc.get('pid', '?')}，{exe or '路径未知'}）有 "
+              f"{len(outside)} 个线程的起始地址不在任何已加载模块内：\n"
+              f"TID {first.get('tid')} · 起始地址 {faddr} · "
+              f"内存区域 {first.get('protect_zh', '未知')} · "
+              f"{'私有内存' if first.get('private') else '非私有内存'}\n"
+              f"（CreateRemoteThread / APC 注入的 shellcode 线程通常落在私有可执行内存中）")
+        if untrusted:
+            sev, w = ("critical", 92) if (strong or rnd) else ("high", 84)
+            fs.append(finding(
+                "P032", f"存在不在任何模块内的线程（疑似注入/Shellcode）：{name}",
+                sev, w, "process", ev,
+                "正常线程的起始地址一定落在某个已加载的 DLL/EXE 内；落在私有可执行内存里"
+                "通常意味着远程线程注入或反射加载。请核对进程来源后处置。"))
+        elif strong:
+            fs.append(finding(
+                "P032", f"存在不在任何模块内的线程（疑似注入/Shellcode）：{name}",
+                "high", 84, "process", ev,
+                "该程序运行在公共可写目录，同时有线程起始于私有可执行内存；"
+                "请核对进程来源与是否被其它程序注入。"))
+        elif len(outside) >= 3:
+            fs.append(finding(
+                "P032", f"多个线程起始于私有可执行内存（可能是自带 JIT/加壳运行时）：{name}",
+                "info", 0, "process", ev,
+                "部分加壳/自带运行时的软件会动态生成代码并创建线程；单看这一条无法定性。"
+                "若该程序来源不明，建议核对安装包与签名。"))
+        else:
+            fs.append(finding(
+                "P032", f"线程起始地址不在任何已加载模块内（疑似注入）：{name}",
+                "medium", 52, "process", ev,
+                "单个线程起始于私有可执行内存 / 未知区域，可能是远程线程注入、APC 或脚本注入；"
+                "请核对该进程是否被其它程序操作，以及该程序来源。"))
+
+    if pe_regions:
+        r0 = pe_regions[0]
+        try:
+            fb = hex(int(r0.get("base") or 0))
+        except Exception:
+            fb = str(r0.get("base"))
+        ev = (f"进程 {name}（PID {proc.get('pid', '?')}，{exe or '路径未知'}）的私有可执行内存中"
+              f"发现 {len(pe_regions)} 个带 MZ/PE 头的映像：\n"
+              f"基址 {fb} · 大小 {int(r0.get('size') or 0)} 字节 · "
+              f"权限 {r0.get('protect_zh', '未知')}")
+        if untrusted:
+            fs.append(finding(
+                "P033", f"私有可执行内存中发现 PE 映像（疑似反射加载/手动映射）：{name}",
+                "critical", 92, "process", ev,
+                "正常加载的 DLL/EXE 会出现在模块列表中（MEM_IMAGE）；私有内存里出现 PE 头"
+                "通常是反射式 DLL 加载或手动映射，是木马常用的无文件手法。"))
+        elif strong:
+            fs.append(finding(
+                "P033", f"私有可执行内存中发现 PE 映像（疑似反射加载/手动映射）：{name}",
+                "high", 84, "process", ev,
+                "该程序位于用户可写目录，私有内存中出现带 PE 头的映像；请核对其来源。"))
+        elif len(pe_regions) >= 3:
+            fs.append(finding(
+                "P033", f"进程私有内存中有多个 PE 映像（可能自带加壳/插件运行时）：{name}",
+                "info", 0, "process", ev,
+                "少量正规软件会自行解包/映射内嵌模块；如来源可信可忽略，来源不明请核查。"))
+        else:
+            fs.append(finding(
+                "P033", f"私有可执行内存中出现 PE 映像（疑似反射式加载）：{name}",
+                "medium", 52, "process", ev,
+                "反射式 DLL / 手动映射的模块不在系统模块列表中，正常软件较少这样加载。"
+                "请核对该进程是否为可信签名程序及其加载来源。"))
+    return fs
+
+
+def etw_early_findings(proc: dict) -> list[dict]:
+    """ETW 新进程实时检查专用：签名尚未验证时，先抓「强可写目录 + 随机名」。"""
+    out: list[dict] = []
+    exe = proc.get("exe") or ""
+    if not exe:
+        return out
+    kind = sig_kind(proc)
+    if kind not in ("unknown", ""):
+        return out
+    name = proc.get("name") or os.path.basename(exe)
+    base = os.path.splitext(name)[0]
+    strong = in_dirs(exe, iocs.WRITABLE_DIRS_STRONG)
+    if strong and looks_random(base):
+        out.append(finding(
+            "P035", f"新进程：可写目录 + 随机命名（签名未验完）：{name}", "medium", 44, "process",
+            f"{exe} 位于 {strong}，文件名为随机特征，且数字签名尚未校验（内核事件实时捕获）",
+            "银狐样本常以随机文件名从 Temp/Public/Downloads 启动；如果它不到一秒就退出，"
+            "常规轮询很难看到。请留意来源。"))
+    return out
+
+
+# ---- R007–R009：WMI 事件订阅 / COM 劫持 / BITS 通知命令 ------------
+
+_WMI_SUSPICIOUS_RE = re.compile(
+    r"powershell|pwsh|certutil|bitsadmin|mshta|rundll32|regsvr32|wscript|cscript"
+    r"|frombase64string|-enc(?:oded)?\b|downloadstring|downloadfile|\biwr\b|\biex\b"
+    r"|cmd(?:\.exe)?\s*/c|wscript\.shell|shell\.application|createobject|\beval\s*\(|\bexecute\s*\(",
+    re.I)
+_WRITABLE_PATH_RE = re.compile(
+    r"(?:[A-Za-z]:\\Users\\[^\\\s\"']+\\(?:AppData|Downloads)[^\s\"']*"
+    r"|[A-Za-z]:\\Users\\Public\\[^\s\"']*|[A-Za-z]:\\Windows\\Temp\\[^\s\"']*)",
+    re.I)
+
+
+def _extract_exe_from_cmd(cmd: str) -> str:
+    s = (cmd or "").strip()
+    if not s:
+        return ""
+    m = re.match(r'^"([^"]+?\.(?:exe|dll|ocx|scr|com|bat|cmd|vbs|js|ps1))"', s, re.I)
+    if m:
+        return os.path.expandvars(m.group(1))
+    m = re.search(r"([A-Za-z]:\\[^\"'<>|\r\n]+?\.(?:exe|dll|ocx|scr|com|bat|cmd|vbs|js|ps1))", s, re.I)
+    if m:
+        return os.path.expandvars(m.group(1))
+    return s.split()[0].strip('"')
+
+
+def rules_wmi(art: dict, sig_cache: dict | None = None) -> list[dict]:
+    out = []
+    filters = {str(x.get("name") or "").lower(): str(x.get("query") or "")
+               for x in (art.get("wmi_filters") or []) if isinstance(x, dict)}
+    bindings = art.get("wmi_bindings") or []
+    for c in art.get("wmi_sub") or []:
+        if not isinstance(c, dict):
+            continue
+        ctype = str(c.get("type") or "")
+        name = str(c.get("name") or "?")
+        text = (str(c.get("command") or "") + "\n" + str(c.get("script") or "")).strip()
+        if not text:
+            text = "（空）"
+        flt = ""
+        for b in bindings:
+            if not isinstance(b, dict):
+                continue
+            if str(b.get("consumer") or "").lower() == name.lower():
+                flt = filters.get(str(b.get("filter") or "").lower(), "")
+                if not flt:
+                    flt = str(b.get("filter") or "")
+                break
+        risky = bool(_WMI_SUSPICIOUS_RE.search(text)) or bool(_WRITABLE_PATH_RE.search(text))
+        ev = (f"WMI 永久事件订阅：{ctype}「{name}」\n"
+              f"事件查询：{flt[:240] or '（未找到绑定的 __EventFilter）'}\n"
+              f"执行内容：{text[:400]}")
+        if risky:
+            fs = [finding(
+                "R007", f"WMI 事件订阅执行可疑命令：{name}", "critical", 92, "registry", ev,
+                "WMI 永久事件订阅（__EventFilter + __EventConsumer）是常见无文件持久化："
+                "系统启动或条件触发时执行命令/脚本，无需 Run 键或计划任务。"
+                "普通软件几乎不会注册 WMI 事件消费者；请立即核查并删除。")]
+        else:
+            fs = [finding(
+                "R007", f"WMI 事件订阅执行命令/脚本：{name}", "high", 78, "registry", ev,
+                "WMI 永久事件订阅属于高权限持久化机制，合法管理软件也较少使用；"
+                "请核对订阅名称与执行内容来源。")]
+        score, level = score_findings(fs)
+        out.append({"kind": "wmi", "id": f"wmi:{name}", "title": "WMI 事件订阅（持久化）",
+                    "subtitle": f"{ctype} · {name}", "score": score, "level": level,
+                    "findings": fs})
+    return out
+
+
+def rules_com(art: dict, sig_cache: dict | None = None) -> list[dict]:
+    out = []
+    sig_cache = sig_cache or {}
+    for e in art.get("com_hijack") or []:
+        if not isinstance(e, dict):
+            continue
+        exe = str(e.get("exe") or "")
+        if not exe:
+            continue
+        if exe.lower().startswith(("http://", "https://")):
+            kind = "untrusted"
+        else:
+            kind = path_sig_kind(exe, sig_cache)
+        strong = in_dirs(exe, iocs.WRITABLE_DIRS_STRONG)
+        weak = in_dirs(exe, iocs.WRITABLE_DIRS)
+        hklm = bool(e.get("hklm_exists"))
+        base = os.path.basename(exe)
+        field = str(e.get("field") or "")
+        ev = (f"HKCU\\Software\\Classes\\CLSID\\{{{str(e.get('guid') or '').strip('{}')}}}"
+              f"\\{field} → {str(e.get('path') or '')[:300]}\n"
+              f"解析可执行路径：{exe}（签名状态：{kind or 'unknown'}）"
+              + (f"\nHKLM 存在同名 CLSID：{str(e.get('hklm_path') or '')[:160]}" if hklm else ""))
+        if strong or exe.lower().startswith(("http://", "https://")):
+            sev, w = "critical", 94
+            title = f"COM 劫持：HKCU CLSID 指向公共可写目录（{base}）"
+        elif weak and kind in UNTRUSTED_KINDS:
+            sev, w = ("critical", 90) if hklm else ("high", 84)
+            title = f"COM 劫持：HKCU CLSID 指向未签名组件（{base}）"
+        elif hklm and weak:
+            if kind == "ok":
+                sev, w = "medium", 48
+            elif kind in ("unknown", ""):
+                sev, w = "high", 72
+            else:
+                sev, w = "high", 84
+            title = f"HKCU CLSID 覆盖系统组件：{base}"
+        elif kind in UNTRUSTED_KINDS:
+            sev, w = "high", 84
+            title = f"HKCU CLSID 指向不可信组件（{base}）"
+        else:
+            continue
+        fs = [finding(
+            "R008", title, sev, w, "registry", ev,
+            "COM 劫持：程序会在 HKCU\\Software\\Classes\\CLSID 写入同名 GUID 覆盖系统组件，"
+            "系统或其它软件加载该 COM 对象时即执行恶意 DLL/EXE。若该组件不在你知情范围内，"
+            "请立即删除对应 HKCU CLSID 键并核查来源。")]
+        score, level = score_findings(fs)
+        out.append({"kind": "com", "id": f"com:{e.get('guid')}",
+                    "title": "COM 劫持（HKCU CLSID 覆盖）",
+                    "subtitle": f"{{{str(e.get('guid') or '').strip('{}')}}} · {base}",
+                    "score": score, "level": level, "findings": fs,
+                    "_exe": exe})
+    return out
+
+
+def rules_bits(art: dict) -> list[dict]:
+    out = []
+    for j in art.get("bits") or []:
+        if not isinstance(j, dict):
+            continue
+        cmd = str(j.get("notify_cmd") or "").strip()
+        if not cmd:
+            continue
+        risky = bool(_WMI_SUSPICIOUS_RE.search(cmd)) or bool(_WRITABLE_PATH_RE.search(cmd))
+        ev = (f"BITS 任务「{j.get('name') or '?'}」（{j.get('state') or '?'}，"
+              f"属主 {j.get('owner') or '?'}）设置了完成通知命令：\n{cmd[:400]}")
+        if risky:
+            fs = [finding(
+                "R009", "BITS 任务设置了可疑完成通知命令", "critical", 90, "registry", ev,
+                "BITS（后台智能传输）任务的 NotifyCmdLine 会在下载完成后执行任意命令，"
+                "常被用来持久化或绕过防火墙；命令里出现脚本宿主/编码/可写目录路径时高度可疑。")]
+        else:
+            fs = [finding(
+                "R009", "BITS 任务设置了完成通知命令", "high", 78, "registry", ev,
+                "正常软件很少使用 BITS 通知命令行；请核对来源，如非知情请删除该任务"
+                "（bitsadmin /cancel 或 Remove-BitsTransfer）。")]
+        score, level = score_findings(fs)
+        out.append({"kind": "bits", "id": f"bits:{j.get('id') or cmd[:32]}",
+                    "title": "BITS 任务通知命令（持久化）",
+                    "subtitle": f"{j.get('name') or ''} · {cmd[:80]}",
+                    "score": score, "level": level, "findings": fs})
+    return out

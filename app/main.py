@@ -358,6 +358,10 @@ def main():
     except KeyboardInterrupt:
         print("\n已退出。")
     finally:
+        try:
+            monitor._stop_etw()
+        except Exception:
+            pass
         monitor.running = False
         srv.server_close()
         for f in (port_file, token_file):

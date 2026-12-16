@@ -15,6 +15,19 @@
 
 ---
 
+## v2026.12.16.13（2026-12-16）
+
+### 新增「增强检测（管理员）」：ETW 内核事件 + 内存注入扫描 + 持久化补齐
+- **ETW 内核事件实时监控**（`app/etw.py`）：私有实时会话 `SilverFoxSentinel-ETW`（不占用系统全局 NT Kernel Logger），启用 `Microsoft-Windows-Kernel-Process`（Win8+；失败/非管理员自动降级）；实时接收进程启动（含完整镜像路径）、线程启动（Win32StartAddr）、镜像加载/卸载；事件负载直接 struct 解析，主动每 150ms 刷缓冲降低投递延迟；Windows 7 或不支持时给出原因并继续用户态检测。
+- **短命进程拦截**：ETW 进程启动事件毫秒级实时评分（附带进程存活时补读命令行），可抓到 1 秒内退出、常规轮询看不到的进程；新增 `P035`（可写目录 + 随机命名 + 签名未验完，medium 44）。
+- **内存/线程注入扫描**（`app/memscan.py`）：用户态（普通权限也可用）线程起始地址与模块范围比对 + 私有可执行内存 PE 头扫描（反射加载/手动映射）；新增 `P032`（非镜像线程）、`P033`（私有内存 PE 映像），按进程可信度/线程数量分级（可信程序 1~2 条 → medium 52；≥3 条像自带 JIT/加壳 → info 0；未签名/可写目录 → high/critical），实测对正规自带加壳软件（ESurfingSvr，7 线程 + 5 个内存 PE 区）只给 info 不误报。
+- **ETW 镜像加载**：从 Public/Temp/Downloads 加载的 DLL 先排队验签，未签名时由 `_score_all` 追加 `X006` 事实（与深度扫描 X006 去重）。
+- **持久化检测补齐**：`R007` WMI 永久事件订阅（`__EventFilter` + `CommandLineEventConsumer`/`ActiveScriptEventConsumer`，系统快照新增 `wmi_filters/wmi_sub/wmi_bindings`）、`R008` COM 劫持（枚举 HKCU\Software\Classes\CLSID 的 InprocServer32/LocalServer32/TreatAs/ScriptletURL，结合 HKLM 同名覆盖与签名判定）、`R009` BITS 任务通知命令（`Get-BitsTransfer` 的 `NotifyCmdLine`）；界面新增 WMI 订阅 / COM 劫持 / BITS 任务三类制品标签。
+- **随机抖动心跳**（`app/netmon.py`）：`analyze_intervals` 新增 `band_frac`（间隔落在中位数窄带内占比）与 `spread_ratio`（分位距/中位数）→ `bounded_jitter`；N001/N003 在规律性被随机 jitter 压低时仍能命中（仍需「进程不可信或端点可疑」旁证，避免误报正常更新/遥测）；界面判定语与备注同步。
+- **设置页新增「增强检测」卡片**：显示 ETW/内存扫描状态；普通权限下点「开启增强检测」→ UAC 确认（`/api/enhanced/enable`，与开发者模式无关）→ 服务以管理员权限重启并自动启用。
+- **性能修复**：`collector.enrich_process` 不再调用 `psutil.Process.open_files()`——实测 psutil 7.2.2 在 Windows 每次调用会在本进程创建上百~上千个原生线程（微信实测 +1459），既是隐藏 CPU 开销也会用线程事件淹没 ETW；界面未使用该字段。ETW 运行时 10 分钟才做一次全量线程枚举，其余周期只做轮转内存深扫（预算 0.9 秒），memscan 优先扫描可疑/可写目录/未签名进程。
+- 规则数 74 → 80（新增 P032/P033/P035/R007/R008/R009，规则目录/RULE_PLAIN 同步）；红队第三轮单测 25 项全 PASS；活体端到端：向 PING.EXE 注入远程线程 → 时间线 medium P032；1.5 秒随机名未签名 exe → 时间线 medium P035+P006；本机正常 330+ 进程 0 新增非干净告警。
+
 ## v2026.12.16.12（2026-12-16）
 
 ### 新增「动机 / 行为意图检测」（红队第二轮）

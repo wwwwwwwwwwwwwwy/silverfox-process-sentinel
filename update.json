@@ -12,8 +12,8 @@
     },
     {
       "path": "app/collector.py",
-      "sha256": "bf0888374bec810973541dabd49462344f4845a790073cdc2c25b28eed7822c2",
-      "size": 19159
+      "sha256": "5a51aa897579970e2e72bcbf72996bd3520b0616b5d9c8503d5a2ec845433826",
+      "size": 19679
     },
     {
       "path": "app/devtrust.py",
@@ -29,6 +29,11 @@
       "path": "app/elevate.py",
       "sha256": "a3bd3d7ab7bd8f379a629cbeeb50022752012afd858e061c2a3efaddff742858",
       "size": 7154
+    },
+    {
+      "path": "app/etw.py",
+      "sha256": "f217e78fdf444f835ea27d403772e43743e4bbe2c38152ff135a9ce2d77a12c9",
+      "size": 26305
     },
     {
       "path": "app/fastwatch.py",
@@ -52,8 +57,13 @@
     },
     {
       "path": "app/main.py",
-      "sha256": "7be07dfeb06127bca4781b27b7ba9b2ed13c729bc8557939c9f6fd6d0022828a",
-      "size": 18454
+      "sha256": "f2f3a18d5da140ead9f834475765f4a9161d324eda15eb3421902d703adbda4b",
+      "size": 18542
+    },
+    {
+      "path": "app/memscan.py",
+      "sha256": "a467ab65e0d11b4856d5e94968734e693336ee106f42ec4840c81426abe142c5",
+      "size": 12045
     },
     {
       "path": "app/netapi.py",
@@ -62,8 +72,8 @@
     },
     {
       "path": "app/netmon.py",
-      "sha256": "a0cfd5e6d49d2849ce1ab01bef3e2be1c082bdf0befea18d6c19dccd240eb016",
-      "size": 56767
+      "sha256": "50a7783d9fe07a455834bc701357b0f3f3870cd872e0876ab8b2f001bbc9a427",
+      "size": 60348
     },
     {
       "path": "app/paths.py",
@@ -72,13 +82,13 @@
     },
     {
       "path": "app/rules.py",
-      "sha256": "8891135bdfb9360a91f6fdefff819200ba3a33d6953804d97e3d7885b5e79bd2",
-      "size": 142303
+      "sha256": "c46759a75a4b38c5f05c9344c96d52f09debe029e06000a734e2576f05c780e9",
+      "size": 156704
     },
     {
       "path": "app/server.py",
-      "sha256": "759991dc34e85ffa262e2a2922bb21955d869b6147378852141d2b3efa257a16",
-      "size": 147766
+      "sha256": "0eec1cfd0a487dcdcdeb1d6df8ae694f701c587a67840a832fe9a2215f81d388",
+      "size": 173543
     },
     {
       "path": "app/settings.py",
@@ -102,7 +112,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "a5a388eb12db19db6aefa019579d7fa8347316c276984a011207c2602400fc89",
+      "sha256": "7b4486571149d1967fcb1ee0609ec46ae4d73acd74c844a742135b967fc02350",
       "size": 2416
     },
     {
@@ -112,8 +122,8 @@
     },
     {
       "path": "app/web/app.js",
-      "sha256": "2cd2c36a2d912b865eb6c7437738f34d96389b8406ea217948ab3b01a7c05d72",
-      "size": 135232
+      "sha256": "64d236b1fa88f8f3f3eca857e18cc4ab9fe48411c2febca4dd3e418a3d0bfd5b",
+      "size": 136163
     },
     {
       "path": "app/web/apple-ui.css",
@@ -147,13 +157,13 @@
     },
     {
       "path": "app/web/features.js",
-      "sha256": "a831e1dd84e4f9b92845f18fb17f8f355815602b2a89ca7495269dbedeeba6e5",
-      "size": 23525
+      "sha256": "c115e567ea20a954ff32657783aa96dc5d37ca8bb24994d0f753e2320029896a",
+      "size": 27084
     },
     {
       "path": "app/web/index.html",
-      "sha256": "8ecf431a25c5f91512d7628b3abbf6376c09f4fe29cd76eca47ab2dfd60f2785",
-      "size": 19563
+      "sha256": "cc56f33e793c1dd78ea8a6df324bec3698f29b4ec90bf17c68f1fb825896e21f",
+      "size": 19918
     },
     {
       "path": "app/web/style.css",
@@ -167,8 +177,8 @@
     },
     {
       "path": "app/winapi.py",
-      "sha256": "e8629a53e20036ea2b4c03664403a564a8863a587f748440ee549005dac9e10c",
-      "size": 43118
+      "sha256": "b1df832444ad6c813a4e7beef7ab72f666bad84d539fa7685aa000a4f4aa514c",
+      "size": 51811
     },
     {
       "path": "launcher.pyw",
@@ -193,10 +203,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "新增动机/行为意图检测（红队第二轮）：\n1. M001：PowerShell 编码命令安全解码后再分析；解码出下载执行/关闭防护/持久化等直接判高危，改名 powershell.exe 用 -enc/-e 也能识别。\n2. M002：按行为维度组合判定（隐藏执行、下载、混淆、持久化、关闭防护、可写目录），覆盖 OpenRead/ScriptBlock 等新写法。\n3. M003：异常进程链（Word/Excel/压缩包/浏览器 -> 脚本宿主/LOLBin，支持中间层）。\n4. 正常软件/工具对照无误报。",
-  "published_at": "2026-12-16T04:57:04Z",
+  "notes": "新增增强检测（管理员权限）：\n1. ETW 内核事件实时监控：短命进程（含完整镜像路径）、线程注入（Win32StartAddr 不在模块内）、可写目录 DLL 加载。\n2. 用户态内存/线程注入扫描：非镜像线程 P032、私有内存 PE 映像 P033，普通权限也能用。\n3. 持久化检测补齐：WMI 事件订阅 R007、COM 劫持 R008、BITS 通知命令 R009。\n4. 网络心跳支持有界随机抖动（jitter）检测。\n5. 设置新增「增强检测」卡片，一键 UAC 提权开启；修复 psutil open_files 原生线程风暴。",
+  "published_at": "2026-12-16T06:07:21Z",
   "schema": 1,
-  "sig_v2": "+c4rweJX8KCd6+uqProdReNjOvQRSlJVGxsYgV/M8TChtfhqKSoV7+khhDAAnjXFGtHSYyeAqMLtPm3NO7tXCQ==",
-  "tag": "v2026.12.16.12",
-  "version": "2026.12.16.12"
+  "sig_v2": "GGrWMCzDeM+OR5Tv5QJLbS4pAUFmJGdkL+wTAJf+/ntwFiNN6gr7aOYvMDBK4HA5LX9pjLMPIa+c+VsPzRCABw==",
+  "tag": "v2026.12.16.13",
+  "version": "2026.12.16.13"
 }
