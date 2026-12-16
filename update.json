@@ -82,8 +82,8 @@
     },
     {
       "path": "app/rules.py",
-      "sha256": "c46759a75a4b38c5f05c9344c96d52f09debe029e06000a734e2576f05c780e9",
-      "size": 156704
+      "sha256": "81cf00811f9726a34fe7c16ce6a59dd2f92d795fef7fbebe37e6e65b55d7261c",
+      "size": 157143
     },
     {
       "path": "app/server.py",
@@ -112,7 +112,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "7b4486571149d1967fcb1ee0609ec46ae4d73acd74c844a742135b967fc02350",
+      "sha256": "3e9c6df5ad67ae708471e4a5fd239f33d3ec96258326d4905f7ad8d7b007a126",
       "size": 2416
     },
     {
@@ -203,10 +203,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "新增增强检测（管理员权限）：\n1. ETW 内核事件实时监控：短命进程（含完整镜像路径）、线程注入（Win32StartAddr 不在模块内）、可写目录 DLL 加载。\n2. 用户态内存/线程注入扫描：非镜像线程 P032、私有内存 PE 映像 P033，普通权限也能用。\n3. 持久化检测补齐：WMI 事件订阅 R007、COM 劫持 R008、BITS 通知命令 R009。\n4. 网络心跳支持有界随机抖动（jitter）检测。\n5. 设置新增「增强检测」卡片，一键 UAC 提权开启；修复 psutil open_files 原生线程风暴。",
-  "published_at": "2026-12-16T06:07:21Z",
+  "notes": "新增增强检测（管理员权限）：\n1. ETW 内核事件实时监控：短命进程（含完整镜像路径）、线程注入（Win32StartAddr 不在模块内）、可写目录 DLL 加载。\n2. 用户态内存/线程注入扫描：非镜像线程 P032、私有内存 PE 映像 P033，普通权限也能用。\n3. 持久化检测补齐：WMI 事件订阅 R007、COM 劫持 R008（已修正正规软件用户级 COM 注册误报）、BITS 通知命令 R009。\n4. 网络心跳支持有界随机抖动（jitter）检测。\n5. 设置新增「增强检测」卡片，一键 UAC 提权开启；修复 psutil open_files 原生线程风暴。",
+  "published_at": "2026-12-16T06:12:18Z",
   "schema": 1,
-  "sig_v2": "GGrWMCzDeM+OR5Tv5QJLbS4pAUFmJGdkL+wTAJf+/ntwFiNN6gr7aOYvMDBK4HA5LX9pjLMPIa+c+VsPzRCABw==",
-  "tag": "v2026.12.16.13",
-  "version": "2026.12.16.13"
+  "sig_v2": "3ax/rLrjymUoxyhqaJ0k8pmHXNdNPHwGJP/Q0Y+Kz1o7/6ZPRlbKoW95jt5zNsnEcj2r31K5T9ilv0pgN96hBw==",
+  "tag": "v2026.12.16.14",
+  "version": "2026.12.16.14"
 }

@@ -2856,13 +2856,20 @@ def rules_com(art: dict, sig_cache: dict | None = None) -> list[dict]:
               f"\\{field} → {str(e.get('path') or '')[:300]}\n"
               f"解析可执行路径：{exe}（签名状态：{kind or 'unknown'}）"
               + (f"\nHKLM 存在同名 CLSID：{str(e.get('hklm_path') or '')[:160]}" if hklm else ""))
+        exe_n = norm(exe)
+        hk_n = norm(str(e.get("hklm_path") or ""))
+        same_as_hklm = bool(hklm and hk_n and hk_n == exe_n)
+        # 与 HKLM 指向同一文件 = 只是同一软件的用户级注册（大量正规软件都会这样做），跳过
+        if same_as_hklm and not strong:
+            continue
+        overrides = bool(hklm and not same_as_hklm)
         if strong or exe.lower().startswith(("http://", "https://")):
             sev, w = "critical", 94
             title = f"COM 劫持：HKCU CLSID 指向公共可写目录（{base}）"
         elif weak and kind in UNTRUSTED_KINDS:
-            sev, w = ("critical", 90) if hklm else ("high", 84)
+            sev, w = ("critical", 90) if overrides else ("high", 84)
             title = f"COM 劫持：HKCU CLSID 指向未签名组件（{base}）"
-        elif hklm and weak:
+        elif hklm and weak and overrides:
             if kind == "ok":
                 sev, w = "medium", 48
             elif kind in ("unknown", ""):
@@ -2870,9 +2877,9 @@ def rules_com(art: dict, sig_cache: dict | None = None) -> list[dict]:
             else:
                 sev, w = "high", 84
             title = f"HKCU CLSID 覆盖系统组件：{base}"
-        elif kind in UNTRUSTED_KINDS:
-            sev, w = "high", 84
-            title = f"HKCU CLSID 指向不可信组件（{base}）"
+        elif overrides and kind in UNTRUSTED_KINDS:
+            sev, w = "high", 72
+            title = f"HKCU CLSID 覆盖系统组件（不同文件且签名不可信）：{base}"
         else:
             continue
         fs = [finding(

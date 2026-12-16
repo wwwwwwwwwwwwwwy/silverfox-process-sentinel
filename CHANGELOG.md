@@ -15,6 +15,12 @@
 
 ---
 
+## v2026.12.16.14（2026-12-16）
+
+### 修正 COM 劫持判定（R008）误报
+- 实测本机把 CuteFTP Pro 的 HKCU\Software\Classes\CLSID\{112EA537-...}\LocalServer32 判成 critical：该 HKCU 条目与 HKLM 同名 CLSID 指向**同一个** ftpte.exe，只是正规软件的用户级重新注册。
+- 修正：HKCU 与 HKLM 的 CLSID 指向同一文件时直接跳过；仅对「公共可写目录」「覆盖 HKLM 且指向不同文件（尤其 AppData 未签名组件）」「覆盖且签名不可信」等真正劫持形态告警。本机 16 条 HKCU CLSID 回归 0 告警。
+
 ## v2026.12.16.13（2026-12-16）
 
 ### 新增「增强检测（管理员）」：ETW 内核事件 + 内存注入扫描 + 持久化补齐
