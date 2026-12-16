@@ -72,13 +72,13 @@
     },
     {
       "path": "app/rules.py",
-      "sha256": "de3c66c3cd95a6c10baad295c3fe920d2d0201f64bc38ec6a3b4b49f8251b4f5",
-      "size": 125164
+      "sha256": "8891135bdfb9360a91f6fdefff819200ba3a33d6953804d97e3d7885b5e79bd2",
+      "size": 142303
     },
     {
       "path": "app/server.py",
-      "sha256": "8c2b62ade8891d25d7433795e74a885b5b90dcf07a93ea3f1ae0556862a2fde9",
-      "size": 147361
+      "sha256": "759991dc34e85ffa262e2a2922bb21955d869b6147378852141d2b3efa257a16",
+      "size": 147766
     },
     {
       "path": "app/settings.py",
@@ -102,7 +102,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "db7784f582206ea139a9be37367620659dc0e7d89e882f2f19de870aae911f03",
+      "sha256": "a5a388eb12db19db6aefa019579d7fa8347316c276984a011207c2602400fc89",
       "size": 2416
     },
     {
@@ -193,10 +193,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "红队对抗测试后的检测加固：\n1. 修复伪造父进程 PPID 可让进程完全隐身的问题；\n2. 补全 Set-MpPreference、PowerShell -e 缩写、iex 结尾、vssadmin.exe 等 .exe 写法、RunOnce、LOLBin 从用户可写目录加载脚本/DLL 等绕过；\n3. 新增 ProgramData/AppData 未签名任务/服务、Startup 快捷方式解析、Run 键命令行、hosts 127.0.0.x/localhost 劫持、整个用户目录 Defender 排除检测；\n4. 正常软件对照组无误报。",
-  "published_at": "2026-12-16T04:46:02Z",
+  "notes": "新增动机/行为意图检测（红队第二轮）：\n1. M001：PowerShell 编码命令安全解码后再分析；解码出下载执行/关闭防护/持久化等直接判高危，改名 powershell.exe 用 -enc/-e 也能识别。\n2. M002：按行为维度组合判定（隐藏执行、下载、混淆、持久化、关闭防护、可写目录），覆盖 OpenRead/ScriptBlock 等新写法。\n3. M003：异常进程链（Word/Excel/压缩包/浏览器 -> 脚本宿主/LOLBin，支持中间层）。\n4. 正常软件/工具对照无误报。",
+  "published_at": "2026-12-16T04:57:04Z",
   "schema": 1,
-  "sig_v2": "IDIzD93vZCc5uXWfMum/WP8++BeuyFEd3oX3thiodkpKl6e41OK9P2byo96iTPJMeiDnC5LW9If2Hay8eG1xBw==",
-  "tag": "v2026.12.16.11",
-  "version": "2026.12.16.11"
+  "sig_v2": "+c4rweJX8KCd6+uqProdReNjOvQRSlJVGxsYgV/M8TChtfhqKSoV7+khhDAAnjXFGtHSYyeAqMLtPm3NO7tXCQ==",
+  "tag": "v2026.12.16.12",
+  "version": "2026.12.16.12"
 }

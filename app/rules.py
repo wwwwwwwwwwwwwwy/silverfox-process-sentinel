@@ -807,8 +807,8 @@ _CMD_RULE_DEFS = [
     # 红队补充：PowerShell 接受 -EncodedCommand 的缩写 -enc/-ec/-en/-encoded，
     # 也接受 -e（已在 PowerShell 5.1 实测 Write-Output 编码命令可执行）；
     # 旧正则只认 -EncodedCommand/-enc。-e 仅在 powershell/pwsh 上下文中匹配，避免误伤 curl -e。
-    (r"-(?:encodedcommand|encoded|enc|ec|en)\b(?::|\s+)[a-z0-9+/=]{32,}"
-     r"|(?:powershell|pwsh)(?:\.exe)?\b[^|;&\n]*?-e\b(?::|\s+)[a-z0-9+/=]{32,}",
+    (r"-(?:encodedcommand|encoded|enc|ec|en)\b(?::|\s+)[\"']?[a-z0-9+/=]{32,}"
+     r"|(?:powershell|pwsh)(?:\.exe)?\b[^|;&\n]*?-e\b(?::|\s+)[\"']?[a-z0-9+/=]{32,}",
      "P010B", "命令行使用 Base64 编码执行", "low", 26,
      "银狐会用 -EncodedCommand 隐藏真实命令，但**这一手法在正规运维中同样常见**"
      "（SCCM / Intune / 各类安装程序、以及本工具自身的签名校验都使用它）。"
@@ -898,6 +898,221 @@ def scan_cmdline_rules(cmd: str, category: str = "process") -> list[dict]:
         if rx.search(lc):
             out.append(finding(rid, title, sev, w, category,
                                f"命令行：{cmd[:400]}", advice))
+    return out
+
+
+# ================================================================
+# M 系列 —— 行为意图 / 动机检测（红队第二轮，2026-12-16）
+# ----------------------------------------------------------------
+# 思路：静态关键字很容易被换写法绕过（Set-MpPreference、-e、RunOnce、
+# 域名拆分、编码执行……）。这一层不追求“某个词命中”，而是抽取行为维度：
+#   执行宿主 / 隐藏或编码 / 网络下载 / 持久化 / 关闭防护 / 混淆 / 可写目录
+# 再判断这些维度组合起来是否呈现出恶意意图；对 PowerShell -EncodedCommand
+# 直接安全解码（不执行）后继续做同样的意图分析。
+# ================================================================
+
+_ENCODED_ARG_RE = re.compile(
+    r"-(?:encodedcommand|encoded|enc|ec|en|e)\b(?::|\s+)[\"']?([A-Za-z0-9+/=]{16,})",
+    re.I)
+_INTENT_EXEC_HOSTS = {
+    "powershell.exe", "powershell", "pwsh.exe", "pwsh", "cmd.exe", "cmd",
+    "wscript.exe", "wscript", "cscript.exe", "cscript", "mshta.exe", "mshta",
+    "rundll32.exe", "rundll32", "regsvr32.exe", "regsvr32",
+    "certutil.exe", "certutil", "bitsadmin.exe", "bitsadmin",
+}
+_INTENT_OFFICE_ARCHIVE_PARENTS = {
+    "winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe", "msaccess.exe",
+    "acrord32.exe", "acrobat.exe", "wps.exe", "et.exe", "wpp.exe",
+    "winrar.exe", "7zfm.exe", "7z.exe", "bandizip.exe", "360zip.exe", "haozip.exe",
+}
+_INTENT_BROWSER_PARENTS = {
+    "chrome.exe", "msedge.exe", "firefox.exe", "iexplore.exe", "brave.exe",
+    "opera.exe", "360se.exe", "qqbrowser.exe",
+}
+_INTENT_CHAIN_CHILDREN = {
+    "powershell.exe", "powershell", "pwsh.exe", "pwsh", "cmd.exe", "cmd",
+    "wscript.exe", "wscript", "cscript.exe", "cscript", "mshta.exe", "mshta",
+    "rundll32.exe", "rundll32", "regsvr32.exe", "regsvr32",
+    "certutil.exe", "certutil", "bitsadmin.exe", "bitsadmin",
+    "schtasks.exe", "schtasks", "reg.exe", "reg", "sc.exe", "sc",
+    "wevtutil.exe", "wevtutil", "vssadmin.exe", "vssadmin",
+    "bcdedit.exe", "bcdedit", "wmic.exe", "wmic", "icacls.exe", "icacls",
+}
+_INTENT_DIMS_ZH = {
+    "execution": "脚本执行", "exec_primitive": "代码执行原语",
+    "conceal": "隐藏/编码执行", "download": "网络下载",
+    "persistence": "持久化写入", "evasion": "关闭防护/破坏痕迹",
+    "obfusc": "混淆载荷", "writable": "用户可写目录",
+}
+# 真正会“执行/生成代码”的原语（比仅出现 powershell 字样更严格；
+# 用于避免把 `pwsh -Command "python -c ... http://... C:\Temp\..."` 这类
+#  正常工具脚本误判为下载执行）。
+_EXEC_PRIMITIVE_RE = re.compile(
+    r"\b(?:iex|icm|invoke-expression|frombase64string|scriptblock\s*\]?\s*::\s*create"
+    r"|start-process|cmd(?:\.exe)?\s+/c|powershell(?:\.exe)?\s+-(?:command|c)\b"
+    r"|wscript|cscript|mshta)\b|&\s*[\(\'\"]",
+    re.I)
+# M 系列 writable 维度用：命令行里引用可写目录中的可执行体/脚本/载荷
+_INTENT_ARTIFACT_RE = re.compile(
+    r'"([A-Za-z]:\\[^"]+?\.(?:exe|dll|ocx|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|bat|cmd|scr|com))"'
+    r"|'([A-Za-z]:\\[^']+?\.(?:exe|dll|ocx|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|bat|cmd|scr|com))'"
+    r"|((?:[A-Za-z]:\\|%[A-Za-z0-9_()]+%\\)[^\s\"']+?\.(?:exe|dll|ocx|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|bat|cmd|scr|com))",
+    re.I,
+)
+# 注意：不把裸 `http://` 当成下载维度（脚本参数里带本地/配置 URL 很常见，
+# 如 native_host.ps1 -Url http://127.0.0.1:8787/）；必须是真正的取数动作。
+_DOWNLOAD_RE = re.compile(
+    r"downloadstring|downloadfile|downloaddata|webclient|openread"
+    r"|invoke-webrequest|\biwr\b|start-bitstransfer|urlcache"
+    r"|bitsadmin(?:\.exe)?[^\n]*transfer|\bcurl(?:\.exe)?\b[^\n]*https?://|\bwget\b"
+    r"|(?:certutil|lwp-download)|\binvoke-restmethod\b[^\n]*https?://",
+    re.I)
+_PERSIST_RE = re.compile(
+    r"schtasks(?:\.exe)?[^\n|]*/create|register-scheduledtask|new-service"
+    r"|sc(?:\.exe)?\s+create|reg(?:\.exe)?\s+add[^\n]*\\run(?:once)?\b"
+    r"|(?:set|new)-itemproperty[^\n]*\\run(?:once)?\b"
+    r"|copy[^\n]*\\start menu\\programs\\startup"
+    r"|new-item[^\n]*\\start menu\\programs\\startup",
+    re.I)
+_EVASION_RE = re.compile(
+    r"add-mppreference|set-mppreference|mp(?:preference|pref)[^\n]*"
+    r"(?:exclusion|disable)|disable(?:realtime|ioav|scriptscanning|behaviormonitoring)"
+    r"|vssadmin(?:\.exe)?[^\n]*delete|wevtutil(?:\.exe)?[^\n]*(?:cl|clear)"
+    r"|clear-eventlog|bcdedit[^\n]*(?:recoveryenabled|bootstatuspolicy)"
+    r"|taskkill[^\n]*(?:360|huorong|kxe|qqpcmgr|avp|msmpeng|windefend|defender|usysdiag|ekrn|wsctrl)"
+    r"|sc(?:\.exe)?\s+(?:stop|delete|config)\s*(?:windefend|wscsvc|sense|mdcoresvc|mpssvc|usysdiag|wsctrl)"
+    r"|icacls(?:\.exe)?[^\n]*(?:/grant\s+everyone|/deny)"
+    r"|net(?:\.exe)?\s+user[^\n]*/add|net(?:\.exe)?\s+localgroup[^\n]*/add"
+    r"|wmic(?:\.exe)?\s+shadowcopy\s+delete",
+    re.I)
+_OBFUSC_RE = re.compile(
+    r"frombase64string|scriptblock\s*\]?\s*::\s*create|\[char\]|-bxor"
+    r"|(?:`[a-z]){2,}|\^[a-z]{2,}",
+    re.I)
+_CONCEAL_RE = re.compile(
+    r"-windowstyle\s+[\"']?hidden|-w\s+[\"']?hidden|\s/hidden\b"
+    r"|-(?:executionpolicy|ep)\s+[\"']?(?:bypass|unrestricted)"
+    r"|-(?:encodedcommand|encoded|enc|ec|en)\b"
+    r"|(?:powershell|pwsh)(?:\.exe)?[^\n]*\s-e\b(?::|\s+)[a-z0-9+/=]{16,}"
+    r"|start\s+/min",
+    re.I)
+
+
+def intent_dimensions(cmd: str, exe: str = "") -> dict:
+    """从命令行/进程路径抽取行为维度（不执行任何内容）。"""
+    text = cmd or ""
+    low = text.lower()
+    base = os.path.basename((exe or "").lower())
+    dims: dict[str, bool] = {}
+    if base in _INTENT_EXEC_HOSTS or any(
+            k in low for k in ("powershell", "pwsh", "wscript", "cscript",
+                               "mshta", "rundll32", "regsvr32", "certutil", "bitsadmin")):
+        dims["execution"] = True
+    if _CONCEAL_RE.search(text):
+        dims["conceal"] = True
+    if _DOWNLOAD_RE.search(text):
+        dims["download"] = True
+    if _PERSIST_RE.search(text):
+        dims["persistence"] = True
+    if _EVASION_RE.search(text):
+        dims["evasion"] = True
+    if _OBFUSC_RE.search(text):
+        dims["obfusc"] = True
+    if _EXEC_PRIMITIVE_RE.search(text):
+        dims["exec_primitive"] = True
+    writable = bool(exe and in_dirs(exe, iocs.WRITABLE_DIRS_STRONG))
+    if not writable:
+        for mm in _INTENT_ARTIFACT_RE.finditer(text):
+            pp = os.path.expandvars((mm.group(1) or mm.group(2) or mm.group(3) or "").strip().strip('"\''))
+            if pp and in_dirs(pp, iocs.WRITABLE_DIRS_STRONG):
+                writable = True
+                break
+    if writable:
+        dims["writable"] = True
+    return dims
+
+
+def intent_combo_risk(dims: dict):
+    """把行为维度组合成 (severity, weight, 描述)；不足以定性时返回 None。"""
+    d = dims or {}
+    if "conceal" in d and "download" in d:
+        return ("high", 84, "隐藏执行 + 网络下载")
+    if "conceal" in d and "persistence" in d:
+        return ("high", 84, "隐藏执行 + 持久化写入")
+    if "conceal" in d and "evasion" in d:
+        return ("high", 84, "隐藏执行 + 关闭防护/破坏痕迹")
+    if "conceal" in d and "obfusc" in d:
+        return ("high", 80, "隐藏执行 + 混淆执行")
+    if "download" in d and ("obfusc" in d or ("exec_primitive" in d and "writable" in d)):
+        return ("high", 80, "网络下载 + " + ("混淆载荷" if "obfusc" in d else "可写目录 + 代码执行"))
+    if "persistence" in d and ("writable" in d or "obfusc" in d or "evasion" in d):
+        return ("high", 80, "持久化写入 + 异常条件")
+    if "obfusc" in d and "execution" in d and ("download" in d or "persistence" in d or "evasion" in d):
+        return ("high", 80, "混淆执行 + 危险动作")
+    if "evasion" in d and ("exec_primitive" in d or "execution" in d) and ("obfusc" in d or "download" in d or "writable" in d):
+        return ("high", 82, "关闭防护/破坏痕迹 + 异常执行")
+    if "download" in d and "writable" in d:
+        return ("medium", 52, "网络下载 + 写入用户可写目录")
+    return None
+
+
+def decode_powershell_encoded(cmd: str, exe: str = "") -> list[str]:
+    """安全解码命令行里的 PowerShell -EncodedCommand 参数（仅解码，不执行）。
+
+    红队补充：攻击者可把 powershell.exe 改名成 upd.exe 后再用 -enc，
+    旧实现只在命令行出现 powershell/pwsh 字样时才解码 → 改名即绕过。
+    现在：出现无歧义参数 -encodedcommand/-encoded/-enc/-ec/-en 时，
+    即使进程被改名也尝试解码；只有 -e 缩写仍要求 powershell/pwsh 上下文，
+    避免把 curl -e 等无关参数当编码命令。
+    """
+    if not cmd:
+        return []
+    low = cmd.lower()
+    base = os.path.basename((exe or "").lower())
+    if not (ps_ctx := bool("powershell" in low or "pwsh" in low or base in _INTENT_EXEC_HOSTS)) \
+            and not re.search(r"-(?:encodedcommand|encoded|enc|ec|en|e)\b", low):
+        return []
+    out: list[str] = []
+    for m in _ENCODED_ARG_RE.finditer(cmd):
+        b64 = m.group(1).strip()
+        try:
+            raw = base64.b64decode(b64 + "=" * (-len(b64) % 4))
+        except Exception:
+            continue
+        txt = ""
+        for enc in ("utf-16-le", "utf-8", "mbcs"):
+            try:
+                cand = raw.decode(enc)
+            except Exception:
+                continue
+            if "\x00" not in cand and len(cand.strip()) >= 3:
+                txt = cand
+                break
+        if txt:
+            out.append(txt[:16000])
+    return out
+
+
+def ancestor_names(proc: dict, ctx: dict) -> list[tuple[str, str]]:
+    """返回 [(父进程名小写, exe), ...]（最多 4 层）；拿不到父进程对象时退回 parent_name。"""
+    by_pid = ctx.get("by_pid") or {}
+    cur = proc.get("ppid") or 0
+    out: list[tuple[str, str]] = []
+    seen = set()
+    for _ in range(4):
+        if not cur or cur in seen:
+            break
+        seen.add(cur)
+        parent = by_pid.get(cur)
+        if not parent:
+            break
+        pn = (parent.get("name") or "").lower()
+        if not pn:
+            break
+        out.append((pn, parent.get("exe") or ""))
+        cur = parent.get("ppid") or 0
+    if not out and proc.get("parent_name"):
+        out.append((str(proc.get("parent_name")).lower(), ""))
     return out
 
 
@@ -1168,6 +1383,116 @@ def rules_process(proc: dict, ctx: dict) -> list[dict]:
                     "P026", f"{title}：{name}", sev, w, "process",
                     ev + (f"\n… 另有 {len(refs) - 4} 个" if len(refs) > 4 else "")
                     + f"\n命令行：{cmd[:300]}", adv))
+
+    # ---- M001–M003 行为意图 / 动机检测 -----------------------------------
+    _intent_dims = intent_dimensions(cmd, exe)
+    decoded_scripts = decode_powershell_encoded(cmd, exe)
+    if decoded_scripts:
+        best = None
+        best_excerpt = ""
+        for dec in decoded_scripts:
+            dec_fs = [f for f in scan_cmdline_rules(dec, "process")
+                      if f.get("weight", 0) >= 40]
+            for mm in _SCRIPT_REF_RE.finditer(dec):
+                pp = os.path.expandvars((mm.group(1) or mm.group(2) or mm.group(3) or "").strip().strip('"\''))
+                if pp and in_dirs(pp, iocs.WRITABLE_DIRS_STRONG):
+                    dec_fs.append(finding("P026", "解码后的脚本引用用户可写目录载荷",
+                                          "high", 78, "process", f"脚本引用：{pp}", ""))
+                    break
+            dec_dims = intent_dimensions(dec, "")
+            for k in ("execution", "exec_primitive", "conceal"):
+                if k in _intent_dims:
+                    dec_dims.setdefault(k, True)
+            dec_dims.setdefault("conceal", True)
+            combo = intent_combo_risk(dec_dims)
+            if dec_fs:
+                top = max(dec_fs, key=lambda f: f.get("weight", 0))
+                if top.get("weight", 0) >= 90:
+                    cand = (96, "critical", top, combo)
+                else:
+                    cand = (86, "high", top, combo)
+            elif combo:
+                cand = (combo[1], combo[0], None, combo)
+            else:
+                cand = None
+            if cand and (best is None or cand[0] > best[0]):
+                best = cand
+                best_excerpt = dec[:420]
+        if best:
+            w, sev, top, combo = best
+            if top is not None:
+                desc = f"解码后命中 {top['rule_id']}（{top['title']}）"
+                if combo:
+                    desc += f"；意图组合：{combo[2]}"
+            else:
+                desc = "解码后行为意图：" + combo[2]
+            fs.append(finding(
+                "M001", "编码命令解码后暴露高危意图", sev, w, "process",
+                f"命令行：{cmd[:220]}\n{desc}\n解码摘录：{best_excerpt}",
+                "PowerShell 用 Base64 隐藏真实命令；解码后出现下载执行/持久化/关闭防护等恶意行为。"
+                "不要只按 -EncodedCommand 的表面低权重处理。"))
+
+    combo2 = intent_combo_risk(_intent_dims)
+    if combo2:
+        sev, w, label = combo2
+        present = "、".join(_INTENT_DIMS_ZH[k] for k in
+                            ("execution", "exec_primitive", "conceal", "download",
+                             "obfusc", "persistence", "evasion", "writable")
+                            if k in _intent_dims)
+        fs.append(finding(
+            "M002", f"行为意图异常：{label}", sev, w, "process",
+            f"命中行为维度：{present}\n命令行：{cmd[:360]}",
+            "单条命令换个写法就能绕过固定关键字；这条按行为意图组合判定"
+            "（如隐藏执行 + 下载/混淆/持久化/关闭防护），请核对进程来源与用途。"))
+
+    _anc = ancestor_names(proc, ctx)
+    if _anc:
+        _p0 = _anc[0][0]
+        _chain_txt = " → ".join([n for n, _ in reversed(_anc[:3])] + [lname])
+        _risky_child = bool(set(_intent_dims) & {"conceal", "download", "obfusc",
+                                                 "persistence", "evasion", "writable"})
+        _child_cmd_risky = any((f.get("weight") or 0) >= 60 for f in fs)
+        # 允许中间隔一层（WINWORD → cmd /c → powershell 也是常见链）；
+        # 在最多 3 层祖先里找文档/压缩包/浏览器父进程。
+        _parent_office = next((n for n, _ in _anc[:3]
+                               if n in _INTENT_OFFICE_ARCHIVE_PARENTS), "")
+        _parent_browser = next((n for n, _ in _anc[:3]
+                                if n in _INTENT_BROWSER_PARENTS), "")
+        if _parent_office and lname in _INTENT_CHAIN_CHILDREN:
+            _high_child = lname in ("mshta.exe", "mshta", "wscript.exe", "wscript",
+                                    "rundll32.exe", "rundll32", "regsvr32.exe", "regsvr32",
+                                    "certutil.exe", "certutil", "bitsadmin.exe", "bitsadmin")
+            sev, w = ("critical", 90) if (_risky_child or _high_child) else ("high", 82)
+            fs.append(finding(
+                "M003", f"异常进程链：{_parent_office} → {lname}", sev, w, "process",
+                f"进程链：{_chain_txt}\n子进程命令行：{cmd[:300]}",
+                "文档/压缩包/邮件程序直接或间接拉起脚本宿主或系统 LOLBin 是钓鱼投递、宏病毒的常见手法；"
+                "正常文档程序极少产生这类子进程。"))
+        elif _parent_browser and lname in _INTENT_CHAIN_CHILDREN:
+            _strong_child = lname in ("powershell.exe", "powershell", "pwsh.exe", "pwsh",
+                                      "mshta.exe", "mshta", "wscript.exe", "wscript",
+                                      "cscript.exe", "cscript", "rundll32.exe", "rundll32",
+                                      "regsvr32.exe", "regsvr32", "certutil.exe", "certutil",
+                                      "bitsadmin.exe", "bitsadmin")
+            if _risky_child or _strong_child:
+                sev, w = ("critical", 88) if _risky_child else ("high", 78)
+                fs.append(finding(
+                    "M003", f"异常进程链：浏览器 {_parent_browser} → {lname}", sev, w, "process",
+                    f"进程链：{_chain_txt}\n子进程命令行：{cmd[:300]}",
+                    "浏览器进程直接或经中间进程拉起脚本宿主/LOLBin 异常少见；"
+                    "请检查是否由网页或下载文件触发。"))
+            elif lname == "cmd.exe":
+                fs.append(finding(
+                    "M003", f"异常进程链：浏览器 {_parent_browser} → {lname}", "medium", 56, "process",
+                    f"进程链：{_chain_txt}\n子进程命令行：{cmd[:300]}",
+                    "浏览器直接启动 cmd.exe 较少见，请确认来源。"))
+        elif _p0 in _INTENT_EXEC_HOSTS and lname in _INTENT_CHAIN_CHILDREN \
+                and (_risky_child or _child_cmd_risky):
+            fs.append(finding(
+                "M003", f"异常进程链：{_p0} → {lname}", "high", 78, "process",
+                f"进程链：{_chain_txt}\n子进程命令行：{cmd[:300]}",
+                "脚本宿主/LOLBin 再拉起第二个解释器或系统工具，且子进程带危险行为特征；"
+                "请核对整条链的来源。"))
 
     # ---- P016–P019 网络规则 ---------------------------------------------
     for c in conns:
