@@ -164,7 +164,8 @@ def main() -> int:
         "min_version": args.min_version.strip(),
         "published_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "ioc_version": ioc_ver,
-        "notes": args.notes.strip()[:2000],
+        # 命令行里用 \n 表示换行，发布时转成真正的多行公告
+        "notes": args.notes.replace("\\n", "\n").strip()[:2000],
         "files": entries,
     }
     raw = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
