@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="/static/apple.css">
 <link rel="stylesheet" href="/static/apple-ui.css">
 <link rel="stylesheet" href="/static/dark.css">
+<link rel="stylesheet" href="/static/theme.css">
 </head>
 <body>
 
@@ -56,7 +57,7 @@
   <aside class="sidebar" id="sidebar">
     <div class="side-label">功能导航</div>
     <nav class="tabs">
-    <button class="tab active" data-tab="proc" title="进程监控">
+    <button class="tab active" data-tab="proc" title="进程监控" aria-current="page">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2.2-6 4.1 12 2.2-6H21"/></svg>
       <span data-t="tab_proc">进程监控</span> <em id="tabProcCount"></em>
     </button>
@@ -325,7 +326,7 @@
           <input class="sw" type="checkbox" data-set="autostart">
         </label>
         <label class="set-row">
-          <span><b>超级敏感模式</b><small>宁肯多报：单个轻微特征就标“可疑”，提示类也会被计分，2 条弱特征叠加直接升“严重”；日常开发工具也可能被标出，可配合开发者白名单使用。检测到异常流量会自动静默处置（无弹窗）：断开全部网络与蓝牙、强制拉起防火墙、重新打开 Microsoft Defender 全部安全防护并快速查杀、强制清除全部白名单（Defender 排除项 + 本工具已知项/开发者白名单）；需管理员权限</small></span>
+          <span><b>超级敏感模式</b><small>宁肯多报：轻微特征也标记、弱特征叠加即升级，开发工具也可能被标出（可配开发者白名单）。检测到公网异常流量会静默断网、断蓝牙、强制开防火墙并恢复 Defender 全部防护与查杀、清空全部白名单（开启前会弹窗列明详情）；需管理员权限</small></span>
           <input class="sw" type="checkbox" data-set="sensitive">
         </label>
       </div>

@@ -117,7 +117,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "8c4a0d3ae5b476afedcfaf25901c9111a5dcf911cc91398fb26ef02ec1277f81",
+      "sha256": "29d089c35f65c5aee6eb336cd662f20622a365c420853415a2e371659aa395ab",
       "size": 2416
     },
     {
@@ -127,8 +127,8 @@
     },
     {
       "path": "app/web/app.js",
-      "sha256": "7c921589db6b499171933ad8c9f98e16a0505f239debec4dc129e51482ecebc1",
-      "size": 136249
+      "sha256": "9588409993a0bf2a017476f05104b15bb7c13eb36dac8d2ee40b47bd92f994d2",
+      "size": 137030
     },
     {
       "path": "app/web/apple-ui.css",
@@ -167,13 +167,18 @@
     },
     {
       "path": "app/web/index.html",
-      "sha256": "0670ecf9c3746af343ff570c8711b9d01904b6d991822b3b28c016ad9165920f",
-      "size": 23074
+      "sha256": "7ac3432edda8954a3d30fb7383535daa8aa6f301a80a282995ad5f4054677098",
+      "size": 22974
     },
     {
       "path": "app/web/style.css",
       "sha256": "1d48995d81d04efad9f5eb4ac2939b2fd47f3c74037b7771f03d0179cd1e9a7f",
       "size": 34272
+    },
+    {
+      "path": "app/web/theme.css",
+      "sha256": "a319d003834ab27a64a9994f9348245a39060b0c62f76c21260c5a63974e20ad",
+      "size": 55786
     },
     {
       "path": "app/whitelist.py",
@@ -208,10 +213,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "开启超级敏感模式前弹出确认提示与限制说明：\n1. 勾选时先弹窗列明自动处置内容（断网/断蓝牙/防火墙/Defender 全部防护+查杀/清除所有白名单）。\n2. 列明可能的误报风险、需管理员权限、仅公网异常流量触发（内网/N005/离线不触发）、与开发者模式互斥。\n3. 确认后才生效；取消/Esc/点遮罩不修改设置。\n4. 离线核心功能可用，仅更新检查需要联网。",
-  "published_at": "2026-12-16T12:33:04Z",
+  "notes": "界面统一层（theme.css）：统一间距与圆角标尺（卡片 12px / 控件 8px / 徽章 6px / 浮层 14px）、去掉渐变光斑与虹彩描边、去嵌套边框、用间距与浅底卡片拉开层级、降噪（正常态徽章去色块、告警去竖线）、KPI 与表格更紧凑。\n按尼尔森 10 准则：表头排序方向指示（aria-sort）、页签 aria-current、弹层 Esc/遮罩关闭、危险操作确认、说明卡弱化。\n设置页超级敏感模式说明压缩为 3 行，修复「已启用」按钮被挤成竖排。",
+  "published_at": "2026-12-16T13:19:58Z",
   "schema": 1,
-  "sig_v2": "np8glrvITIsUCSuPlEw9uCbAAHJxeKts1msytVT1vEUdAgCOjo1L9ju2Yj3cWu8FLGR8L3jazeiFt+TjlWrwBA==",
-  "tag": "v2026.12.16.18",
-  "version": "2026.12.16.18"
+  "sig_v2": "6wapHSWwNoerykOf2qdeAe4lwGEFi9mjnb4gz92eGpy3Y4WM1zMLn/5GSMoy4lYzEWfFLv4YCLkg9ARokUo/Dw==",
+  "tag": "v2026.12.16.19",
+  "version": "2026.12.16.19"
 }

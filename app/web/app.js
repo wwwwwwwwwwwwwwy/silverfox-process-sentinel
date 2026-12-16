@@ -23,6 +23,16 @@ function setPageMeta(tab) {
   if (s) s.textContent = m[1];
 }
 
+/* 表头排序方向指示（系统状态可见）：给当前排序列写 aria-sort，CSS 显示 ↑ / ↓ */
+function markSortHeaders(tableSel, key, dir) {
+  const attr = tableSel === '#netTable' ? 'nsort' : 'sort';
+  document.querySelectorAll(tableSel + ' thead th').forEach((th) => {
+    const k = th.dataset[attr];
+    if (!k) return;
+    th.setAttribute('aria-sort', k === key ? (dir < 0 ? 'descending' : 'ascending') : 'none');
+  });
+}
+
 /* ============================================================
    界面文案：专业用语版 / 大白话版
    ------------------------------------------------------------
@@ -892,6 +902,7 @@ function renderProcTable() {
   }
 
   const k = SORT.key, d = SORT.dir;
+  markSortHeaders('#procTable', k, d);
   list.sort((a, b) => {
     let va, vb;
     if (k === 'score') { va = a.score; vb = b.score; }
@@ -1257,6 +1268,7 @@ function renderNetTable(net) {
   }
 
   const k = NET.sort.key, d = NET.sort.dir;
+  markSortHeaders('#netTable', k, d);
   list.sort((a, b) => {
     let va, vb;
     if (k === 'regularity') { va = a.regularity == null ? -1 : a.regularity; vb = b.regularity == null ? -1 : b.regularity; }
@@ -2139,7 +2151,11 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   $$('.tab').forEach((t) => t.addEventListener('click', () => {
-    $$('.tab').forEach((x) => x.classList.remove('active'));
+    $$('.tab').forEach((x) => {
+      const on = x === t;
+      x.classList.toggle('active', on);
+      if (on) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current');
+    });
     $$('.tabpane').forEach((x) => x.classList.remove('active'));
     t.classList.add('active');
     $('#pane-' + t.dataset.tab).classList.add('active');
@@ -2262,9 +2278,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const it = e.target.closest('.alertitem');
     if (!it) return;
     const k = it.dataset.nkey;
-    if (k) { $$('.tab').forEach((x) => x.classList.remove('active'));
+    if (k) { $$('.tab').forEach((x) => { x.classList.remove('active'); x.removeAttribute('aria-current'); });
       $$('.tabpane').forEach((x) => x.classList.remove('active'));
-      $('.tab[data-tab="net"]').classList.add('active');
+      const netTab = $('.tab[data-tab="net"]');
+      netTab.classList.add('active');
+      netTab.setAttribute('aria-current', 'page');
       $('#pane-net').classList.add('active');
       setPageMeta('net');
       const _m = document.querySelector('main');
