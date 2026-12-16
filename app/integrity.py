@@ -180,7 +180,11 @@ def default_extras() -> list[str]:
     #   同一逻辑要贯彻到启动器本身。
     import glob
     for pattern in (os.path.join(paths.PROGRAM_DIR, "*.bat"),
+                    os.path.join(paths.PROGRAM_DIR, "*.cmd"),
                     os.path.join(paths.PROGRAM_DIR, "*.py"),
+                    os.path.join(paths.PROGRAM_DIR, "*.pyw"),
+                    os.path.join(paths.PROGRAM_DIR, "*.ps1"),
+                    os.path.join(paths.PROGRAM_DIR, "*.vbs"),
                     os.path.join(paths.PROGRAM_DIR, "runtime", "pythonw.exe")):
         extra.extend(sorted(f for f in glob.glob(pattern) if os.path.isfile(f)))
     return extra

@@ -15,6 +15,19 @@
 
 ---
 
+## v2026.12.16.5（2026-12-16）
+
+### 签名自动更新（不需要自建服务器，GitHub 仓库就是更新源）
+- 新增 `app/ed25519.py`：纯 Python Ed25519（RFC 8032）验签，兼容 Python 3.8+ 与老 Windows。
+- 新增 `app/updater.py`：内置更新公钥 `PUBKEY_HEX`；每次先对 `update.json` 原始字节验证 `update.sig`，验签失败直接拒绝（不解析、不下载、不覆盖任何文件）；版本号只增不减，拒绝回滚。
+- 新增 `tools/publish_update.py`：在仓库根目录运行，扫描 `app/` 全部文件 + 根目录 `launcher.pyw`、`watchdog.py`、`native_host.ps1`、`启动银狐监视器.vbs` 生成 `update.json`，用离线私钥签名生成 `update.sig`。私钥保存在仓库外，不进入仓库/安装目录。
+- 更新通道：GitHub raw 主通道 + jsDelivr 备用传输；两者都只当不可信通道，必须验签 + 逐文件核对大小/SHA-256。固定仓库路径，不跟随清单里的任意 URL。
+- 允许更新路径白名单：`app/` 下文件 + 根目录四个启动文件；拒绝 `../`、盘符与绝对路径。下载到数据目录临时目录，备份旧文件后原子替换，失败回滚；成功后重建完整性基线。
+- 启动 6 秒后及每 24 小时自动检查：仅 `app/iocs.py` + `app/version.py` 变化的特征库数据更新验签通过后自动安装并重启；涉及规则/程序代码的更新在「设置 → 更新」提示，需点「立即更新」确认。
+- 新增接口 `/api/update/status`、`/api/update/check`、`/api/update/apply`；`/api/state` 下发 `update` 状态；设置面板新增「更新」分组（检查更新 / 立即更新 / 版本与 IOC 状态）。
+- 新增 `app/update_restart.py`：更新后等待旧服务退出与看门狗拉起新版本，兜底主动拉起看门狗；服务换版本后界面自动刷新（新会话令牌随之生效）。
+- `integrity.default_extras()` 增加根目录 `*.pyw`、`*.ps1`、`*.vbs`、`*.cmd` 覆盖（`launcher.pyw`、`native_host.ps1`、`启动银狐监视器.vbs` 纳入完整性基线）。
+
 ## v2026.12.16.4（2026-12-16）
 
 ### 老电脑兼容

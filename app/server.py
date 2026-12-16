@@ -38,6 +38,7 @@ import netmon
 import paths
 import settings
 import tray
+import updater
 import watch
 import whitelist
 import rules
@@ -1278,6 +1279,8 @@ class Monitor:
                     "sensitive": bool(cfg.get("sensitive")),
                 },
                 "history": history.summary(),
+                "update": (self.updater.brief()
+                           if getattr(self, "updater", None) is not None else None),
             }
 
     def process_detail(self, pid: int) -> dict:
@@ -1628,6 +1631,12 @@ class Handler(BaseHTTPRequestHandler):
             # 加固：携带实例密钥，启动器只认带正确密钥的响应（见 main.find_running_instance）。
             self._json({"app": APP_ID, "version": iocs.IOC_VERSION,
                         "pid": os.getpid(), "secret": INSTANCE_SECRET})
+        elif p == "/api/update/status":
+            upd = getattr(m, "updater", None)
+            if upd is None:
+                self._json({"ok": False, "msg": "更新模块未启用"}, 400)
+            else:
+                self._json(upd.status())
         else:
             self._send(404, b"not found", "text/plain; charset=utf-8")
 
@@ -1974,6 +1983,20 @@ class Handler(BaseHTTPRequestHandler):
                                    "检测到其它程序文件与基线不一致，请先在「安全状态」中处理"})
             else:
                 self._json({"ok": ok, "msg": "已移除" if ok else "未找到该条目"})
+        elif p == "/api/update/check":
+            upd = getattr(m, "updater", None)
+            if upd is None:
+                self._json({"ok": False, "msg": "更新模块未启用"}, 400)
+                return
+            r = upd.check(auto=False)
+            self._json(r, 200 if r.get("ok") else 400)
+        elif p == "/api/update/apply":
+            upd = getattr(m, "updater", None)
+            if upd is None:
+                self._json({"ok": False, "msg": "更新模块未启用"}, 400)
+                return
+            r = upd.apply(expected_version=str(body.get("version") or ""), auto=False)
+            self._json(r, 200 if r.get("ok") else 400)
         elif p == "/api/shutdown":
             self._json({"ok": True, "msg": "监视器正在退出"})
             # 加固：延迟 0.3s 再关停，保证响应送达（初版立即 shutdown，
@@ -2670,11 +2693,32 @@ def request_elevation(port: int = 0) -> tuple[bool, str]:
 # 启动
 # ================================================================
 
+def _do_update_restart(srv, port: int) -> None:
+    """更新文件已替换完：拉起重启辅助进程，然后退出当前服务（看门狗拉起新版本）。"""
+    try:
+        pyw = _pythonw_exe()
+        helper = os.path.join(APP_DIR, "update_restart.py")
+        if pyw and os.path.isfile(helper):
+            subprocess.Popen(
+                [pyw, helper, "--pid", str(os.getpid()), "--port", str(int(port or 8787)),
+                 "--base", PROGRAM_DIR, "--data", WORKSPACE],
+                cwd=PROGRAM_DIR, creationflags=CREATE_NO_WINDOW,
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
+    try:
+        srv.shutdown()
+    except Exception:
+        pass
+
+
 def serve(host: str = "127.0.0.1", port: int = 8787,
           proc_interval: float = 3.0, artifact_interval: float = 180.0,
           net_interval: float = netmon.DEFAULT_SAMPLE_INTERVAL,
           net_duration: float = netmon.DEFAULT_DURATION,
-          net_enabled: bool = True) -> ThreadingHTTPServer:
+          net_enabled: bool = True,
+          enable_updater: bool = False) -> ThreadingHTTPServer:
     m = Monitor(proc_interval=proc_interval, artifact_interval=artifact_interval,
                 net_interval=net_interval, net_duration=net_duration,
                 net_enabled=net_enabled)
@@ -2682,6 +2726,20 @@ def serve(host: str = "127.0.0.1", port: int = 8787,
     m.start()
     Handler.monitor = m
     srv = ThreadingHTTPServer((host, port), Handler)
+    # 签名自动更新：始终创建管理器（界面/API 可查），仅正式启动时启动后台自动检查线程
+    try:
+        upd = updater.UpdateManager()
+        actual_port = srv.server_address[1] if srv.server_address else port
+        def _fire_restart():
+            t = threading.Timer(1.2, lambda: _do_update_restart(srv, actual_port))
+            t.daemon = True
+            t.start()
+        upd.restart_cb = _fire_restart
+        m.updater = upd
+        if enable_updater:
+            upd.start()
+    except Exception:
+        traceback.print_exc()
     return srv, m
 
 

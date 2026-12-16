@@ -11,6 +11,8 @@
   let EFF = null;        // effective
   let healthTimer = 0;
   let elevating = false;
+  let updating = false;
+  let lastNotifiedUpdate = '';
 
   /* ---------------------------------------------------- 主题 */
   function resolved(t) {
@@ -75,6 +77,117 @@
         ? '' : '先在设置里打开「记录进程历史」';
     }
     syncElevate();
+    syncUpdate();
+  }
+
+  /* ---------------------------------------------------- 签名自动更新 */
+  function fmtCheckTime(ts) {
+    if (!ts) return '尚未检查';
+    try { return new Date(ts * 1000).toLocaleString(); } catch (e) { return '已检查'; }
+  }
+  function updateData() {
+    return (typeof STATE !== 'undefined' && STATE && STATE.update) ? STATE.update : null;
+  }
+  function syncUpdate() {
+    const U = updateData();
+    const desc = q('#updateDesc'), note = q('#updateNote');
+    const btnCheck = q('#btnUpdateCheck'), btnApply = q('#btnUpdateApply');
+    if (!desc && !btnCheck) return;
+    if (!U) {
+      if (desc) desc.textContent = '更新模块尚未就绪';
+      return;
+    }
+    const ver = U.current_version || '', ioc = U.ioc_version || '';
+    const st = U.status || 'idle';
+    let line = '当前版本 v' + ver + (ioc ? ' · IOC ' + ioc : '');
+    if (st === 'checking') line += ' · 正在检查更新…';
+    else if (st === 'available') line += ' · 发现新版本 v' + U.available_version;
+    else if (st === 'manual') line += ' · ' + (U.message || '当前版本过旧，需手动安装新版');
+    else if (st === 'applying') line += ' · ' + (U.message || '正在重启服务…');
+    else if (st === 'updated' && U.last_applied_version) line += ' · ' + (U.message || ('已更新到 v' + U.last_applied_version));
+    else if (U.last_check) line += ' · 上次检查 ' + fmtCheckTime(U.last_check);
+    else line += ' · 尚未检查';
+    if (desc) desc.textContent = line;
+    if (btnCheck) {
+      btnCheck.disabled = updating || st === 'checking' || st === 'applying';
+      btnCheck.textContent = st === 'checking' ? '检查中…' : '检查更新';
+    }
+    const canApply = st === 'available' && !updating && !!U.available_version;
+    if (btnApply) {
+      btnApply.style.display = canApply ? '' : 'none';
+      btnApply.disabled = !canApply;
+      btnApply.textContent = updating ? '更新中…' : '立即更新';
+    }
+    if (note) {
+      const bits = [];
+      if (st === 'available' || st === 'manual') {
+        if (U.available_version) bits.push('新版本 v' + U.available_version);
+        if (U.changed_count) bits.push('待更新 ' + U.changed_count + ' 个文件');
+        if (U.notes) bits.push(U.notes);
+        if (st === 'available') {
+          bits.push(U.data_only
+            ? '仅特征库数据更新：后台检查到会自动安装；也可以点「立即更新」。'
+            : '涉及规则/程序代码：已通过签名校验，需要点「立即更新」确认后才会安装。');
+        }
+      } else if (st === 'error' && U.message) {
+        bits.push(U.message);
+      } else if (st === 'updated' && U.message) {
+        bits.push(U.message);
+      }
+      note.style.display = bits.length ? '' : 'none';
+      note.textContent = bits.join(' · ');
+    }
+    if (st === 'available' && U.available_version && lastNotifiedUpdate !== U.available_version) {
+      lastNotifiedUpdate = U.available_version;
+      if (typeof toast === 'function') toast('发现新版本 v' + U.available_version + '，可在设置里更新', 'ok');
+    }
+  }
+  async function checkUpdate() {
+    if (updating) return;
+    if (typeof toast === 'function') toast('正在检查更新（需要联网）…', 'ok');
+    let r = null;
+    try {
+      r = await api('/api/update/check', {});
+    } catch (e) {}
+    if (typeof toast === 'function') {
+      toast((r && r.msg) || (r && r.ok ? '已是最新版本' : '检查更新失败'), (r && r.ok) ? 'ok' : 'err');
+    }
+    try { if (typeof poll === 'function') await poll(); } catch (e) {}
+    syncUpdate();
+  }
+  async function applyUpdate() {
+    if (updating) return;
+    const U = updateData();
+    const ver = (U && U.available_version) || '';
+    if (!ver) return;
+    const what = U.data_only ? '特征库数据' : '规则/程序文件';
+    if (!confirm('更新到 v' + ver + '（' + what + '）？\n\n更新包必须通过内置公钥验签，完成后会自动重启服务。')) return;
+    updating = true;
+    syncUpdate();
+    if (typeof toast === 'function') toast('正在下载并校验签名…', 'ok');
+    let r = null;
+    try {
+      r = await api('/api/update/apply', { version: ver });
+    } catch (e) {}
+    if (!r || !r.ok) {
+      updating = false; syncUpdate();
+      if (typeof toast === 'function') toast((r && r.msg) || '更新失败', 'err');
+      return;
+    }
+    if (typeof toast === 'function') toast(r.msg || ('已更新到 v' + ver + '，正在重启服务…'), 'ok');
+    // 旧服务退出 → 新版本起来（版本号变了才刷新，避免旧服务还在应答时提前 reload）
+    for (let i = 0; i < 100; i++) {
+      await new Promise((res) => setTimeout(res, 500));
+      try {
+        const st = await fetch('/api/state?slim=1', { cache: 'no-store' }).then((x) => x.json());
+        if (st && st.security && st.security.app_version === ver) {
+          setTimeout(() => location.reload(), 350);
+          return;
+        }
+      } catch (e) {}
+    }
+    updating = false; syncUpdate();
+    if (typeof toast === 'function') toast('服务重启超时，请重新打开桌面快捷方式', 'err');
   }
 
   /* ---------------------------------------------------- 开发者：一键管理员权限 */
@@ -309,6 +422,11 @@
       if (S && S.dev_mode && !isAdmin()) elevate();
     });
 
+    const ucheck = q('#btnUpdateCheck');
+    if (ucheck) ucheck.addEventListener('click', checkUpdate);
+    const uapply = q('#btnUpdateApply');
+    if (uapply) uapply.addEventListener('click', applyUpdate);
+
     const tm = q('#setDailyTime');
     if (tm) tm.addEventListener('change', () => save({ daily_time: tm.value }));
 
@@ -393,6 +511,7 @@
         const r = await orig.apply(this, arguments);
         updateHealth();
         try { syncElevate(); } catch (e) {}
+        try { syncUpdate(); } catch (e) {}
         return r;
       };
     }

@@ -1,0 +1,201 @@
+{
+  "files": [
+    {
+      "path": "app/auditlog.py",
+      "sha256": "2adab0d494dd694edeab89034137c98e5e4c23d856903940036e8c0eb917c41a",
+      "size": 4423
+    },
+    {
+      "path": "app/autostart.py",
+      "sha256": "4d59545a8dde2694bb91d84937456b50282c7653a99e955bf18ceeab6ef867a7",
+      "size": 2906
+    },
+    {
+      "path": "app/collector.py",
+      "sha256": "e52bff61883759b1c4d55c075279afe7ab3b63944a05a59d21b69a21b6001058",
+      "size": 19553
+    },
+    {
+      "path": "app/devtrust.py",
+      "sha256": "aadcef1766123d56474f259fdcb107b60e600cf3aa653f2000252c81d3d9a7e3",
+      "size": 6099
+    },
+    {
+      "path": "app/ed25519.py",
+      "sha256": "fd53fe53294bba5185f45c8e9a13e3aa7d9a4e37ee34654a46166787fdafed0f",
+      "size": 3305
+    },
+    {
+      "path": "app/elevate.py",
+      "sha256": "a3bd3d7ab7bd8f379a629cbeeb50022752012afd858e061c2a3efaddff742858",
+      "size": 7154
+    },
+    {
+      "path": "app/fastwatch.py",
+      "sha256": "325471afcc930a1de24fb4c51de4d6bf9285d7a460c38d29756ed896c06c601d",
+      "size": 5037
+    },
+    {
+      "path": "app/history.py",
+      "sha256": "449f50d007e12b7d3dbd67071360fb582d630c88f78385eaeaec1973ed66bc42",
+      "size": 4754
+    },
+    {
+      "path": "app/integrity.py",
+      "sha256": "8662f654360bde51c83f4ed48754cb20a7353ea420b5cbc42e0d1642d4285a9e",
+      "size": 19591
+    },
+    {
+      "path": "app/iocs.py",
+      "sha256": "d1d0aa2b2f52b843903f57542906ed9326152097d1f13ad06546429c46d21b7c",
+      "size": 15717
+    },
+    {
+      "path": "app/main.py",
+      "sha256": "6c5c0f8384b094b5463bb280c7a46fa4a649435681c50713aa39eaeb9d37d587",
+      "size": 18890
+    },
+    {
+      "path": "app/netapi.py",
+      "sha256": "00cf925b53863ff7e10ed345b6bc6765a4e7223fba1b458739844d9261112d18",
+      "size": 16857
+    },
+    {
+      "path": "app/netmon.py",
+      "sha256": "e5ba5678d570b2f673b145b76ffd47f7d9dd4f0c760d7f65d1fa674eb18c3c9a",
+      "size": 57995
+    },
+    {
+      "path": "app/paths.py",
+      "sha256": "d5c540c618b05f7e97c997151993759dbdca7463ecf09d1214753a9d674b6d75",
+      "size": 4766
+    },
+    {
+      "path": "app/rules.py",
+      "sha256": "1c9054470ff17651c01c8d9952ad6a43bf25ea794a54a37f464070c350030683",
+      "size": 105655
+    },
+    {
+      "path": "app/server.py",
+      "sha256": "f3d48b7ab8ba494520036c3cfc27c1ca39b32589657b32ac88260c871f20c569",
+      "size": 146392
+    },
+    {
+      "path": "app/settings.py",
+      "sha256": "81d92bcd42b07513bc23db1c740a3a907abf9411e6997ea11477255e2a08fea8",
+      "size": 4569
+    },
+    {
+      "path": "app/tray.py",
+      "sha256": "94f19f778bced44474e4de11ffcf144b138a2e04ce277f5e1f9bbbac3f462b3f",
+      "size": 9885
+    },
+    {
+      "path": "app/update_restart.py",
+      "sha256": "d2c76bd58257433ba49f2841142bea8a8bb792c88bf1cbbd95fde935c60ec2a4",
+      "size": 4163
+    },
+    {
+      "path": "app/updater.py",
+      "sha256": "eff7946bd024e9b95fadd7cd758775aea8a317401a2addab8dc36f52d885b5e0",
+      "size": 25753
+    },
+    {
+      "path": "app/version.py",
+      "sha256": "d0ff22c4678f0b44250eb5a8693853c1508119130c383f8c9dda37f6543fd454",
+      "size": 2415
+    },
+    {
+      "path": "app/watch.py",
+      "sha256": "e6ca2d1cb9c3378b53cab58730c865fd136c4c80d25d0d51505994e1abe9d390",
+      "size": 18352
+    },
+    {
+      "path": "app/web/app.js",
+      "sha256": "1db2bc78b8898bc9e37663576bc9ea8faeacf1bcb4275a5a1ab36bd5150e2456",
+      "size": 135167
+    },
+    {
+      "path": "app/web/apple-ui.css",
+      "sha256": "525787c799bcb9d874885c30f423960f3159499783e9782a0707a190b1a721aa",
+      "size": 9531
+    },
+    {
+      "path": "app/web/apple.css",
+      "sha256": "dabb44c1c3d92451e5c0ab0591456b3bd87c0ebc4ad838cac1abb96422b17e45",
+      "size": 49079
+    },
+    {
+      "path": "app/web/cn.css",
+      "sha256": "ab3fa6316a7dee0e3eebcfcd3c83be560a9d881ea620c68a8c3f6fc7674d7ec8",
+      "size": 19924
+    },
+    {
+      "path": "app/web/dark.css",
+      "sha256": "2407e38d7859a4f94004c03c3a2cfde6c85cda4bd28bb120df8abb26c3fb2142",
+      "size": 8073
+    },
+    {
+      "path": "app/web/favicon.ico",
+      "sha256": "e22b6779560326a0eb2a75a124c99cc84cbd69754eb37cd9d4b56e30536dc407",
+      "size": 20985
+    },
+    {
+      "path": "app/web/favicon.png",
+      "sha256": "f47371080451ec5154d3ae0a17c4a70509c39a4bdcbb37791b6d351d43dd9d16",
+      "size": 2527
+    },
+    {
+      "path": "app/web/features.js",
+      "sha256": "7066f700b01cd81401ef4c7482b3d00c5a151128eb0039bd6921f74255d3b379",
+      "size": 21321
+    },
+    {
+      "path": "app/web/index.html",
+      "sha256": "80635eeaeb5e9edd8ca905221a197e94ad488814f61eb587b669f0b9eec0760b",
+      "size": 19986
+    },
+    {
+      "path": "app/web/style.css",
+      "sha256": "1d48995d81d04efad9f5eb4ac2939b2fd47f3c74037b7771f03d0179cd1e9a7f",
+      "size": 34272
+    },
+    {
+      "path": "app/whitelist.py",
+      "sha256": "b57f2887f340472fc0343d5313ac81d8f504e076722a1132ebc570c516eda630",
+      "size": 24989
+    },
+    {
+      "path": "app/winapi.py",
+      "sha256": "12f67ae613b221e16e669c1086b89154eecf39ccb1f1d846b0907d567a8085ba",
+      "size": 42245
+    },
+    {
+      "path": "launcher.pyw",
+      "sha256": "fd7b1e7d756c6c33eda7ad70063ab895a9724ee88eeffb88b3875fe2fe971bbc",
+      "size": 13200
+    },
+    {
+      "path": "native_host.ps1",
+      "sha256": "ccdde6d12deb04c166395e94afc6a60f1e22813c8cf0f92ca70954039b7abc3b",
+      "size": 6345
+    },
+    {
+      "path": "watchdog.py",
+      "sha256": "39d5a7437016767518b8af18ec117545fd45e2c211ff7f5ba8b0a04711238a6b",
+      "size": 12840
+    },
+    {
+      "path": "启动银狐监视器.vbs",
+      "sha256": "5f2a5263e75624862c9d0e9ceb6aad8ab5f23aaae0023ff911888c0dc317a1de",
+      "size": 1234
+    }
+  ],
+  "ioc_version": "2026.10.04-r2",
+  "min_version": "2026.12.16.5",
+  "notes": "签名自动更新上线：GitHub 仓库作为更新源，内置公钥验签；IOC 数据自动更新，规则/程序更新需确认。",
+  "published_at": "2026-12-16T03:43:09Z",
+  "schema": 1,
+  "tag": "v2026.12.16.5",
+  "version": "2026.12.16.5"
+}

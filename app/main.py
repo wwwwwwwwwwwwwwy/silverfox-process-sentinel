@@ -268,7 +268,8 @@ def main():
                                   artifact_interval=max(10.0, args.artifact_interval),
                                   net_interval=max(0.4, args.net_interval),
                                   net_duration=max(5.0, args.net_duration),
-                                  net_enabled=not args.no_net)
+                                  net_enabled=not args.no_net,
+                                  enable_updater=not args.no_net)
     print("  [start] 服务已绑定", flush=True)
     url = f"http://{args.host}:{port}/"
 
