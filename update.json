@@ -102,7 +102,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "46f1aa5a992f74a54e05399a5430754340c4d70291268787379af0270100ba00",
+      "sha256": "2b96b03cca60d9d1f3cc795cf041370785f274ca34b0dfdf7894bb1a788e5a12",
       "size": 2415
     },
     {
@@ -127,8 +127,8 @@
     },
     {
       "path": "app/web/cn.css",
-      "sha256": "ab3fa6316a7dee0e3eebcfcd3c83be560a9d881ea620c68a8c3f6fc7674d7ec8",
-      "size": 19924
+      "sha256": "f77da4e4fd0cbef7160eef52f105ad28454d12e98154c307edd5768e1b055a09",
+      "size": 29804
     },
     {
       "path": "app/web/dark.css",
@@ -157,13 +157,13 @@
     },
     {
       "path": "app/web/style.css",
-      "sha256": "1d48995d81d04efad9f5eb4ac2939b2fd47f3c74037b7771f03d0179cd1e9a7f",
-      "size": 34272
+      "sha256": "8794e16f54f963a9b29236837e241ea28d63690b258f07be3d14bfd38746998f",
+      "size": 34899
     },
     {
       "path": "app/whitelist.py",
-      "sha256": "b57f2887f340472fc0343d5313ac81d8f504e076722a1132ebc570c516eda630",
-      "size": 24989
+      "sha256": "85f392445d5176c0458a46c623f8dd31e1d9e7e32f327e02f12e0c0b99f381d0",
+      "size": 25547
     },
     {
       "path": "app/winapi.py",
@@ -193,9 +193,9 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "更新到 v2026.12.16.6：验证签名自动更新通道（IOC 数据类更新验签后自动安装并重启）",
-  "published_at": "2026-12-16T03:45:57Z",
+  "notes": "更新到 v2026.12.16.7：同步主题样式文件，验证签名自动更新通道",
+  "published_at": "2026-12-16T03:48:39Z",
   "schema": 1,
-  "tag": "v2026.12.16.6",
-  "version": "2026.12.16.6"
+  "tag": "v2026.12.16.7",
+  "version": "2026.12.16.7"
 }
