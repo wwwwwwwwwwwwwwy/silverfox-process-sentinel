@@ -112,12 +112,12 @@
     },
     {
       "path": "app/updater.py",
-      "sha256": "d40e4dbbe95f6dccfd6caf9bb48aed6291b575e2d15657b5f404e0adf1839a53",
-      "size": 28329
+      "sha256": "67ed3b4fece62009e0937435a4b7303fe4e481c96a75af51dffc989269c9332a",
+      "size": 28324
     },
     {
       "path": "app/version.py",
-      "sha256": "69c58bd3c469033ec816b981fe152909ab76e9e222931503122cf06ae3f9d995",
+      "sha256": "c2988e48d57b44a0bb5467dc8a1a9083f60504e468f5407789b3486eba417ddc",
       "size": 2416
     },
     {
@@ -213,10 +213,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "对外显示名改为「车干的检测工具」（原名：银狐进程监视器）：\n1. 界面标题 / 顶栏品牌 / 窗口标题 / 启动页 / 托盘提示 / 系统通知标题全部改名，英文副标精简为 SILVERFOX SENTINEL。\n2. 导出 HTML 报告标题、页脚、文件名同步更新；README 标题更新并标注原名。\n3. 仓库名、数据目录、ETW 会话名、更新源等内部标识不变，老用户升级无需迁移数据。",
-  "published_at": "2026-12-16T13:49:52Z",
+  "notes": "GitHub 仓库更名为 chegan-detection-tool，自动更新源同步迁移：\n1. 更新器改从新仓库地址拉取清单与文件（仍为内置公钥验签 + SHA-256 校验）。\n2. 旧版客户端可直接收到本版本并自动切换到新更新源（旧仓库地址跳转仍有效）。\n3. 数据目录、ETW 会话名等内部标识不变。",
+  "published_at": "2026-12-16T15:29:16Z",
   "schema": 1,
-  "sig_v2": "iEe5/cmniQnYt8E8O6DghlgbmxYUpOhkZ5DrKoHEIuigk5qakZR+uCs5C2WyT5acsENYXL0UBOABWqV5JiJlCw==",
-  "tag": "v2026.12.16.20",
-  "version": "2026.12.16.20"
+  "sig_v2": "xDQRpU0rmsROwZ5b6HstSc77UFwthldyJaJ22rOfMZWoSzFecoMhuFmCxRw6PutPNkAvMwM3/MDSJb/kYdO7Dw==",
+  "tag": "v2026.12.16.21",
+  "version": "2026.12.16.21"
 }

@@ -1,6 +1,6 @@
 # 车干的检测工具 · SilverFox Sentinel
 
-> 2026-12-16 起对外显示名改为「车干的检测工具」（原「银狐进程监视器」）；仓库名、数据目录、ETW 会话名与更新源保持不变。
+> 2026-12-16 起对外显示名改为「车干的检测工具」（原「银狐进程监视器」）。v2026.12.16.21 起仓库更名为 `chegan-detection-tool`，自动更新源同步迁移；数据目录（SilverFoxSentinel）与 ETW 会话名保持不变。
 
 > 一个面向 Windows 的**桌面级进程行为监视工具**，用于发现银狐（SilverFox）木马及其变种的落地痕迹。
 >
@@ -65,8 +65,8 @@ C2 要活着就必须周期性回连，而"周期性"在时间序列上留下的
 下载：在 Tags 页点对应版本 → `zip` / `tar.gz`，或用 git：
 
 ```
-git clone https://github.com/wwwwwwwwwwwwwwy/silverfox-process-sentinel.git
-cd silverfox-process-sentinel
+git clone https://github.com/wwwwwwwwwwwwwwy/chegan-detection-tool.git
+cd chegan-detection-tool
 ```
 
 **更新本机已有的副本**：本仓库自带一个副本管理器，
@@ -1189,7 +1189,7 @@ taskkill /pid 1234 /f /t      ← 任何程序收尾时清理自己拉起的子�
 ## 七、文件结构
 
 ```
-silverfox-process-sentinel/
+chegan-detection-tool/
 ├── 启动银狐监视器.bat          # 一键启动（无控制台）
 ├── 调试启动（显示日志）.bat     # 带日志启动，排查用
 ├── 停止监视器.bat              # 停止运行中的实例

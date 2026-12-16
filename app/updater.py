@@ -32,7 +32,7 @@ import iocs
 import paths
 import version
 
-REPO = "wwwwwwwwwwwwwwy/silverfox-process-sentinel"
+REPO = "wwwwwwwwwwwwwwy/chegan-detection-tool"
 RAW_BASES = (
     "https://raw.githubusercontent.com/" + REPO + "/{ref}/{path}",
     # jsDelivr 只作备用传输通道：内容同样必须通过内置公钥验签 + SHA-256 校验

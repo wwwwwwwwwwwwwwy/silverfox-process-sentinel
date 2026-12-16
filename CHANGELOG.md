@@ -15,6 +15,15 @@
 
 ---
 
+## v2026.12.16.21（2026-12-16）
+
+### GitHub 仓库更名为 chegan-detection-tool，自动更新源同步迁移
+- 仓库 `wwwwwwwwwwwwwwy/silverfox-process-sentinel` 改名为 `wwwwwwwwwwwwwwy/chegan-detection-tool`（GitHub 仓库名只接受 ASCII 字母/数字/`-`/`_`/`.`，不能直接用中文「车干的检测工具」，所以用拼音 slug；仓库说明与 README 标题显示为「车干的检测工具」）。
+- `app/updater.py` 的 `REPO` 常量改为新仓库：更新清单与文件改从 `raw.githubusercontent.com/wwwwwwwwwwwwwwy/chegan-detection-tool`、`cdn.jsdelivr.net/gh/wwwwwwwwwwwwwwy/chegan-detection-tool` 拉取；仍走内置公钥验签 + SHA-256 校验，安全校验未放宽。
+- 旧版客户端兼容：GitHub 对改名仓库的旧地址保留跳转，旧 raw / 旧 jsDelivr 路径实测仍能取到仓库内容；老版本收到 v2026.12.16.21 更新并安装后，更新源自动切换到新仓库。若以后旧地址跳转失效，可用冻结的旧名桥接仓库或手动更新一次新版 zip。
+- README 的 clone 地址、目录结构与顶部说明同步更新；数据目录（SilverFoxSentinel）、ETW 会话名、防火墙规则前缀等内部标识不变。
+- 版本 v2026.12.16.21；更新清单仍为 42 个文件。
+
 ## v2026.12.16.20（2026-12-16）
 
 ### 对外显示名改为「车干的检测工具」
