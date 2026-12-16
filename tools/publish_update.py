@@ -168,10 +168,21 @@ def main() -> int:
         "notes": args.notes.replace("\\n", "\n").strip()[:2000],
         "files": entries,
     }
-    raw = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
+    # ① 新格式：内嵌签名 sig_v2，客户端只下载 update.json 一个文件即可验签，
+    #    避免 update.json 与 update.sig 两个 URL 缓存不同步导致误报签名失败。
+    core = json.dumps(manifest, ensure_ascii=False, sort_keys=True,
+                      separators=(",", ":")).encode("utf-8")
+    sig_v2 = base64.b64encode(ed25519.sign(seed, core)).decode("ascii")
+    if not ed25519.verify(bytes.fromhex(embedded_pub), core, base64.b64decode(sig_v2)):
+        print("错误：内嵌签名自检失败")
+        return 4
+    full = dict(manifest)
+    full["sig_v2"] = sig_v2
+    raw = (json.dumps(full, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
+    # ② 兼容旧客户端：update.sig 对最终 update.json 原始字节签名
     sig = ed25519.sign(seed, raw)
     if not ed25519.verify(bytes.fromhex(embedded_pub), raw, sig):
-        print("错误：签名自检失败")
+        print("错误：兼容签名自检失败")
         return 4
     out_json = os.path.join(root, "update.json")
     out_sig = os.path.join(root, "update.sig")

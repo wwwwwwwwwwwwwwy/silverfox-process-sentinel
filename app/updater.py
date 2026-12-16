@@ -136,26 +136,65 @@ def _parse_version_py(data: bytes) -> str:
     return m.group(1) if m else ""
 
 
-def validate_manifest(raw: bytes, sig_data: bytes) -> dict:
-    """先验签，再校验清单内容；任何不合法都抛 UpdateError。"""
-    try:
-        sig = base64.b64decode(sig_data.strip(), validate=True)
-    except Exception:
-        raise UpdateError("更新签名格式错误")
+def _canonical_bytes(obj) -> bytes:
+    """规范化 JSON 字节：发布脚本与客户端共用同一份算法（与 update.json 排版无关）。"""
+    return json.dumps(obj, ensure_ascii=False, sort_keys=True,
+                      separators=(",", ":")).encode("utf-8")
+
+
+def _verify_sig(sig: bytes, msg: bytes) -> None:
     if len(sig) != 64:
         raise UpdateError("更新签名长度错误")
     try:
         pub = bytes.fromhex(PUBKEY_HEX)
-        if not ed25519.verify(pub, raw, sig):
+        if not ed25519.verify(pub, msg, sig):
             raise UpdateError("更新清单签名校验失败，已拒绝更新")
     except UpdateError:
         raise
     except Exception:
         raise UpdateError("更新清单签名校验失败，已拒绝更新")
+
+
+def validate_manifest(raw: bytes, sig_data: bytes) -> dict:
+    """旧格式（update.json + 独立 update.sig）：先验签，再校验清单内容。"""
+    try:
+        sig = base64.b64decode(sig_data.strip(), validate=True)
+    except Exception:
+        raise UpdateError("更新签名格式错误")
+    _verify_sig(sig, raw)
     try:
         m = json.loads(raw.decode("utf-8"))
     except Exception:
         raise UpdateError("更新清单不是合法 JSON")
+    return _manifest_from_obj(m)
+
+
+def validate_embedded_manifest(raw: bytes) -> dict:
+    """新格式：签名内嵌在 update.json 的 sig_v2 字段里（只下载一个文件，原子验签）。
+
+    验签内容是不含 sig_v2 的规范化 JSON；GitHub/CDN 缓存整个 update.json 原文，
+    不会出现清单与单独签名文件缓存不同步的问题。
+    """
+    try:
+        obj = json.loads(raw.decode("utf-8"))
+    except Exception:
+        raise UpdateError("更新清单不是合法 JSON")
+    if not isinstance(obj, dict):
+        raise UpdateError("更新清单格式不支持")
+    sig_b64 = obj.get("sig_v2")
+    if not isinstance(sig_b64, str) or not sig_b64.strip():
+        raise UpdateError("更新清单缺少内嵌签名")
+    try:
+        sig = base64.b64decode(sig_b64.strip(), validate=True)
+    except Exception:
+        raise UpdateError("更新签名格式错误")
+    core = dict(obj)
+    core.pop("sig_v2", None)
+    _verify_sig(sig, _canonical_bytes(core))
+    return _manifest_from_obj(core)
+
+
+def _manifest_from_obj(m) -> dict:
     if not isinstance(m, dict) or m.get("schema") != 1:
         raise UpdateError("更新清单格式不支持")
     ver = m.get("version")
@@ -233,19 +272,36 @@ def _http_get(tpl: str, ref: str, rel: str, max_bytes: int,
 
 
 def fetch_verified_manifest(timeout: float = HTTP_TIMEOUT):
-    """从固定仓库拉取 update.json + update.sig 并验签；返回 (manifest, base, raw, sig)。"""
-    last = None
+    """从固定仓库拉取 update.json 并验签；返回 (manifest, base, raw, sig)。
+
+    优先使用内嵌签名 sig_v2（单文件原子验签，避免 update.json/update.sig 缓存不同步）；
+    没有 sig_v2 的旧格式则回退下载 update.sig 做兼容验证。
+    """
+    errors = []
     for base in RAW_BASES:
         try:
             raw = _http_get(base, "main", "update.json", MAX_MANIFEST_BYTES,
                             timeout=timeout, bust=True)
+            try:
+                obj = json.loads(raw.decode("utf-8"))
+            except Exception:
+                raise UpdateError("更新清单不是合法 JSON")
+            if isinstance(obj, dict) and obj.get("sig_v2"):
+                m = validate_embedded_manifest(raw)
+                return m, base, raw, b""
             sig = _http_get(base, "main", "update.sig", MAX_SIG_BYTES,
                             timeout=timeout, bust=True)
             m = validate_manifest(raw, sig)
             return m, base, raw, sig
         except Exception as e:
-            last = e
+            errors.append(e)
             continue
+    verify_errs = [e for e in errors
+                   if isinstance(e, UpdateError) and
+                   ("签名" in str(e) or "清单" in str(e) or "签名" in str(e))]
+    if verify_errs:
+        raise UpdateError(_short_err(verify_errs[-1]))
+    last = errors[-1] if errors else None
     raise UpdateError("无法连接更新源：%s" % _short_err(last) if last else "无法连接更新源")
 
 
