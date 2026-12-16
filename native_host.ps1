@@ -23,7 +23,7 @@ html,body{margin:0;height:100%;background:#f5f7fb;font-family:"Microsoft YaHei U
 .spin{width:26px;height:26px;border:3px solid #d9e0ee;border-top-color:#2563eb;border-radius:50%;animation:r .9s linear infinite}
 @keyframes r{to{transform:rotate(360deg)}}
 h1{font-size:16px;font-weight:600;margin:6px 0 0}p{font-size:13px;color:#6b7280;margin:0}
-</style></head><body><div class="box"><div class="spin"></div><h1>正在启动服务…</h1><p>银狐进程监视器正在启动后台服务，通常几秒钟就好</p></div></body></html>
+</style></head><body><div class="box"><div class="spin"></div><h1>正在启动服务…</h1><p>车干的检测工具正在启动后台服务，通常几秒钟就好</p></div></body></html>
 '@
 
 function Test-ServicePort {
@@ -44,7 +44,7 @@ function Test-ServicePort {
 
 [System.Windows.Forms.Application]::EnableVisualStyles()
 $script:form = New-Object System.Windows.Forms.Form
-$script:form.Text = '银狐进程监视器'
+$script:form.Text = '车干的检测工具'
 $script:form.Width = 1520
 $script:form.Height = 960
 $script:form.StartPosition = 'Manual'

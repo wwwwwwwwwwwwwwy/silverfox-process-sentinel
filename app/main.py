@@ -171,8 +171,8 @@ def main():
 
     import argparse
     ap = argparse.ArgumentParser(
-        prog="银狐进程监视器",
-        description="银狐（SilverFox）木马进程行为监视器")
+        prog="车干的检测工具",
+        description="车干的检测工具 — 银狐（SilverFox）等白加黑远控木马的本机行为监测")
     ap.add_argument("--port", type=int, default=None,
                     help="指定监听端口（默认在 8787-8816 中自动选择空闲端口）")
     ap.add_argument("--host", default="127.0.0.1",
@@ -327,7 +327,7 @@ def main():
         token_file = ""
 
     print("=" * 62)
-    print("  银狐进程监视器  SilverFox Process Sentinel")
+    print("  车干的检测工具  SilverFox Sentinel")
     print("=" * 62)
     print(f"  界面地址 : {url}")
     print(f"  监听范围 : {args.host}（{'仅本机可访问' if args.host.startswith('127.') else '⚠ 已开放给其他机器'}）")
@@ -408,7 +408,7 @@ def _notify_loop(m):
                     if lv in ("critical", "high") and \
                             not settings.muted(a.get("name") or ""):
                         tray.notify(
-                            "银狐监视器 · " + ("严重" if lv == "critical" else "高危"),
+                            "车干的检测工具 · " + ("严重" if lv == "critical" else "高危"),
                             f"{a.get('name', '')}  {a.get('title', '')}", lv)
                 if len(seen) > 800:
                     seen.clear()

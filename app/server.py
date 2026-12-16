@@ -3125,7 +3125,7 @@ def build_report_html(st: dict) -> str:
     ts = time.strftime("%Y%m%d-%H%M%S")
     html = f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
-<title>银狐进程排查报告 {ts}</title>
+<title>车干的检测工具 · 主机排查报告 {ts}</title>
 <style>
  body{{background:#0b1220;color:#dbe6f3;font:14px/1.7 "Microsoft YaHei",system-ui,sans-serif;
    margin:0;padding:32px 40px}}
@@ -3213,7 +3213,7 @@ hosts 文件改动、注册表启动项与 Defender 排除项、以及磁盘上�
 <h2>五、高危项详情与处置建议 —— {b['need_action']} 项</h2>
 {''.join(detail_blocks) or '<p>无严重 / 高危项。</p>'}
 
-<footer>本报告由「银狐进程监视器」自动生成。检测规则依据 CNCERT/天融信、FreeBuf、火绒安全实验室、
+<footer>本报告由「车干的检测工具」（原名：银狐进程监视器）自动生成。检测规则依据 CNCERT/天融信、FreeBuf、火绒安全实验室、
 先知社区等公开技术报告编制；IOC 会随木马迭代失效，请定期更新。<br>
 本工具为行为检测辅助工具，无法覆盖纯内存执行、内核级隐藏等场景，不能替代专业 EDR 与杀毒软件。
 网络章节的规律性判定基于本机连接表与 TCP 统计计数器，<b>不抓包、不解密、不发起任何网络请求</b>。</footer>
@@ -3224,7 +3224,7 @@ hosts 文件改动、注册表启动项与 Defender 排除项、以及磁盘上�
 def export_report(m: Monitor) -> str:
     os.makedirs(REPORT_DIR, exist_ok=True)
     ts = time.strftime("%Y%m%d-%H%M%S")
-    path = os.path.join(REPORT_DIR, f"银狐排查报告-{ts}.html")
+    path = os.path.join(REPORT_DIR, f"车干的检测工具-排查报告-{ts}.html")
     html = build_report_html(m.state())
     with open(path, "w", encoding="utf-8") as f:
         f.write(html)
@@ -3427,7 +3427,7 @@ def serve(host: str = "127.0.0.1", port: int = 8787,
 def main():
     srv, m = serve()
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
-    print(f"[银狐进程监视器] 服务已启动：{url}")
+    print(f"[车干的检测工具] 服务已启动：{url}")
     webbrowser.open(url)
     try:
         srv.serve_forever()

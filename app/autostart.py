@@ -74,7 +74,7 @@ def enable() -> tuple[bool, str]:
         "$s.WorkingDirectory=" + q(paths.PROGRAM_DIR) + ";"
         "$s.IconLocation=" + q(ICON) + ";"
         "$s.WindowStyle=1;"
-        "$s.Description='SilverFox Process Sentinel';"
+        "$s.Description='车干的检测工具';"
         "$s.Save()"
     )
     ok, msg = _ps(script)

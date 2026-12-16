@@ -140,7 +140,7 @@ def _webview2_runtime_installed() -> bool:
 
 
 def _app_windows(pid: int = 0):
-    """当前可见的本程序窗口（标题含“银狐进程监视器”）；pid>0 时只找该进程的。"""
+    """当前可见的本程序窗口（标题含“车干的检测工具”或旧名“银狐进程监视器”）；pid>0 时只找该进程的。"""
     out = []
     try:
         from ctypes import wintypes
@@ -156,7 +156,7 @@ def _app_windows(pid: int = 0):
                     return True
                 buf = ctypes.create_unicode_buffer(n + 1)
                 u.GetWindowTextW(hwnd, buf, n + 1)
-                if "银狐进程监视器" in buf.value:
+                if ("车干的检测工具" in buf.value) or ("银狐进程监视器" in buf.value):
                     wpid = wintypes.DWORD()
                     u.GetWindowThreadProcessId(hwnd, ctypes.byref(wpid))
                     if (not pid) or int(wpid.value) == int(pid):
@@ -171,7 +171,7 @@ def _app_windows(pid: int = 0):
     return out
 
 
-def _focus_window(title: str = "银狐进程监视器") -> bool:
+def _focus_window(title: str = "车干的检测工具") -> bool:
     """已经有窗口（原生宿主或老电脑的浏览器应用窗口）就把它叫到前面，不重复开。"""
     try:
         wins = _app_windows()

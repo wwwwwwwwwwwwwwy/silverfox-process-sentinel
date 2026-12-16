@@ -180,7 +180,7 @@ class Tray:
             nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
             nid.uCallbackMessage = WM_TRAY
             nid.hIcon = self.hicon
-            nid.szTip = "银狐进程监视器 · 正在监控"
+            nid.szTip = "车干的检测工具 · 正在监控"
             self.nid = nid
             shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid))
             self._ready.set()

@@ -50,7 +50,7 @@ const LANGS = {
   pro: {
     lang_name: '专业用语',
     lang_switch: '切换为专业用语版',
-    app_name: '银狐进程监视器',
+    app_name: '车干的检测工具',
     btn_scan: '立即重扫', btn_export: '导出报告',
     pill_init: '初始化', pill_admin_ok: '管理员权限',
     pill_admin_no: '普通权限运行中', pill_admin_check: '权限检测中',
@@ -252,7 +252,7 @@ const LANGS = {
   plain: {
     lang_name: '大白话',
     lang_switch: '切换为大白话版',
-    app_name: '银狐木马监视器',
+    app_name: '车干的检测工具',
     btn_scan: '重新检查', btn_export: '导出报告',
     pill_init: '正在启动', pill_admin_ok: '权限完整',
     pill_admin_no: '普通权限运行中', pill_admin_check: '正在检查权限',

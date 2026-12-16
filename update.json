@@ -7,8 +7,8 @@
     },
     {
       "path": "app/autostart.py",
-      "sha256": "4d59545a8dde2694bb91d84937456b50282c7653a99e955bf18ceeab6ef867a7",
-      "size": 2906
+      "sha256": "79eccb11e7a0bba191a1f2e5a53b47ca7cd1b1fce7e30052973d0631f3fb7915",
+      "size": 2901
     },
     {
       "path": "app/collector.py",
@@ -57,8 +57,8 @@
     },
     {
       "path": "app/main.py",
-      "sha256": "f2f3a18d5da140ead9f834475765f4a9161d324eda15eb3421902d703adbda4b",
-      "size": 18542
+      "sha256": "fe40b4b0daee2950331f44769e1b934ae60a78778735e10ad26d9168ce89b499",
+      "size": 18584
     },
     {
       "path": "app/memscan.py",
@@ -92,8 +92,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "f0474dbd796b1eeef11843bcc1c47c5ed3a35b6892c6a7c6acd16df6ca05119d",
-      "size": 181862
+      "sha256": "04ac699517bc1116bf98580128a7a93168b1c46372dd4930aa2c241b63dc173b",
+      "size": 181933
     },
     {
       "path": "app/settings.py",
@@ -102,7 +102,7 @@
     },
     {
       "path": "app/tray.py",
-      "sha256": "94f19f778bced44474e4de11ffcf144b138a2e04ce277f5e1f9bbbac3f462b3f",
+      "sha256": "b9e624581bc53185017cefa7612ea307a6f485e8c6bd79dab66fac6f98cbde0e",
       "size": 9885
     },
     {
@@ -117,7 +117,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "29d089c35f65c5aee6eb336cd662f20622a365c420853415a2e371659aa395ab",
+      "sha256": "69c58bd3c469033ec816b981fe152909ab76e9e222931503122cf06ae3f9d995",
       "size": 2416
     },
     {
@@ -127,7 +127,7 @@
     },
     {
       "path": "app/web/app.js",
-      "sha256": "9588409993a0bf2a017476f05104b15bb7c13eb36dac8d2ee40b47bd92f994d2",
+      "sha256": "622c429591d0c30c940fb6711dee9de87a12382a762fa9f051966f93cf087581",
       "size": 137030
     },
     {
@@ -167,8 +167,8 @@
     },
     {
       "path": "app/web/index.html",
-      "sha256": "7ac3432edda8954a3d30fb7383535daa8aa6f301a80a282995ad5f4054677098",
-      "size": 22974
+      "sha256": "ae706c19c9d72c9f514bec0711d4271a9f12c56a2556c0a453ca87dd67fdd428",
+      "size": 22961
     },
     {
       "path": "app/web/style.css",
@@ -192,12 +192,12 @@
     },
     {
       "path": "launcher.pyw",
-      "sha256": "fd7b1e7d756c6c33eda7ad70063ab895a9724ee88eeffb88b3875fe2fe971bbc",
-      "size": 13200
+      "sha256": "bb6cd57e77a6c7e749736c99f366654d1199f2243e14c180c4b713ff95325a9d",
+      "size": 13280
     },
     {
       "path": "native_host.ps1",
-      "sha256": "ed7e38f80e270fe634ef1ff31a6d1c24689a268dfa1902ce5ca4b73084a5751d",
+      "sha256": "4759d118303f1bf0a4c7f5e4e1ed858825a8b391fc570e2bb1e8b369774dae11",
       "size": 6201
     },
     {
@@ -213,10 +213,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "界面统一层（theme.css）：统一间距与圆角标尺（卡片 12px / 控件 8px / 徽章 6px / 浮层 14px）、去掉渐变光斑与虹彩描边、去嵌套边框、用间距与浅底卡片拉开层级、降噪（正常态徽章去色块、告警去竖线）、KPI 与表格更紧凑。\n按尼尔森 10 准则：表头排序方向指示（aria-sort）、页签 aria-current、弹层 Esc/遮罩关闭、危险操作确认、说明卡弱化。\n设置页超级敏感模式说明压缩为 3 行，修复「已启用」按钮被挤成竖排。",
-  "published_at": "2026-12-16T13:19:58Z",
+  "notes": "对外显示名改为「车干的检测工具」（原名：银狐进程监视器）：\n1. 界面标题 / 顶栏品牌 / 窗口标题 / 启动页 / 托盘提示 / 系统通知标题全部改名，英文副标精简为 SILVERFOX SENTINEL。\n2. 导出 HTML 报告标题、页脚、文件名同步更新；README 标题更新并标注原名。\n3. 仓库名、数据目录、ETW 会话名、更新源等内部标识不变，老用户升级无需迁移数据。",
+  "published_at": "2026-12-16T13:49:52Z",
   "schema": 1,
-  "sig_v2": "6wapHSWwNoerykOf2qdeAe4lwGEFi9mjnb4gz92eGpy3Y4WM1zMLn/5GSMoy4lYzEWfFLv4YCLkg9ARokUo/Dw==",
-  "tag": "v2026.12.16.19",
-  "version": "2026.12.16.19"
+  "sig_v2": "iEe5/cmniQnYt8E8O6DghlgbmxYUpOhkZ5DrKoHEIuigk5qakZR+uCs5C2WyT5acsENYXL0UBOABWqV5JiJlCw==",
+  "tag": "v2026.12.16.20",
+  "version": "2026.12.16.20"
 }
