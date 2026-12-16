@@ -551,6 +551,8 @@ class Monitor:
             # 正规软件常有 3 个以上这类线程（只算 info 提示）；而真正的远程线程注入
             # 通常只有 1~2 个线程。用全量计数避免把前者误报成「留意」。
             quick = self._quick_pid_threads(pid)
+            if quick is None:
+                return          # 打不开/枚举失败：无依据，不判定
             with self.lock:
                 proc = next((p for p in self.procs if p["pid"] == pid), None)
                 stub = False
@@ -581,9 +583,12 @@ class Monitor:
                 fact = self.mem_facts.setdefault(key, {})
                 lst = fact.setdefault("threads_outside", [])
                 before = {(x.get("tid"), x.get("addr")) for x in lst}
-                items = list(quick) if quick else [item]
-                if quick and not any(x.get("addr") == addr and x.get("tid") == tid for x in items):
-                    items.append(item)
+                items = list(quick)
+                if not any(x.get("addr") == addr and x.get("tid") == tid for x in items):
+                    if item.get("protect", -1) >= 0:
+                        items.append(item)
+                if not items:
+                    return
                 added = 0
                 for x in items:
                     k = (x.get("tid"), x.get("addr"))

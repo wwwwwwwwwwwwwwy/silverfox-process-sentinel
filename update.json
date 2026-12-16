@@ -32,8 +32,8 @@
     },
     {
       "path": "app/etw.py",
-      "sha256": "f217e78fdf444f835ea27d403772e43743e4bbe2c38152ff135a9ce2d77a12c9",
-      "size": 26305
+      "sha256": "f5b0c7272cd6aa68b2b205651d1cec8620398884e2d6a41e9e103f1ed92c177b",
+      "size": 26849
     },
     {
       "path": "app/fastwatch.py",
@@ -87,8 +87,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "0eec1cfd0a487dcdcdeb1d6df8ae694f701c587a67840a832fe9a2215f81d388",
-      "size": 173543
+      "sha256": "641c59be7392e931c0c21a26fd894e0da71a73aa34d75f939d004a3dd129f7ef",
+      "size": 173737
     },
     {
       "path": "app/settings.py",
@@ -112,7 +112,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "3e9c6df5ad67ae708471e4a5fd239f33d3ec96258326d4905f7ad8d7b007a126",
+      "sha256": "7ce87baa2f4f0836bc8a32586c0b232eb3194fa16b34d366f177ece7858f8cc8",
       "size": 2416
     },
     {
@@ -203,10 +203,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "新增增强检测（管理员权限）：\n1. ETW 内核事件实时监控：短命进程（含完整镜像路径）、线程注入（Win32StartAddr 不在模块内）、可写目录 DLL 加载。\n2. 用户态内存/线程注入扫描：非镜像线程 P032、私有内存 PE 映像 P033，普通权限也能用。\n3. 持久化检测补齐：WMI 事件订阅 R007、COM 劫持 R008（已修正正规软件用户级 COM 注册误报）、BITS 通知命令 R009。\n4. 网络心跳支持有界随机抖动（jitter）检测。\n5. 设置新增「增强检测」卡片，一键 UAC 提权开启；修复 psutil open_files 原生线程风暴。",
-  "published_at": "2026-12-16T06:12:18Z",
+  "notes": "新增增强检测（管理员权限）：\n1. ETW 内核事件实时监控：短命进程（含完整镜像路径）、线程注入（Win32StartAddr 不在模块内）、可写目录 DLL 加载。\n2. 用户态内存/线程注入扫描：非镜像线程 P032、私有内存 PE 映像 P033，普通权限也能用。\n3. 持久化检测补齐：WMI 事件订阅 R007、COM 劫持 R008（已修正正规软件用户级 COM 注册误报）、BITS 通知命令 R009。\n4. 网络心跳支持有界随机抖动（jitter）检测。\n5. 设置新增「增强检测」卡片，一键 UAC 提权开启；修复 psutil open_files 原生线程风暴与 ETW 启动瞬间线程判定竞态误报。",
+  "published_at": "2026-12-16T06:19:22Z",
   "schema": 1,
-  "sig_v2": "3ax/rLrjymUoxyhqaJ0k8pmHXNdNPHwGJP/Q0Y+Kz1o7/6ZPRlbKoW95jt5zNsnEcj2r31K5T9ilv0pgN96hBw==",
-  "tag": "v2026.12.16.14",
-  "version": "2026.12.16.14"
+  "sig_v2": "hQEepTdpie7uOTn9BppFYIVfIMexzK2nLghFnN5gOF+jY7nS8fVY4667OB6ReUP4h80eb6QUEQ/RsDE+uDjBCQ==",
+  "tag": "v2026.12.16.15",
+  "version": "2026.12.16.15"
 }

@@ -277,7 +277,8 @@ class EtwMonitor:
         self._stats = {"events": 0, "process_events": 0, "thread_events": 0,
                        "image_events": 0, "suspicious_threads": 0, "image_alerts": 0,
                        "cb_errors": 0, "dropped": 0}
-        self._mods = {}               # pid -> {base: size}
+        self._mods = {}               # pid -> {base: size}（ImageLoad 事件也会更新）
+        self._mods_full = {}          # pid -> 最近一次 API 枚举到的完整模块表
         self._mods_ts = {}            # pid -> last API refresh time
         self._mods_denied = set()
         self._last_error = ""
@@ -357,13 +358,17 @@ class EtwMonitor:
 
     # ------------------------------------------------------------ 模块范围缓存
     def _refresh_mods(self, pid: int):
+        """向系统枚举一次完整模块表（覆盖/补齐 ImageLoad 事件缓存）。
+
+        返回 None 表示进程打不开或枚举失败 —— 调用方必须放弃本次判定，不能拿不完整的
+        事件缓存去定罪（新进程启动瞬间缓存可能只有 exe，主线程却在 ntdll 里）。
+        """
         now = time.time()
         if pid in self._mods_denied:
             return None
         last = self._mods_ts.get(pid, 0.0)
-        if now - last < 1.5 and pid in self._mods:
-            return self._mods.get(pid)
-        self._mods_ts[pid] = now
+        if now - last < 0.3:
+            return self._mods_full.get(pid)
         h = memscan.k32.OpenProcess(memscan.PROCESS_QUERY_INFORMATION | memscan.PROCESS_VM_READ,
                                     False, pid)
         if not h:
@@ -380,7 +385,9 @@ class EtwMonitor:
             self._mods_denied.add(pid)
             return None
         d = {b: (e - b) for b, e in mods}
-        self._mods[pid] = d
+        self._mods_full[pid] = d
+        self._mods_ts[pid] = now
+        self._mods[pid] = dict(d)
         return d
 
     @staticmethod
@@ -408,6 +415,7 @@ class EtwMonitor:
                 if kind == "process_start":
                     _, pid, ppid, img, cmdline = ev
                     self._mods.pop(pid, None)
+                    self._mods_full.pop(pid, None)
                     self._mods_ts.pop(pid, None)
                     self._mods_denied.discard(pid)
                     if self.on_process:
@@ -415,6 +423,7 @@ class EtwMonitor:
                 elif kind == "process_end":
                     pid = ev[1]
                     self._mods.pop(pid, None)
+                    self._mods_full.pop(pid, None)
                     self._mods_ts.pop(pid, None)
                     self._mods_denied.discard(pid)
                 elif kind == "image_load":
@@ -438,38 +447,39 @@ class EtwMonitor:
                     if pid in self._mods_denied:
                         continue
                     mods = self._mods.get(pid)
-                    if mods is None:
-                        mods = self._refresh_mods(pid)
-                        if mods is None:
-                            continue
-                    if self._in_mod(addr, mods):
+                    if mods and self._in_mod(addr, mods):
                         continue
-                    # 不在缓存里 → 向系统重新枚举一次模块（避免缓存滞后误报）
-                    mods2 = self._refresh_mods(pid) or mods
-                    if self._in_mod(addr, mods2):
+                    # 不在缓存里 → 用 API 的**完整模块表**复核；枚举失败就放弃（绝不凭不完整缓存定罪）
+                    fresh = self._refresh_mods(pid)
+                    if not fresh:
                         continue
-                    region = {"protect": -1, "protect_zh": "未知", "executable": False,
-                              "private": False, "base": 0, "size": 0}
+                    if self._in_mod(addr, fresh):
+                        continue
+                    # 必须拿到有效的内存区域，且区域是可执行/已提交的私有内存才报警
                     h = memscan.k32.OpenProcess(
                         memscan.PROCESS_QUERY_INFORMATION | memscan.PROCESS_VM_READ, False, pid)
-                    if h:
+                    if not h:
+                        continue
+                    try:
+                        mbi = memscan._vq(h, addr)
+                    finally:
                         try:
-                            mbi = memscan._vq(h, addr)
-                            if mbi is not None:
-                                prot = int(mbi.Protect) & 0xFF
-                                region = {
-                                    "protect": prot,
-                                    "protect_zh": memscan.PROT_ZH.get(prot, hex(prot)),
-                                    "executable": prot in memscan.EXEC_PROTECTS,
-                                    "private": int(mbi.Type) == memscan.MEM_PRIVATE,
-                                    "base": int(mbi.BaseAddress),
-                                    "size": int(mbi.RegionSize),
-                                }
-                        finally:
-                            try:
-                                memscan.k32.CloseHandle(h)
-                            except Exception:
-                                pass
+                            memscan.k32.CloseHandle(h)
+                        except Exception:
+                            pass
+                    if mbi is None or int(mbi.State) != memscan.MEM_COMMIT:
+                        continue
+                    prot = int(mbi.Protect) & 0xFF
+                    if prot not in memscan.EXEC_PROTECTS or (int(mbi.Protect) & memscan.PAGE_GUARD):
+                        continue
+                    region = {
+                        "protect": prot,
+                        "protect_zh": memscan.PROT_ZH.get(prot, hex(prot)),
+                        "executable": True,
+                        "private": int(mbi.Type) == memscan.MEM_PRIVATE,
+                        "base": int(mbi.BaseAddress),
+                        "size": int(mbi.RegionSize),
+                    }
                     self._stats["suspicious_threads"] += 1
                     if self.on_thread:
                         self.on_thread(pid, tid, addr, region)
