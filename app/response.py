@@ -8,8 +8,12 @@
   2. 关闭蓝牙（禁用蓝牙无线电与协议设备 + 蓝牙网卡）；
   3. 强制拉起 Windows 防火墙（确保 BFE / MpsSvc 服务运行、开启全部配置文件、
      对异常远端 IP 追加一条出站阻止规则）；
-  4. 调起 Microsoft Defender：尝试确保实时保护开启、启动快速查杀（MpCmdRun.exe -Scan -ScanType 1），
-     并打开 Windows 安全中心「病毒和威胁防护」页面。
+  4. 强制打开全部 Microsoft Defender 安全防护（不弹窗、不开界面）：
+     拉起 WinDefend / WdNisSvc / SecurityHealthService / wscv 服务，重新打开实时保护、行为监控、
+     IOAV、脚本扫描、BlockAtFirstSeen、压缩包/邮件/可移动盘扫描、云保护（MAPS）、PUA 防护；
+     清除 Defender 全部排除项（路径/进程/扩展名/IP）；启动快速查杀（MpCmdRun.exe -Scan -ScanType 1）。
+  5. 强制清除所有白名单：本工具的「已知项」白名单（whitelist.json）与「开发者白名单」（dev_trust.json）
+     全部清空。
 
 安全设计：
   · 一次处置只执行一次（状态落盘 response.json，执行中/已隔离期间不会重复触发）；
@@ -229,27 +233,81 @@ _DEFENDER_SCRIPT = r"""
 $plan = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:SF_RESP_PLAN)) | ConvertFrom-Json
 $res = [ordered]@{
   ok=$false; service=$false; antivirus=$false; realtime=$false;
-  tried_enable=$false; enable_ok=$false; scan_exe=[string]$plan.scanExe; scan_started=$false; error=''
+  services=@(); preferences=@();
+  exclusions_removed=[ordered]@{ paths=@(); processes=@(); extensions=@(); ips=@() };
+  exclusions_remaining=[ordered]@{ paths=0; processes=0; extensions=0; ips=0 };
+  scan_exe=[string]$plan.scanExe; scan_started=$false; error=''
 }
+# 1) 拉起所有安全相关服务（静默，无弹窗；受保护服务已运行时不需要改启动类型）
+foreach ($svc in @('WinDefend', 'WdNisSvc', 'SecurityHealthService', 'wscsvc')) {
+  $r = [ordered]@{ name=[string]$svc; ok=$false; running=$false; startup_set=$false; error='' }
+  try {
+    $s = Get-Service -Name $svc -ErrorAction Stop
+    if ($s.Status -ne 'Running') { Start-Service -Name $svc -ErrorAction Stop }
+    $s2 = Get-Service -Name $svc -ErrorAction SilentlyContinue
+    $r.running = [bool]($s2 -and $s2.Status -eq 'Running')
+    $r.ok = $r.running
+    if (-not $r.running) { $r.error = 'not running' }
+  } catch { $r.error = [string]$_.Exception.Message }
+  try { Set-Service -Name $svc -StartupType Automatic -ErrorAction Stop; $r.startup_set = $true }
+  catch { if (-not $r.error) { $r.error = 'startup: ' + [string]$_.Exception.Message } }
+  $res.services += [pscustomobject]$r
+}
+# 2) 重新打开全部 Defender 防护开关（逐个设置，某个参数老系统不支持不影响其他）
+$prefs = [ordered]@{
+  DisableRealtimeMonitoring = $false
+  DisableBehaviorMonitoring = $false
+  DisableIOAVProtection = $false
+  DisableScriptScanning = $false
+  DisableBlockAtFirstSeen = $false
+  DisableArchiveScanning = $false
+  DisableEmailScanning = $false
+  DisableRemovableDriveScanning = $false
+  MAPSReporting = 2
+  PUAProtection = 1
+}
+foreach ($k in @($prefs.Keys)) {
+  $r = [ordered]@{ name=[string]$k; ok=$false; error='' }
+  try {
+    $h = @{}
+    $h[[string]$k] = $prefs[$k]
+    Set-MpPreference @h -ErrorAction Stop
+    $r.ok = $true
+  } catch { $r.error = [string]$_.Exception.Message }
+  $res.preferences += [pscustomobject]$r
+}
+# 3) 强制清除 Defender 全部排除项（木马的"白名单"）
+$mp = Get-MpPreference -ErrorAction SilentlyContinue
+foreach ($p in @($mp.ExclusionPath)) {
+  if ($p) { try { Remove-MpPreference -ExclusionPath ([string]$p) -ErrorAction Stop; $res.exclusions_removed.paths += [string]$p } catch {} }
+}
+foreach ($p in @($mp.ExclusionProcess)) {
+  if ($p) { try { Remove-MpPreference -ExclusionProcess ([string]$p) -ErrorAction Stop; $res.exclusions_removed.processes += [string]$p } catch {} }
+}
+foreach ($p in @($mp.ExclusionExtension)) {
+  if ($p) { try { Remove-MpPreference -ExclusionExtension ([string]$p) -ErrorAction Stop; $res.exclusions_removed.extensions += [string]$p } catch {} }
+}
+foreach ($p in @($mp.ExclusionIpAddress)) {
+  if ($p) { try { Remove-MpPreference -ExclusionIpAddress ([string]$p) -ErrorAction Stop; $res.exclusions_removed.ips += [string]$p } catch {} }
+}
+$mp2 = Get-MpPreference -ErrorAction SilentlyContinue
+$res.exclusions_remaining.paths = @($mp2.ExclusionPath | Where-Object { $_ }).Count
+$res.exclusions_remaining.processes = @($mp2.ExclusionProcess | Where-Object { $_ }).Count
+$res.exclusions_remaining.extensions = @($mp2.ExclusionExtension | Where-Object { $_ }).Count
+$res.exclusions_remaining.ips = @($mp2.ExclusionIpAddress | Where-Object { $_ }).Count
+# 4) 防护状态 + 启动快速查杀（静默后台）
 try {
   $st = Get-MpComputerStatus -ErrorAction Stop
   $res.service = [bool]$st.AMServiceEnabled
   $res.antivirus = [bool]$st.AntivirusEnabled
   $res.realtime = [bool]$st.RealTimeProtectionEnabled
-  if (-not $res.realtime) {
-    $res.tried_enable = $true
-    try {
-      Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction Stop
-      $res.enable_ok = $true
-    } catch { $res.error = 'enable realtime: ' + [string]$_.Exception.Message }
-  }
   if ($plan.scanExe -and (Test-Path -LiteralPath ([string]$plan.scanExe))) {
     Start-Process -FilePath ([string]$plan.scanExe) -ArgumentList @('-Scan', '-ScanType', '1') -WindowStyle Hidden -ErrorAction Stop
     $res.scan_started = $true
   }
-  $res.ok = [bool]$res.service
+  $res.ok = [bool]($res.service -or $res.antivirus)
 } catch { $res.error = [string]$_.Exception.Message }
-Write-Output ('##RES ' + (ConvertTo-Json -InputObject $res -Compress -Depth 5))
+Write-Output ('##RES ' + (ConvertTo-Json -InputObject $res -Compress -Depth 6))
 """
 
 _RESTORE_SCRIPT = r"""
@@ -305,16 +363,59 @@ Write-Output ('##RES ' + (ConvertTo-Json -InputObject $res -Compress -Depth 5))
 """
 
 
-def _open_windows_security() -> bool:
-    """ShellExecute 打开 Windows 安全中心 · 病毒和威胁防护（不依赖网络）。"""
-    if _dry_run():
-        return True
+def _count_entries(path: str) -> int:
     try:
-        r = ctypes.windll.shell32.ShellExecuteW(None, "open", "windowsdefender://threat",
-                                                None, None, 1)
-        return int(r) > 32
+        with open(path, "r", encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d, dict):
+            return len(d.get("entries") or [])
     except Exception:
-        return False
+        pass
+    return 0
+
+
+def _write_json_atomic(path: str, obj) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+
+
+def _clear_tool_whitelists(dry: bool = False) -> dict:
+    """强制清空本工具的全部白名单：已知项 whitelist.json + 开发者白名单 dev_trust.json。"""
+    out = {"ok": True, "known_removed": 0, "dev_removed": 0, "errors": []}
+    try:
+        import devtrust
+        import whitelist
+    except Exception as e:
+        out["ok"] = False
+        out["errors"].append("import: " + str(e)[:120])
+        return out
+    for label, path, count_key in (
+            ("known", getattr(whitelist, "WHITELIST_FILE", ""), "known_removed"),
+            ("dev", getattr(devtrust, "FILE", ""), "dev_removed")):
+        if not path:
+            continue
+        try:
+            out[count_key] = _count_entries(path)
+            if not dry:
+                _write_json_atomic(path, {"version": 1, "entries": []})
+        except Exception as e:
+            out["ok"] = False
+            out["errors"].append(label + ": " + str(e)[:120])
+    return out
+
+
+def _excl_count(d: dict) -> int:
+    n = 0
+    for key in ("paths", "processes", "extensions", "ips"):
+        try:
+            v = (d or {}).get(key) or []
+            n += len(v) if isinstance(v, list) else 0
+        except Exception:
+            pass
+    return n
 
 
 def _plan() -> dict | None:
@@ -363,6 +464,7 @@ def auto_respond(trigger: dict | None = None) -> dict:
                 "bluetooth": {"ok": False, "planned": [], "disabled": [], "failed": []},
                 "firewall": {"ok": False, "profiles": [], "rules": [], "errors": []},
                 "defender": {"ok": False, "scan_started": False, "ui_opened": False},
+                "whitelists": {"ok": False, "known_removed": 0, "dev_removed": 0},
             },
             "log": [],
             "last_error": "",
@@ -401,6 +503,8 @@ def auto_respond(trigger: dict | None = None) -> dict:
         _mutate(_set_plan)
 
         if dry:
+            wl_plan = _clear_tool_whitelists(dry=True)
+
             def _dry(s):
                 act = s["actions"]
                 act["adapters"].update({"ok": True, "disabled": adapters, "dry_run": True})
@@ -408,9 +512,16 @@ def auto_respond(trigger: dict | None = None) -> dict:
                 act["firewall"].update({"ok": True, "profiles": fw_profiles,
                                         "rules": [rule_name] if rule_name else [], "dry_run": True})
                 act["defender"].update({"ok": True, "scan_started": bool(scan_exe),
-                                        "ui_opened": True, "dry_run": True, "scan_exe": scan_exe})
-                _log(s, "DRY-RUN：计划断开网卡 %d 个、蓝牙设备 %d 个、防火墙配置 %d 个、Defender 查杀 %s" % (
-                    len(adapters), len(bts), len(fw_profiles), "是" if scan_exe else "否（未找到 MpCmdRun）"))
+                                        "ui_opened": False, "dry_run": True, "scan_exe": scan_exe,
+                                        "services": [], "preferences": [],
+                                        "exclusions_removed": {}, "exclusions_remaining": {},
+                                        "realtime": True})
+                act["whitelists"] = dict(wl_plan)
+                _log(s, "DRY-RUN：计划断开网卡 %d 个、蓝牙设备 %d 个、防火墙配置 %d 个、"
+                        "打开全部 Defender 防护并清除排除项、清除白名单（已知项 %d / 开发者 %d）、Defender 查杀 %s" % (
+                            len(adapters), len(bts), len(fw_profiles),
+                            wl_plan.get("known_removed", 0), wl_plan.get("dev_removed", 0),
+                            "是" if scan_exe else "否（未找到 MpCmdRun）"))
             _mutate(_dry)
         else:
             # 2) 断网 + 断蓝牙 + 防火墙
@@ -470,11 +581,14 @@ def auto_respond(trigger: dict | None = None) -> dict:
                     sum(1 for p in profs if isinstance(p, dict) and p.get("ok"))))
             _mutate(_apply_iso)
 
-            # 3) Microsoft Defender：确保实时保护 + 启动快速查杀
+            # 3) 强制清除本工具的两份白名单（已知项 + 开发者白名单）
+            wl_res = _clear_tool_whitelists(dry=False)
+            _mutate(lambda s: s["actions"].__setitem__("whitelists", dict(wl_res)))
+
+            # 4) Microsoft Defender：静默拉起服务、打开全部防护、清除全部排除项、快速查杀（无弹窗）
             d_plan = {"scanExe": scan_exe}
             r_def = _run_ps_json(_DEFENDER_SCRIPT,
-                                 extra_env={"SF_RESP_PLAN": _b64(d_plan)}, timeout=60)
-            ui_ok = _open_windows_security()
+                                 extra_env={"SF_RESP_PLAN": _b64(d_plan)}, timeout=75)
 
             def _apply_def(s):
                 df = s["actions"]["defender"]
@@ -483,17 +597,22 @@ def auto_respond(trigger: dict | None = None) -> dict:
                         "ok": bool(r_def.get("ok")), "service": bool(r_def.get("service")),
                         "antivirus": bool(r_def.get("antivirus")),
                         "realtime": bool(r_def.get("realtime")),
-                        "tried_enable_realtime": bool(r_def.get("tried_enable")),
-                        "enable_realtime_ok": bool(r_def.get("enable_ok")),
+                        "services": r_def.get("services") or [],
+                        "preferences": r_def.get("preferences") or [],
+                        "exclusions_removed": r_def.get("exclusions_removed") or {},
+                        "exclusions_remaining": r_def.get("exclusions_remaining") or {},
                         "scan_exe": str(r_def.get("scan_exe") or scan_exe),
                         "scan_started": bool(r_def.get("scan_started")),
                         "error": str(r_def.get("error") or ""),
                     })
                 else:
                     df["error"] = "Defender 脚本执行失败或无输出"
-                df["ui_opened"] = bool(ui_ok)
-                _log(s, "Defender：查杀启动=%s，安全中心打开=%s" % (
-                    df.get("scan_started"), df.get("ui_opened")))
+                df["ui_opened"] = False
+                ex_n = _excl_count(df.get("exclusions_removed") or {})
+                prefs_ok = sum(1 for x in (df.get("preferences") or [])
+                               if isinstance(x, dict) and x.get("ok"))
+                _log(s, "Defender：防护开关成功 %d 项，清除排除项 %d 条，快速查杀启动=%s" % (
+                    prefs_ok, ex_n, df.get("scan_started")))
             _mutate(_apply_def)
 
         with _LOCK:
@@ -525,7 +644,13 @@ def _summary(st: dict) -> str:
     fw_ok = sum(1 for p in (fw.get("profiles") or []) if isinstance(p, dict) and p.get("ok"))
     parts.append("防火墙已开启 %d 个配置文件%s" % (
         fw_ok, "，已阻止出站 IP：" + ",".join(fw.get("rules") or []) if fw.get("rules") else ""))
-    parts.append("Defender 快速查杀%s" % ("已启动" if df.get("scan_started") else "未启动"))
+    wl = a.get("whitelists") or {}
+    parts.append("已清除 Defender 排除项 %d 条" % _excl_count(df.get("exclusions_removed") or {}))
+    parts.append("已清除本工具白名单：已知项 %d、开发者 %d" % (
+        int(wl.get("known_removed") or 0), int(wl.get("dev_removed") or 0)))
+    prefs_ok = sum(1 for x in (df.get("preferences") or []) if isinstance(x, dict) and x.get("ok"))
+    parts.append("Defender 防护已重新打开（%d 项），快速查杀%s" % (
+        prefs_ok, "已启动" if df.get("scan_started") else "未启动"))
     return "；".join(parts)
 
 

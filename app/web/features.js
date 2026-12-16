@@ -174,16 +174,24 @@
     if (desc && active) {
       const a = R.actions || {};
       const ad = a.adapters || {}, bt = a.bluetooth || {}, fw = a.firewall || {}, df = a.defender || {};
+      const wl = a.whitelists || {};
       const tr = R.trigger || {};
       const t = R.started_at ? new Date(R.started_at * 1000).toLocaleTimeString() : '';
       const fwOk = (fw.profiles || []).filter((p) => p && p.ok).length;
+      const ex = df.exclusions_removed || {};
+      const exN = (ex.paths || []).length + (ex.processes || []).length +
+                  (ex.extensions || []).length + (ex.ips || []).length;
+      const prefsOk = (df.preferences || []).filter((x) => x && x.ok).length;
       desc.textContent = (t ? t + ' ' : '') + '已因异常流量自动处置：' +
         (tr.name || '?') + ' → ' + (tr.rip || '?') + ':' + (tr.rport || '?') +
         '（' + ((tr.rules || []).join(',') || tr.level || '') + '）。' +
         '已断开网卡 ' + (ad.disabled || []).length + ' 个、禁用蓝牙设备 ' + (bt.disabled || []).length +
-        ' 个、防火墙开启 ' + fwOk + ' 个配置、Defender 快速查杀' + (df.scan_started ? '已启动' : '未启动') +
+        ' 个、防火墙开启 ' + fwOk + ' 个配置、Defender 防护 ' + prefsOk + ' 项' +
+        (df.scan_started ? '、快速查杀已启动' : '') +
+        '、清除 Defender 排除项 ' + exN + ' 条、本工具白名单 已知项 ' + (wl.known_removed || 0) +
+        ' / 开发者 ' + (wl.dev_removed || 0) + ' 条' +
         ((fw.rules && fw.rules.length) ? '、已阻止 ' + fw.rules.join(',') : '') +
-        '。确认安全后点右侧恢复网络与蓝牙（防火墙保持开启）。';
+        '。确认安全后点右侧恢复网络与蓝牙（防火墙与 Defender 保持开启，已清除的白名单不会自动恢复）。';
     }
   }
 

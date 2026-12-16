@@ -1591,21 +1591,32 @@ class Monitor:
                 bt = a.get("bluetooth") or {}
                 fw = a.get("firewall") or {}
                 df = a.get("defender") or {}
+                wl = a.get("whitelists") or {}
+                ex = df.get("exclusions_removed") or {}
+                ex_n = sum(len(ex.get(k) or []) for k in ("paths", "processes", "extensions", "ips"))
+                prefs_ok = sum(1 for x in (df.get("preferences") or [])
+                               if isinstance(x, dict) and x.get("ok"))
+                svc_ok = sum(1 for x in (df.get("services") or [])
+                             if isinstance(x, dict) and (x.get("running") or x.get("ok")))
                 ev = ("触发流量：%s（PID %s）→ %s:%s（%s）%s\n"
-                      "已断开网络适配器 %d 个；禁用蓝牙设备 %d 个；防火墙开启 %d 个配置文件%s；"
-                      "Microsoft Defender 快速查杀%s，安全中心%s" % (
+                      "已断开网络适配器 %d 个；禁用蓝牙设备 %d 个；防火墙开启 %d 个配置文件%s；\n"
+                      "已静默打开 Microsoft Defender 全部防护：安全服务 %d 个、防护开关 %d 项、"
+                      "实时保护=%s、快速查杀%s；\n"
+                      "已强制清除白名单：Defender 排除项 %d 条、本工具已知项 %d 条、开发者白名单 %d 条" % (
                           trig["name"], trig["pid"], trig["rip"], trig["rport"], trig["level"],
                           "［" + ",".join(trig["rules"]) + "］" if trig["rules"] else "",
                           len(ad.get("disabled") or []), len(bt.get("disabled") or []),
                           sum(1 for x in (fw.get("profiles") or [])
                               if isinstance(x, dict) and x.get("ok")),
                           ("，已阻止出站：" + ",".join(fw.get("rules") or [])) if fw.get("rules") else "",
+                          svc_ok, prefs_ok, "已开启" if df.get("realtime") else "未知",
                           "已启动" if df.get("scan_started") else "未启动",
-                          "已打开" if df.get("ui_opened") else "打开失败"))
+                          ex_n, int(wl.get("known_removed") or 0), int(wl.get("dev_removed") or 0)))
                 lvl = "critical"
-                title = "已触发应急隔离：断网 + 断蓝牙 + 防火墙 + Defender 查杀"
-                adv = ("这是「超级敏感模式」下的自动应急处置。确认安全后，可在 设置 → 增强检测 → "
-                       "「恢复网络与蓝牙」一键恢复（防火墙保持开启）。")
+                title = "已触发应急隔离：断网 + 断蓝牙 + 防火墙 + Defender 全部防护 + 清除所有白名单"
+                adv = ("这是「超级敏感模式」下的自动应急处置（全程静默无弹窗）。"
+                       "确认安全后，可在 设置 → 增强检测 → 「恢复网络与蓝牙」一键恢复"
+                       "（防火墙与 Defender 保持开启；已清除的白名单不会自动恢复）。")
                 text = f"[应急响应] 已自动隔离：{trig['name']} → {trig['rip']}:{trig['rport']}"
             else:
                 ev = ("触发流量：%s → %s:%s（%s）\n应急处置未执行：%s" % (

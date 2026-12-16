@@ -82,8 +82,8 @@
     },
     {
       "path": "app/response.py",
-      "sha256": "a1ada656362f11f16dd796aecdc1d110095c1e6f39daa034a4ee78cbba92592f",
-      "size": 25954
+      "sha256": "8d0e434fe6f0793c8a51bd6504c27c11da7e22f181e75ff8b55ec82945925972",
+      "size": 32410
     },
     {
       "path": "app/rules.py",
@@ -92,8 +92,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "e176bef8fe5024053d282040eebe4b0d94b99be471f7a328803544bb016fe7c5",
-      "size": 180866
+      "sha256": "f0474dbd796b1eeef11843bcc1c47c5ed3a35b6892c6a7c6acd16df6ca05119d",
+      "size": 181862
     },
     {
       "path": "app/settings.py",
@@ -117,7 +117,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "ed402774c6a432a36ee96ada616877f8807e5270b450e222c0b34b911ef421bc",
+      "sha256": "4ec6e8ec3a353d20ea26309c36043baba65b5eadbd620b1e3892c75260ebe2ad",
       "size": 2416
     },
     {
@@ -162,13 +162,13 @@
     },
     {
       "path": "app/web/features.js",
-      "sha256": "7b3243bdcd851eef24672eaa50062125863ab0910477fdc0fa9ba402e4b6a53f",
-      "size": 29501
+      "sha256": "1284a670170b9d64f05854e42eae97e3e15976ff6e7931fdb3a741493e4bda6e",
+      "size": 30065
     },
     {
       "path": "app/web/index.html",
-      "sha256": "5162e93e0855f6ae3ea8debcaf5f612bc9b8ca88b45d54c70a562a47e34cd14b",
-      "size": 20343
+      "sha256": "3273cca29537e9f512ea5864cc8a2b8dd494c1d757d627e7c78e64c67b26f21d",
+      "size": 20506
     },
     {
       "path": "app/web/style.css",
@@ -208,10 +208,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "新增超级敏感模式自动应急处置：\n1. 检测到异常公网流量（N001/N002/N003/N004/N006，high/critical）自动：断开全部网络适配器、禁用蓝牙、强制拉起防火墙并拦截异常 IP、启动 Microsoft Defender 快速查杀并打开安全中心。\n2. 设置 → 增强检测 显示处置状态，可一键「恢复网络与蓝牙」（防火墙保持开启）。\n3. 超级敏感模式自动保持网络观测常开；网络规则同样按敏感模式抬升。\n4. 需管理员权限；非管理员会写入处置失败告警。",
-  "published_at": "2026-12-16T07:51:12Z",
+  "notes": "超级敏感模式应急处置升级：\n1. 检测到异常流量后静默打开全部安全防护（无弹窗、不开界面）：Defender 实时保护/行为监控/IOAV/脚本扫描/云保护/PUA 等全部开启，安全服务拉起，启动快速查杀。\n2. 强制清除所有白名单：Defender 全部排除项（路径/进程/扩展名/IP）+ 本工具已知项白名单 + 开发者白名单。\n3. 继续自动断网/断蓝牙/启用防火墙，设置页可一键恢复网络与蓝牙（防火墙与 Defender 保持开启）。\n4. 需管理员权限。",
+  "published_at": "2026-12-16T08:00:29Z",
   "schema": 1,
-  "sig_v2": "0TWfg4l2oL9h8y1nQ2Kq103y4P3eeXDjpGvBsiJHhVmAEc1wPTSHAzr/P0BAOzkqGV2lGAArWjjUwygMS6rWAQ==",
-  "tag": "v2026.12.16.16",
-  "version": "2026.12.16.16"
+  "sig_v2": "yEFWJ4vro3hzpAQILjwp4EDQ8yPeVK5n0Dbyo9+HtLtBEKrfEi4agYOhYstz99ux141I9OenrLwhMlmp1Mn5BQ==",
+  "tag": "v2026.12.16.17",
+  "version": "2026.12.16.17"
 }

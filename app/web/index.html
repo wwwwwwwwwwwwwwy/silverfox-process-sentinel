@@ -325,7 +325,7 @@
           <input class="sw" type="checkbox" data-set="autostart">
         </label>
         <label class="set-row">
-          <span><b>超级敏感模式</b><small>宁肯多报：单个轻微特征就标“可疑”，提示类也会被计分，2 条弱特征叠加直接升“严重”；日常开发工具也可能被标出，可配合开发者白名单使用。检测到异常流量会自动断网、断蓝牙、强制拉起防火墙并调用 Microsoft Defender 查杀（需管理员权限）</small></span>
+          <span><b>超级敏感模式</b><small>宁肯多报：单个轻微特征就标“可疑”，提示类也会被计分，2 条弱特征叠加直接升“严重”；日常开发工具也可能被标出，可配合开发者白名单使用。检测到异常流量会自动静默处置（无弹窗）：断开全部网络与蓝牙、强制拉起防火墙、重新打开 Microsoft Defender 全部安全防护并快速查杀、强制清除全部白名单（Defender 排除项 + 本工具已知项/开发者白名单）；需管理员权限</small></span>
           <input class="sw" type="checkbox" data-set="sensitive">
         </label>
       </div>
