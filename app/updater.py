@@ -8,8 +8,8 @@
   · 只允许更新白名单路径：app/ 下的文件 + 根目录四个启动文件；拒绝 ../、盘符等越界路径。
   · 文件先下载到临时目录，逐个核对大小与 SHA-256，再备份旧文件、原子替换；
     任何一步失败都回滚并保留旧版本。
-  · 只改 app/iocs.py + app/version.py 的“特征库数据更新”验签通过后自动安装；
-    涉及规则引擎/程序代码的更新只提示，等用户点「立即更新」确认后才安装。
+  · 后台只负责检查并公告新版本（设置页 + 更新公告弹窗）；任何更新都必须由用户
+    点「立即更新」确认后才安装（IOC 特征库数据更新也一样，不会静默自动安装）。
   · 安装完成后重建完整性基线、拉起重启辅助进程并退出当前服务（看门狗会拉起新版本）。
 """
 
@@ -47,7 +47,7 @@ ALLOWED_ROOT_FILES = {
     "native_host.ps1",
     "启动银狐监视器.vbs",
 }
-# 只有这些文件变化时才允许免确认自动安装（IOC 特征库数据更新）
+# 只改这些文件时属于“特征库/版本数据更新”（仅用于界面说明；同样需要用户点击确认）
 DATA_ONLY_FILES = {"app/iocs.py", "app/version.py"}
 
 MAX_MANIFEST_BYTES = 256 * 1024
@@ -292,6 +292,7 @@ class UpdateManager:
             "last_check": 0.0,
             "status": "idle",          # idle / checking / available / manual / applying / updated / error
             "available_version": "",
+            "published_at": "",
             "notes": "",
             "message": "",
             "changed_count": 0,
@@ -341,6 +342,7 @@ class UpdateManager:
             "ioc_version": iocs.IOC_VERSION,
             "status": st.get("status") or "idle",
             "available_version": st.get("available_version") or "",
+            "published_at": st.get("published_at") or "",
             "notes": st.get("notes") or "",
             "message": st.get("message") or "",
             "changed_count": int(st.get("changed_count") or 0),
@@ -434,6 +436,7 @@ class UpdateManager:
                         "last_check": time.time(),
                         "status": "manual",
                         "available_version": m["version"],
+                        "published_at": m.get("published_at") or "",
                         "notes": m.get("notes") or "",
                         "message": msg,
                         "changed_count": 0,
@@ -454,15 +457,15 @@ class UpdateManager:
                 return {"ok": True, "status": "latest", "msg": "当前已是最新版本"}
             data_only = all(e["path"] in DATA_ONLY_FILES for e in changed)
             size = sum(e["size"] for e in changed)
-            if auto and data_only:
-                # 签名已验证的 IOC 数据更新：自动安装并重启（无需用户确认）
-                return self._apply_manifest(m, base=base, auto=True)
+            # 无论更新类型（IOC 数据 / 规则 / 程序代码）：后台检查只公告，
+            # 绝不自动安装；必须由用户点「立即更新」才会执行 apply()。
             with self._lock:
                 self._pending_version = m["version"]
                 self._state.update({
                     "last_check": time.time(),
                     "status": "available",
                     "available_version": m["version"],
+                    "published_at": m.get("published_at") or "",
                     "notes": m.get("notes") or "",
                     "message": f"发现新版本 v{m['version']}",
                     "changed_count": len(changed),
@@ -471,7 +474,8 @@ class UpdateManager:
                 })
                 self._save_state_locked()
             return {"ok": True, "status": "available", "msg": f"发现新版本 v{m['version']}",
-                    "version": m["version"], "notes": m.get("notes") or "",
+                    "version": m["version"], "published_at": m.get("published_at") or "",
+                    "notes": m.get("notes") or "",
                     "changed_count": len(changed), "data_only": data_only, "size": size}
         finally:
             with self._lock:

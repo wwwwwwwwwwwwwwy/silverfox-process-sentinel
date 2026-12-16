@@ -97,12 +97,12 @@
     },
     {
       "path": "app/updater.py",
-      "sha256": "eff7946bd024e9b95fadd7cd758775aea8a317401a2addab8dc36f52d885b5e0",
-      "size": 25753
+      "sha256": "a8c3f268d2a068eea571341e6a5a61336f6c3a4270fe6f624fb4887ee0f2329f",
+      "size": 26082
     },
     {
       "path": "app/version.py",
-      "sha256": "21a139bb3160b1781536a290a720e2ed72e12ce952713e9d83fed54cd5c1bc6a",
+      "sha256": "e34d40fd74b7b7599741fa5b21d68a202cfe6de291e18a96f2758ff8e4fc4304",
       "size": 2415
     },
     {
@@ -112,8 +112,8 @@
     },
     {
       "path": "app/web/app.js",
-      "sha256": "1db2bc78b8898bc9e37663576bc9ea8faeacf1bcb4275a5a1ab36bd5150e2456",
-      "size": 135167
+      "sha256": "2cd2c36a2d912b865eb6c7437738f34d96389b8406ea217948ab3b01a7c05d72",
+      "size": 135232
     },
     {
       "path": "app/web/apple-ui.css",
@@ -147,8 +147,8 @@
     },
     {
       "path": "app/web/features.js",
-      "sha256": "7066f700b01cd81401ef4c7482b3d00c5a151128eb0039bd6921f74255d3b379",
-      "size": 21321
+      "sha256": "a831e1dd84e4f9b92845f18fb17f8f355815602b2a89ca7495269dbedeeba6e5",
+      "size": 23525
     },
     {
       "path": "app/web/index.html",
@@ -193,9 +193,9 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "更新到 v2026.12.16.8：签名自动更新正式版（清单按 git LF 字节校验，IOC/版本文件验签后自动安装）",
-  "published_at": "2026-12-16T03:50:49Z",
+  "notes": "更新公告与用户决定权：\\n1. 取消后台静默自动安装，所有更新都先弹公告。\\n2. 发现新版本会显示更新公告（版本、发布时间、本次更新内容）。\\n3. 点「立即更新」才会下载、验签、安装并重启；点「暂不更新」继续使用当前版本。\\n4. 设置 → 更新 里可以随时检查更新或再次更新。",
+  "published_at": "2026-12-16T04:05:19Z",
   "schema": 1,
-  "tag": "v2026.12.16.8",
-  "version": "2026.12.16.8"
+  "tag": "v2026.12.16.9",
+  "version": "2026.12.16.9"
 }

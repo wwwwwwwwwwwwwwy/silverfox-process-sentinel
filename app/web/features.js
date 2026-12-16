@@ -12,7 +12,8 @@
   let healthTimer = 0;
   let elevating = false;
   let updating = false;
-  let lastNotifiedUpdate = '';
+  let announcedUpdateVersion = '';
+  let announcementOpening = false;
 
   /* ---------------------------------------------------- 主题 */
   function resolved(t) {
@@ -126,8 +127,8 @@
         if (U.notes) bits.push(U.notes);
         if (st === 'available') {
           bits.push(U.data_only
-            ? '仅特征库数据更新：后台检查到会自动安装；也可以点「立即更新」。'
-            : '涉及规则/程序代码：已通过签名校验，需要点「立即更新」确认后才会安装。');
+            ? '仅特征库/版本数据更新：是否更新由你决定，点「立即更新」才会安装。'
+            : '涉及规则/程序代码：是否更新由你决定，点「立即更新」确认后才会安装。');
         }
       } else if (st === 'error' && U.message) {
         bits.push(U.message);
@@ -137,9 +138,52 @@
       note.style.display = bits.length ? '' : 'none';
       note.textContent = bits.join(' · ');
     }
-    if (st === 'available' && U.available_version && lastNotifiedUpdate !== U.available_version) {
-      lastNotifiedUpdate = U.available_version;
-      if (typeof toast === 'function') toast('发现新版本 v' + U.available_version + '，可在设置里更新', 'ok');
+    if (st === 'available' && U.available_version && !updating && !announcementOpening
+        && announcedUpdateVersion !== U.available_version) {
+      const mask = q('#modalMask');
+      const sm = q('#setMask');
+      if ((!mask || !mask.classList.contains('show'))
+          && (!sm || !sm.classList.contains('show'))) {
+        showUpdateAnnouncement(U);
+      }
+    }
+  }
+  async function showUpdateAnnouncement(U) {
+    if (!U || !U.available_version) return;
+    if (announcedUpdateVersion === U.available_version) return;
+    if (typeof confirmBox !== 'function') return;
+    const mask = q('#modalMask');
+    if (mask && mask.classList.contains('show')) return;
+    announcementOpening = true;
+    announcedUpdateVersion = U.available_version;
+    const notes = String(U.notes || '').trim() || '（发布者没有填写更新说明）';
+    const cur = U.current_version || '';
+    const ver = U.available_version;
+    const kind = U.data_only ? '特征库数据更新' : '规则/程序更新';
+    const files = U.changed_count ? ('待更新 ' + U.changed_count + ' 个文件') : '';
+    let pub = '';
+    if (U.published_at) {
+      pub = String(U.published_at).replace('T', ' ').replace('Z', ' UTC');
+    }
+    const body = `
+      <p>当前版本 <b>v${esc(cur)}</b> → 新版本 <b>v${esc(ver)}</b>${pub ? '<br><span style="color:var(--dim)">发布时间：' + esc(pub) + '</span>' : ''}</p>
+      <p style="margin-bottom:5px"><b>更新公告</b></p>
+      <div style="white-space:pre-wrap;line-height:1.7;font-size:12.5px;padding:9px 11px;
+                  border:1px solid var(--border);border-radius:8px;background:var(--panel);
+                  max-height:220px;overflow:auto">${esc(notes)}</div>
+      <p style="margin-top:9px">${esc(files)}${files ? ' · ' : ''}${esc(kind)}。更新包会先用内置公钥验证签名，再逐个核对文件；安装完成后服务自动重启，界面自动刷新。</p>
+      <p style="color:var(--dim)">更新由你决定：点「立即更新」才会下载安装；点「暂不更新」会继续使用当前版本。</p>`;
+    try {
+      const ok = await confirmBox({
+        title: '发现新版本 v' + ver,
+        body,
+        okText: '立即更新',
+        cancelText: '暂不更新',
+        danger: false,
+      });
+      if (ok) applyUpdate(true);
+    } finally {
+      announcementOpening = false;
     }
   }
   async function checkUpdate() {
@@ -155,13 +199,15 @@
     try { if (typeof poll === 'function') await poll(); } catch (e) {}
     syncUpdate();
   }
-  async function applyUpdate() {
+  async function applyUpdate(confirmed) {
     if (updating) return;
     const U = updateData();
     const ver = (U && U.available_version) || '';
     if (!ver) return;
     const what = U.data_only ? '特征库数据' : '规则/程序文件';
-    if (!confirm('更新到 v' + ver + '（' + what + '）？\n\n更新包必须通过内置公钥验签，完成后会自动重启服务。')) return;
+    if (confirmed !== true) {
+      if (!confirm('更新到 v' + ver + '（' + what + '）？\n\n更新包必须通过内置公钥验签，完成后会自动重启服务。')) return;
+    }
     updating = true;
     syncUpdate();
     if (typeof toast === 'function') toast('正在下载并校验签名…', 'ok');
@@ -425,7 +471,7 @@
     const ucheck = q('#btnUpdateCheck');
     if (ucheck) ucheck.addEventListener('click', checkUpdate);
     const uapply = q('#btnUpdateApply');
-    if (uapply) uapply.addEventListener('click', applyUpdate);
+    if (uapply) uapply.addEventListener('click', () => applyUpdate(false));
 
     const tm = q('#setDailyTime');
     if (tm) tm.addEventListener('change', () => save({ daily_time: tm.value }));
