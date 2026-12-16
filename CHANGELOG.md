@@ -15,6 +15,17 @@
 
 ---
 
+## v2026.12.16.4（2026-12-16）
+
+### 老电脑兼容
+- `launcher.pyw` 按环境自动选窗口，两条路加载的都是同一套本地界面、都不弹黑框：
+  - **64 位且装了 WebView2 Runtime** → WinForms + WebView2 原生宿主；启动后等待窗口真正出现（最长 25 秒），宿主退出/失败/超时自动结束并走浏览器兜底，不再留下白窗。
+  - **没装 WebView2 / 32 位或 ARM64 老系统** → 直接等本地服务就绪，再用 Edge/Chrome 应用窗口（`--app`，无地址栏）打开；新增 `%LOCALAPPDATA%` 与注册表 App Paths 查找（32/64 位 + 每用户安装都覆盖）；只有 Firefox 或其它默认浏览器时退回系统默认浏览器打开。
+  - `_focus_window` 改为按窗口标题包含“银狐进程监视器”查找，浏览器应用窗口也能正确置前、不重复开。
+- `native_host.ps1`：WebView2 初始化失败时关闭白窗并尝试用 Edge/Chrome/默认浏览器兜底；保持 UTF-8 with BOM 兼容 Windows PowerShell 5.1。
+- 全部 Python 源码通过 Python 3.8 语法检查（`ast.parse(feature_version=(3,8))` 0 错误），老 Win7 可用官方最后的 Python 3.8.10；前端不含 2021 年后新 JS API，兼容 Win7 可用的 Chrome/Edge 109、Firefox 115 ESR。
+- 边界：只装有 IE11 的老电脑无法渲染现代界面，需要装任一现代浏览器（Win7 可装 Chrome 109 / Edge 109 / Firefox 115 ESR）；没有 WebView2 Runtime 的机器用应用窗口模式，内容与交互一致。
+
 ## v2026.12.16.3（2026-12-16）
 
 ### 启动全链路无黑框（Windows 10/11 通用，仅影响本程序）

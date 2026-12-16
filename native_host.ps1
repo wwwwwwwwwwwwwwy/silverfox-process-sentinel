@@ -80,7 +80,24 @@ function Show-Starting {
 
 $script:wv.add_CoreWebView2InitializationCompleted({
     param($sender, $e)
-    if (-not $e.IsSuccess) { return }
+    if (-not $e.IsSuccess) {
+        # WebView2 初始化失败（运行库缺失/损坏、.NET 版本不够等）：关掉白窗，用浏览器兜底
+        try { $script:form.Close() } catch {}
+        try {
+            $cands = @()
+            if (${env:ProgramFiles(x86)}) { $cands += (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe') }
+            if ($env:ProgramFiles) { $cands += (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe') }
+            if ($env:ProgramFiles) { $cands += (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe') }
+            if (${env:ProgramFiles(x86)}) { $cands += (Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe') }
+            $browser = $cands | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+            if ($browser) {
+                Start-Process -FilePath $browser -ArgumentList @("--app=$Url", "--window-size=1520,960", "--no-first-run", "--no-default-browser-check")
+            } else {
+                Start-Process $Url
+            }
+        } catch {}
+        return
+    }
     if (Test-ServicePort) {
         $script:localNav = $false
         try { $sender.CoreWebView2.Navigate($Url) } catch {}
