@@ -158,6 +158,26 @@
     if (typeof toast === 'function') toast('服务重启超时，请重新打开桌面快捷方式', 'err');
   }
 
+  /* ---------------------------------------------------- 超级敏感模式开启提示 */
+  function closeSensNotice() {
+    const m = q('#sensMask');
+    if (m) m.classList.remove('show');
+  }
+
+  function openSensNotice() {
+    const m = q('#sensMask');
+    if (!m) return;
+    m.classList.add('show');
+  }
+
+  async function confirmSensOn() {
+    closeSensNotice();
+    const r = await save({ sensitive: true });
+    if (!r) {
+      try { syncUI(); } catch (e) {}
+    }
+  }
+
   /* ---------------------------------------------------- 应急隔离处置（超级敏感模式） */
   function syncResponse() {
     const row = q('#setRowResponse');
@@ -590,7 +610,30 @@
     if (mask) mask.addEventListener('click', (e) => { if (e.target === mask) closeSet(); });
 
     qa('#setMask [data-set]').forEach((el) => {
-      el.addEventListener('change', () => save({ [el.dataset.set]: el.checked }));
+      el.addEventListener('change', () => {
+        if (el.dataset.set === 'sensitive' && el.checked) {
+          // 先回到未勾选，弹「提示与限制」确认框；确认后再保存开启
+          el.checked = false;
+          openSensNotice();
+          return;
+        }
+        save({ [el.dataset.set]: el.checked });
+      });
+    });
+
+    const sensClose = q('#sensClose');
+    if (sensClose) sensClose.addEventListener('click', closeSensNotice);
+    const sensCancel = q('#btnSensCancel');
+    if (sensCancel) sensCancel.addEventListener('click', closeSensNotice);
+    const sensOk = q('#btnSensConfirm');
+    if (sensOk) sensOk.addEventListener('click', confirmSensOn);
+    const sensMask = q('#sensMask');
+    if (sensMask) sensMask.addEventListener('click', (e) => { if (e.target === sensMask) closeSensNotice(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const m = q('#sensMask');
+        if (m && m.classList.contains('show')) closeSensNotice();
+      }
     });
 
     const elv = q('#btnElevate');

@@ -418,6 +418,40 @@
   </div>
 </div>
 
+<!-- ===================== 超级敏感模式确认提示 ===================== -->
+<div class="set-mask" id="sensMask">
+  <div class="set-sheet" role="dialog" aria-modal="true" aria-label="超级敏感模式提示">
+    <div class="set-head">
+      <h2>开启超级敏感模式？</h2>
+      <button class="iconbtn" id="sensClose" aria-label="关闭">×</button>
+    </div>
+    <div class="set-body">
+      <div class="set-group">
+        <h3>开启后会发生什么</h3>
+        <ul style="margin:4px 0 0;padding-left:18px;line-height:1.75">
+          <li>检测更激进：单条轻微特征标“可疑”，提示类也会计分，2 条弱特征叠加直接升“严重”；网络流量规则同步抬升。</li>
+          <li>后台自动保持网络观测（约每秒采样一次，2 小时自动续期）。</li>
+          <li><b>检测到公网异常流量（高危/严重）会自动静默处置、不再询问：</b>断开全部网络、禁用蓝牙、强制开启防火墙并阻挡异常 IP、静默打开 Microsoft Defender 全部防护并启动快速查杀、强制清除 Defender 排除项与本工具已知项/开发者白名单。</li>
+          <li>处置后可在 设置 → 增强检测 →「恢复网络与蓝牙」恢复网络与蓝牙；防火墙与 Defender 保持开启，<b>已清除的白名单不会自动恢复</b>。</li>
+        </ul>
+      </div>
+      <div class="set-group">
+        <h3>可能的限制与风险</h3>
+        <ul style="margin:4px 0 0;padding-left:18px;line-height:1.75">
+          <li><b>误报可能变大：</b>开发工具、安装器、便携软件可能被标为高危；若同时命中网络规则，可能因误报被自动断网、断蓝牙，需要你手动恢复。</li>
+          <li><b>需要管理员权限：</b>当前若以普通权限运行，自动断网/断蓝牙/防火墙/Defender/清白名单不会生效，只会写入“应急处置失败”告警；可在设置 → 增强检测开启管理员运行。</li>
+          <li>自动断网处置只针对<b>公网</b>异常流量（N001/N002/N003/N004/N006）；内网/回环流量、仅 N005 不会触发；离线时没有公网流量，不会触发自动断网。</li>
+          <li>与「开发者模式」互斥：开启开发者模式时不能开启超级敏感模式。</li>
+        </ul>
+      </div>
+      <div class="set-foot">
+        <button class="btn" id="btnSensCancel">取消</button>
+        <button class="btn danger" id="btnSensConfirm">我已知晓，开启超级敏感模式</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ===================== 命令面板 ===================== -->
 <div class="pal-mask" id="palMask">
   <div class="pal" role="dialog" aria-modal="true" aria-label="快速搜索">

@@ -117,7 +117,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "4ec6e8ec3a353d20ea26309c36043baba65b5eadbd620b1e3892c75260ebe2ad",
+      "sha256": "8c4a0d3ae5b476afedcfaf25901c9111a5dcf911cc91398fb26ef02ec1277f81",
       "size": 2416
     },
     {
@@ -162,13 +162,13 @@
     },
     {
       "path": "app/web/features.js",
-      "sha256": "1284a670170b9d64f05854e42eae97e3e15976ff6e7931fdb3a741493e4bda6e",
-      "size": 30065
+      "sha256": "7d2bf8e6c612f6646b9c9e774852fe8d354b22d78237998dfda52631b854c133",
+      "size": 31488
     },
     {
       "path": "app/web/index.html",
-      "sha256": "3273cca29537e9f512ea5864cc8a2b8dd494c1d757d627e7c78e64c67b26f21d",
-      "size": 20506
+      "sha256": "0670ecf9c3746af343ff570c8711b9d01904b6d991822b3b28c016ad9165920f",
+      "size": 23074
     },
     {
       "path": "app/web/style.css",
@@ -208,10 +208,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "超级敏感模式应急处置升级：\n1. 检测到异常流量后静默打开全部安全防护（无弹窗、不开界面）：Defender 实时保护/行为监控/IOAV/脚本扫描/云保护/PUA 等全部开启，安全服务拉起，启动快速查杀。\n2. 强制清除所有白名单：Defender 全部排除项（路径/进程/扩展名/IP）+ 本工具已知项白名单 + 开发者白名单。\n3. 继续自动断网/断蓝牙/启用防火墙，设置页可一键恢复网络与蓝牙（防火墙与 Defender 保持开启）。\n4. 需管理员权限。",
-  "published_at": "2026-12-16T08:00:29Z",
+  "notes": "开启超级敏感模式前弹出确认提示与限制说明：\n1. 勾选时先弹窗列明自动处置内容（断网/断蓝牙/防火墙/Defender 全部防护+查杀/清除所有白名单）。\n2. 列明可能的误报风险、需管理员权限、仅公网异常流量触发（内网/N005/离线不触发）、与开发者模式互斥。\n3. 确认后才生效；取消/Esc/点遮罩不修改设置。\n4. 离线核心功能可用，仅更新检查需要联网。",
+  "published_at": "2026-12-16T12:33:04Z",
   "schema": 1,
-  "sig_v2": "yEFWJ4vro3hzpAQILjwp4EDQ8yPeVK5n0Dbyo9+HtLtBEKrfEi4agYOhYstz99ux141I9OenrLwhMlmp1Mn5BQ==",
-  "tag": "v2026.12.16.17",
-  "version": "2026.12.16.17"
+  "sig_v2": "np8glrvITIsUCSuPlEw9uCbAAHJxeKts1msytVT1vEUdAgCOjo1L9ju2Yj3cWu8FLGR8L3jazeiFt+TjlWrwBA==",
+  "tag": "v2026.12.16.18",
+  "version": "2026.12.16.18"
 }
