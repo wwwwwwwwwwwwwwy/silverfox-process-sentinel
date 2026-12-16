@@ -12,8 +12,8 @@
     },
     {
       "path": "app/collector.py",
-      "sha256": "fe63e413927405af4b2f255f24eb03b4e2d256c3dc9edd7c5c366fe0cddd82e1",
-      "size": 19091
+      "sha256": "bf0888374bec810973541dabd49462344f4845a790073cdc2c25b28eed7822c2",
+      "size": 19159
     },
     {
       "path": "app/devtrust.py",
@@ -32,8 +32,8 @@
     },
     {
       "path": "app/fastwatch.py",
-      "sha256": "325471afcc930a1de24fb4c51de4d6bf9285d7a460c38d29756ed896c06c601d",
-      "size": 5037
+      "sha256": "b2b6837bbf585623442f50a75c60561f753f83bce4fb0eafb43d4958e019c9e3",
+      "size": 5324
     },
     {
       "path": "app/history.py",
@@ -72,13 +72,13 @@
     },
     {
       "path": "app/rules.py",
-      "sha256": "1c9054470ff17651c01c8d9952ad6a43bf25ea794a54a37f464070c350030683",
-      "size": 105655
+      "sha256": "de3c66c3cd95a6c10baad295c3fe920d2d0201f64bc38ec6a3b4b49f8251b4f5",
+      "size": 125164
     },
     {
       "path": "app/server.py",
-      "sha256": "f3d48b7ab8ba494520036c3cfc27c1ca39b32589657b32ac88260c871f20c569",
-      "size": 146392
+      "sha256": "8c2b62ade8891d25d7433795e74a885b5b90dcf07a93ea3f1ae0556862a2fde9",
+      "size": 147361
     },
     {
       "path": "app/settings.py",
@@ -102,7 +102,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "9370e93ceb1e417063edb0ff75bb49a0288d1a7d332da97c9d1c3be2f57d8986",
+      "sha256": "db7784f582206ea139a9be37367620659dc0e7d89e882f2f19de870aae911f03",
       "size": 2416
     },
     {
@@ -167,8 +167,8 @@
     },
     {
       "path": "app/winapi.py",
-      "sha256": "08b6f8c41bbd0e7a0344b3afb6fab2a45549e7e2dc3ee62aa68a4503625f7ade",
-      "size": 41285
+      "sha256": "e8629a53e20036ea2b4c03664403a564a8863a587f748440ee549005dac9e10c",
+      "size": 43118
     },
     {
       "path": "launcher.pyw",
@@ -193,10 +193,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "修复更新清单缓存不同步导致的签名误报：\n1. 更新清单改为内嵌签名（只下载一个文件即可验签），不再受 GitHub 缓存不同步影响。\n2. 签名校验失败时会明确提示；未通过校验的更新一律不安装。\n3. 更新仍由你决定：点「立即更新」才会安装，点「暂不更新」继续用当前版本。",
-  "published_at": "2026-12-16T04:15:17Z",
+  "notes": "红队对抗测试后的检测加固：\n1. 修复伪造父进程 PPID 可让进程完全隐身的问题；\n2. 补全 Set-MpPreference、PowerShell -e 缩写、iex 结尾、vssadmin.exe 等 .exe 写法、RunOnce、LOLBin 从用户可写目录加载脚本/DLL 等绕过；\n3. 新增 ProgramData/AppData 未签名任务/服务、Startup 快捷方式解析、Run 键命令行、hosts 127.0.0.x/localhost 劫持、整个用户目录 Defender 排除检测；\n4. 正常软件对照组无误报。",
+  "published_at": "2026-12-16T04:46:02Z",
   "schema": 1,
-  "sig_v2": "RLyNx4ItxDXAUsL4WV9fB9duBxn8eEX7k4FOgX/YSOtVKhxALNKLq85EzBOrb1afgZZBpxZxL/4qBaTqTjmMBQ==",
-  "tag": "v2026.12.16.10",
-  "version": "2026.12.16.10"
+  "sig_v2": "IDIzD93vZCc5uXWfMum/WP8++BeuyFEd3oX3thiodkpKl6e41OK9P2byo96iTPJMeiDnC5LW9If2Hay8eG1xBw==",
+  "tag": "v2026.12.16.11",
+  "version": "2026.12.16.11"
 }

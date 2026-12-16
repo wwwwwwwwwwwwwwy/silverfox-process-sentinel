@@ -485,6 +485,7 @@ $out = [ordered]@{
   run_keys       = @()
   defender       = $null
   suspicious_reg = @()
+  startup        = @()
 }
 
 # ---- 计划任务 ----
@@ -571,6 +572,39 @@ try {
   $out.suspicious_reg = @($hits)
 } catch { $out.suspicious_reg = @() }
 
+# ---- 开机启动目录（含 .lnk 解析目标/参数）----
+# 红队补充：旧版只列 Startup 目录里的文件名，不解析 .lnk 指向哪里；
+# 放一个名字正常的 GoogleUpdate.lnk 指向 C:\Users\Public\evIL.exe 完全不被 R005 看到。
+try {
+  $sdirs = @(
+    (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup'),
+    (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Startup')
+  )
+  $stlist = @()
+  $sh = $null
+  try { $sh = New-Object -ComObject WScript.Shell } catch {}
+  foreach ($sd in $sdirs) {
+    if (Test-Path -LiteralPath $sd) {
+      Get-ChildItem -LiteralPath $sd -Force -ErrorAction SilentlyContinue | ForEach-Object {
+        if ((-not $_.PSIsContainer) -and ($_.Name -ine 'desktop.ini')) {
+          $tg = ''; $ag = ''; $wg = ''
+          if ($sh -and ($_.Extension -ieq '.lnk')) {
+            try {
+              $sc = $sh.CreateShortcut($_.FullName)
+              $tg = [string]$sc.TargetPath
+              $ag = [string]$sc.Arguments
+              $wg = [string]$sc.WorkingDirectory
+            } catch {}
+          }
+          $stlist += [pscustomobject]@{ name=$_.Name; path=$_.FullName;
+                                         target=$tg; args=$ag; wd=$wg }
+        }
+      }
+    }
+  }
+  $out.startup = @($stlist)
+} catch { $out.startup = @() }
+
 # ⚠️ 分节输出，而不是最后一次性输出整个对象。
 #    合并调用是为了性能（5 个进程 → 1 个），但"只在末尾输出一次"意味着
 #    任一小节挂起、脚本被超时 kill 时，stdout 为空 → 五类制品同时归零，
@@ -585,6 +619,7 @@ Emit 'drivers'        @($out.drivers)
 Emit 'run_keys'       @($out.run_keys)
 Emit 'defender'       $out.defender
 Emit 'suspicious_reg' @($out.suspicious_reg)
+Emit 'startup'        @($out.startup)
 """
     # 逐节解析：节头形如 `##SEC tasks`，下一行是该节的压缩 JSON。
     # 缺的节记进 _unavailable —— 让"没查到"和"没取到"分得开。
@@ -610,11 +645,11 @@ Emit 'suspicious_reg' @($out.suspicious_reg)
     empty = {"tasks": [], "drivers": [], "run_keys": [],
              "defender": {"accessible": False, "paths": [], "processes": [],
                           "extensions": []},
-             "suspicious_reg": []}
+             "suspicious_reg": [], "startup": []}
     if not isinstance(data, dict):
-        # 完全没取到：把五类都标成"未取到"，而不是让上层以为"查过了、没异常"。
+        # 完全没取到：把各类都标成"未取到"，而不是让上层以为"查过了、没异常"。
         empty["_unavailable"] = ["tasks", "drivers", "run_keys",
-                                 "defender", "suspicious_reg"]
+                                 "defender", "suspicious_reg", "startup"]
         return empty
 
     def _lst(v):
@@ -669,8 +704,20 @@ Emit 'suspicious_reg' @($out.suspicious_reg)
                      "values": [{"name": str(v.get("n", "")), "value": str(v.get("v", ""))}
                                 for v in _lst(h.get("values")) if isinstance(v, dict)]})
 
+    startup = []
+    for sf in _lst(data.get("startup")):
+        if not isinstance(sf, dict):
+            continue
+        startup.append({
+            "name": str(sf.get("name", "")),
+            "path": str(sf.get("path", "")),
+            "target": str(sf.get("target", "") or ""),
+            "args": str(sf.get("args", "") or ""),
+            "wd": str(sf.get("wd", "") or ""),
+        })
+
     return {"tasks": tasks, "drivers": drivers, "run_keys": run_keys,
-            "defender": defender, "suspicious_reg": susp,
+            "defender": defender, "suspicious_reg": susp, "startup": startup,
             # F-008：本次**没取到**的小节。上层必须把它显示出来 ——
             # "没查到"与"没取到"混在一起，对反木马工具就是假阴性。
             "_unavailable": sorted(set(missing))}

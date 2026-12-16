@@ -442,7 +442,8 @@ def collect_artifacts() -> dict:
         "hosts": winapi.read_hosts(),
         "hosts_path": winapi.hosts_path(),
         "run_keys": snap["run_keys"],
-        "startup": winapi.get_startup_files(),
+        "startup": (snap.get("startup") if "startup" in snap
+                    else winapi.get_startup_files()),
         "defender": snap["defender"],
         "suspicious_reg": snap["suspicious_reg"],
         "services": collect_services(),

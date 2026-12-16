@@ -234,7 +234,8 @@ class Monitor:
         threading.Thread(target=self._sig_worker, daemon=True, name="sig-worker").start()
         # H-03：200ms 快速观察短命进程，补主循环 1 秒采样的空档。
         try:
-            self.fast_watcher = fastwatch.FastWatcher(self._fast_finding)
+            self.fast_watcher = fastwatch.FastWatcher(self._fast_finding,
+                                                      ctx_provider=self._ctx)
             self.fast_watcher.start()
         except Exception:
             traceback.print_exc()
@@ -657,13 +658,15 @@ class Monitor:
                 cands.append(os.path.expandvars(a.get("exec", "") or ""))
         for f in art.get("startup", []):
             cands.append(f.get("path", ""))
+            if f.get("target"):
+                cands.append(f.get("target", ""))
         for c in cands:
             if c and os.path.isfile(c) and c.lower() not in self.sig_cache:
                 self.pending_sig.add(c)
 
     def _score_artifacts(self):
         art = self.artifacts or {}
-        af = (rules.rules_tasks(art) +
+        af = (rules.rules_tasks(art, self.sig_cache) +
               rules.rules_services(art, self.sig_cache) +
               rules.rules_drivers(art) +
               rules.rules_hosts(art) +
@@ -2089,6 +2092,8 @@ _RULE_DOC = [
     ("P022", "运行于 Program Files 下的随机目录", "high", "Program Files (x86)\\<随机名>\\"),
     ("P024", "程序位于开机启动目录", "high", "Startup 目录"),
     ("P025", "非常规程序监听端口", "high", "无签名 + 用户目录 + LISTEN"),
+    ("P026", "系统 LOLBin/脚本宿主从用户可写目录加载脚本或 DLL", "high",
+     "rundll32/regsvr32/mshta/wscript/cscript/PowerShell 引用 Public/Temp/Downloads 中的文件"),
     ("P030", "多项弱特征叠加", "high", "3 条以上独立弱特征同时命中同一进程"),
     ("T001", "计划任务名命中银狐 IOC", "critical", "任务名字面命中"),
     ("T002", "冒用系统更新任务名", "critical", "MicrosoftEdgeUpdateTask* 但目标非官方目录"),
@@ -2099,10 +2104,14 @@ _RULE_DOC = [
      "powershell/cmd/wscript + 隐藏窗口标志 + 脚本或工作目录在用户可写目录"),
     ("T006", "高权限计划任务指向非常规目录", "high", "Highest + 非常规目录"),
     ("T007", "任务存放于系统任务路径但名称非系统组件", "medium", "\\Microsoft\\Windows\\AppID\\"),
+    ("T009", "计划任务从数据目录运行未签名程序", "high",
+     "ProgramData/AppData 下的未签名目标 + 隐藏/高频/最高权限"),
     ("S001", "服务二进制命中银狐 IOC", "critical", "文件名命中"),
     ("S002", "服务二进制位于用户可写目录", "high", "非常规服务路径"),
     ("S003", "服务指向伪装扩展名文件", "high", ".jpg/.dat/.db 等"),
     ("S004", "服务指向随机命名程序", "medium", "随机名服务二进制"),
+    ("S005", "服务从数据目录运行未签名程序", "high",
+     "ProgramData/AppData 下的未签名服务二进制"),
     ("D001", "加载了已知易受攻击驱动", "critical", "BYOVD 驱动名单"),
     ("D002", "驱动文件名命中银狐 IOC", "critical", "文件名命中"),
     ("D003", "驱动文件位于用户可写目录", "high", "非 System32\\drivers"),
@@ -2114,7 +2123,9 @@ _RULE_DOC = [
     ("R003", "存在银狐专用注册表键", "critical", "HKLM\\SOFTWARE\\JDBCC"),
     ("R004", "注册表启动项指向用户可写目录", "high", "Run 键异常路径"),
     ("R004B", "注册表启动项命中银狐路径 IOC", "critical", "Run 键值命中公开路径特征（如 Adobe\\h<数字>.ini）"),
-    ("R005", "开机启动目录存在可疑文件", "high", "随机名 / 伪装扩展名"),
+    ("R005", "开机启动目录存在可疑文件", "high", "随机名 / 伪装扩展名 / 快捷方式指向用户可写目录"),
+    ("R006", "注册表启动项以隐藏/编码方式执行脚本", "high",
+     "Run 键值命中高危命令行规则，或使用编码 PowerShell"),
     ("F001", "发现伪装扩展名的可执行文件", "critical", "扩展名与 PE 头不符"),
     ("F002", "发现银狐 IOC 文件名", "critical", "文件名命中"),
     ("F003", "发现银狐组合落地目录", "critical", "edge.xml + edge.jpg + 随机 exe"),
@@ -2137,6 +2148,8 @@ _RULE_DOC = [
      "会话期间实测到未签名进程连向 18300 / 7000 / 8001 等端口"),
     ("N005", "高风险进程持有对外连接", "high",
      "进程行为已判 critical/high，且确实保持着公网连接"),
+    ("N006", "白加黑侧加载进程持有公网连接", "high",
+     "模块侧加载强信号 + 进程持有公网连接"),
 ]
 
 # 规则号 → 规则名（报告里还原网络行的判定依据用，见 _flow_rules_text）。

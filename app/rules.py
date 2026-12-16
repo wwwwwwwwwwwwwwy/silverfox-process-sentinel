@@ -530,7 +530,8 @@ _SCRIPT_HOSTS = {
 _HIDDEN_FLAGS = (
     "-windowstyle hidden", "-w hidden", "start-process -windowstyle hidden",
     "/hidden", "-nop", "-noprofile", "-noninteractive",
-    "-encodedcommand", "-enc ", "-enc:", "start /min", "/c start",
+    "-encodedcommand", "-encoded", "-enc ", "-enc:", "-ec ", "-en ", "-e ",
+    "start /min", "/c start",
 )
 # T006 用：从动作参数里抠出被执行的脚本/程序路径
 def _task_writable_hit(p: str) -> str:
@@ -576,6 +577,41 @@ def sig_label(proc: dict) -> str:
     if not s:
         return "未校验"
     return f"{s.get('status_zh','')}{(' · ' + s['cn']) if s.get('cn') else ''}"
+
+
+_USER_DATA_ENV_ROOTS = (r"%ProgramData%", r"%APPDATA%", r"%LOCALAPPDATA%")
+
+
+def _in_user_data_root(path: str) -> str:
+    """路径是否位于 ProgramData / AppData 根目录下（精确锚定环境变量根）。"""
+    if not path:
+        return ""
+    p = os.path.expandvars(path)
+    candidates = []
+    for env in _USER_DATA_ENV_ROOTS:
+        root = os.path.expandvars(env)
+        if root and root != env:
+            candidates.append((env, norm(root).rstrip("\\")))
+    for env, nr in candidates:
+        if in_anchor_dirs(p, [nr]):
+            return env
+    return ""
+
+
+_SYSTEM_NAME_STEMS = {os.path.splitext(k)[0].lower(): k
+                      for k in iocs.SYSTEM_PROCESS_PARENTS}
+
+# P026：系统 LOLBin / 脚本宿主引用用户可写目录里的脚本或 DLL
+_SCRIPT_REF_RE = re.compile(
+    r'"([A-Za-z]:\\[^"]+?\.(?:dll|ocx|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|bat|cmd|scr|com))"'
+    r"|'([A-Za-z]:\\[^']+?\.(?:dll|ocx|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|bat|cmd|scr|com))'"
+    r"|((?:[A-Za-z]:\\|%[A-Za-z0-9_()]+%\\)[^\s\"']+?\.(?:dll|ocx|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|bat|cmd|scr|com))",
+    re.I,
+)
+_LOL_DLL_HOSTS = {"rundll32.exe", "rundll32", "regsvr32.exe", "regsvr32"}
+_LOL_HTA_HOSTS = {"mshta.exe", "mshta"}
+_LOL_SCRIPT_HOSTS = {"wscript.exe", "wscript", "cscript.exe", "cscript"}
+_PS_HOSTS_P026 = {"powershell.exe", "powershell", "pwsh.exe", "pwsh"}
 
 
 def nonstandard_target(exe: str) -> str:
@@ -624,9 +660,20 @@ def is_broad_exclusion(p: str) -> bool:
     C:\\Users\\<用户名>\\AppData\\Local\\JetBrains\\PyCharm2026.1 这种
     正常的开发工具排除项也算成了"整个 C:\\Users 被排除" —— 严重误报。
     银狐的信号是排除 C:\\Users 本身，不是它的子目录。
+
+    红队补充（2026-12-16）：直接排除 **整个用户配置文件根目录**
+    `C:\\Users\\<用户名>`（以及整个盘符 `C:\\`）同样等于把用户目录全部放行，
+    旧名单只有 `C:\\Users` 精确串，改写成带用户名的路径就绕过了 R001；
+    这里补上这两类精确形状，仍不碰 AppData 等子目录。
     """
-    n = norm(p).rstrip("\\")
-    return any(n == norm(b).rstrip("\\") for b in iocs.BROAD_DEFENDER_EXCLUSIONS)
+    n = norm(os.path.expandvars(p or "")).rstrip("\\")
+    if any(n == norm(b).rstrip("\\") for b in iocs.BROAD_DEFENDER_EXCLUSIONS):
+        return True
+    if re.match(r"^[a-z]:\\users\\[^\\]+$", n):
+        return True
+    if re.match(r"^[a-z]:$", n):
+        return True
+    return False
 
 
 def path_sig_kind(path: str, sig_cache: dict | None) -> str:
@@ -677,12 +724,12 @@ def is_own_aux_process(proc: dict, ctx: dict) -> bool:
     这天然命中 P010B（Base64 执行）+ P011（绕过执行策略）。不排除的话，
     工具会把自己的校验进程报成"高危"（实测发生过，告警时间线里凭空多一条）。
 
-    三重判据，任一命中即排除：
+    严格判据（2026-12-16 红队修复后）：
       ① `(pid, create_time)` 在"本工具拉起的子进程"登记表里 —— 精确且**不可伪造**；
-      ② 直接父进程是本进程；
-      ③ 祖先链上有本进程（最多回溯 6 层）。
+      ② 命令行精确包含安装目录下的 native_host.ps1（本工具自己的窗口宿主）。
+      不再使用任何父进程 / 祖先链判据（父链可被 STARTUPINFOEX 伪造）。
 
-    ⚠️ 为什么不能只看父进程：实测有两种情况让 ppid ≠ 本进程 ——
+    ⚠️ 为什么只靠自己拉起的登记：实测有两种情况让 ppid ≠ 本进程 ——
       · venv 的 `pythonw.exe` 是启动器，会再派生一个真解释器（`os.getpid()` 是后者）；
       · 经 `%LOCALAPPDATA%\\Microsoft\\WindowsApps\\pwsh.exe` 这个 MSIX「应用执行别名」
         启动时，激活可能经过 broker，子进程的父进程不是我们。
@@ -692,10 +739,15 @@ def is_own_aux_process(proc: dict, ctx: dict) -> bool:
     那是一条**免杀通道**：攻击者读一遍源码就能把自己的 PowerShell 前缀成同样的
     preamble，从此对本工具隐身。父进程链可以伪造，PID + 创建时间不能。
     """
-    self_pid = ctx.get("self_pid") or 0
-    if not self_pid:
-        return False
-
+    # ⚠️ 红队测试（2026-12-16）发现旧实现有一条严重免杀通道：
+    #    旧代码把「直接父进程 == 本进程」和「祖先链上有本进程」也当判据；
+    #    同权限攻击者用 STARTUPINFOEX 伪造 PPID 为监视器 PID 后，
+    #    rules_process 第一行就 return []，所有规则失效。
+    #    根因：父进程链可以伪造。现在只认：
+    #      ① (pid, create_time) 精确命中本工具登记的 own_children；
+    #      ② 命令行里精确包含安装目录下的 native_host.ps1。
+    #    真实 PowerShell 校验子进程直接以真实路径启动，Popen PID = pwsh PID，
+    #    已被 winapi.run_ps 登记进 own_children。
     own = ctx.get("own_children") or {}
     pid = proc.get("pid")
     if pid in own:
@@ -704,6 +756,8 @@ def is_own_aux_process(proc: dict, ctx: dict) -> bool:
         # 比对创建时间：PID 会被系统回收再分配，只比 PID 会误伤复用该号的新进程
         if not ct or not oct_ or abs(ct - oct_) < 1.5:
             return True
+        # 同一 PID 但创建时间不同：说明是复用后的新进程，不能排除
+        return False
 
     # 本工具自己的原生窗口宿主：launcher 拉起后父进程已退出，父链判据失效；
     # 命令行里是安装目录下的 native_host.ps1（纯窗口脚本，不是攻击面）。
@@ -715,18 +769,6 @@ def is_own_aux_process(proc: dict, ctx: dict) -> bool:
             return True
     except Exception:
         pass
-
-    by_pid = ctx.get("by_pid") or {}
-    cur = proc.get("ppid") or 0
-    for _ in range(6):
-        if not cur or cur in (0, 4):
-            return False
-        if cur == self_pid:
-            return True
-        parent = by_pid.get(cur)
-        if not parent:
-            return False
-        cur = parent.get("ppid") or 0
     return False
 
 
@@ -743,52 +785,80 @@ def _root_child_match(exe: str, root: str):
 
 
 _CMD_RULE_DEFS = [
-    (r"add-mppreference.*(-exclusionpath|-exclusionprocess|-exclusionextension"
-     r"|-disablerealtimemonitoring|-disablerealtimemonitoring\s+\$true)",
-     "P009", "命令行写入 Windows Defender 排除项/关闭实时防护", "critical", 88,
+    # 红队补充：Set-MpPreference 同样能写排除项/关闭保护；-DisableIOAVProtection 等
+    # 不做排除也能关掉 Defender 的关键防护；旧正则只认 Add-MpPreference 的少数参数。
+    (r"(?:add|set)-mp(?:preference|pref).*"
+     r"(-exclusion(?:path|process|extension)"
+     r"|-disable(?:realtimemonitoring|ioavprotection|scriptscanning|behaviormonitoring"
+     r"|blockatfirstseen|archivescanning)"
+     r"|-mapsreporting\s+(?:disabled|0))",
+     "P009", "命令行写入 Windows Defender 排除项/关闭防护", "critical", 88,
      "CNCERT 报告明确将该行为列为银狐标志性动作：把 C:\\Users、C:\\ProgramData、"
-     "C:\\Windows\\System32 等大范围目录加入 Defender 排除项，或直接关闭实时防护。"),
+     "C:\\Windows\\System32 等大范围目录加入 Defender 排除项，或直接关闭实时/IOAV 防护。"),
     # ⚠️ 取数型 cmdlet（Invoke-RestMethod / Invoke-WebRequest 及其缩写 irm/iwr）
     #    一律排除；.NET 解码类型名要求后跟 `(`，即真的是在被调用。
+    #    iex/icm 允许出现在命令行末尾（"iwr ... | iex" 是最常见的下载执行写法）。
     (r"invoke-expression|downloadstring|downloaddata|frombase64string\s*\("
-     r"|convert-frombase64string|\b(?:iex|icm)\s*[(\s'\"]",
+     r"|convert-frombase64string|\b(?:iex|icm)(?:[(\s'\";]|$)",
      "P010", "命令行内存加载 / 下载执行", "high", 82,
      "典型无文件攻击：从网络或 Base64 取载荷直接在内存执行。"
      "（注意：Invoke-RestMethod / Invoke-WebRequest 只是 HTTP 取数，"
      "不执行取回的字节，故明确不计入本条。）"),
-    (r"-(?:encodedcommand|enc)\b(?::|\s+)[a-z0-9+/=]{32,}",
+    # 红队补充：PowerShell 接受 -EncodedCommand 的缩写 -enc/-ec/-en/-encoded，
+    # 也接受 -e（已在 PowerShell 5.1 实测 Write-Output 编码命令可执行）；
+    # 旧正则只认 -EncodedCommand/-enc。-e 仅在 powershell/pwsh 上下文中匹配，避免误伤 curl -e。
+    (r"-(?:encodedcommand|encoded|enc|ec|en)\b(?::|\s+)[a-z0-9+/=]{32,}"
+     r"|(?:powershell|pwsh)(?:\.exe)?\b[^|;&\n]*?-e\b(?::|\s+)[a-z0-9+/=]{32,}",
      "P010B", "命令行使用 Base64 编码执行", "low", 26,
      "银狐会用 -EncodedCommand 隐藏真实命令，但**这一手法在正规运维中同样常见**"
      "（SCCM / Intune / 各类安装程序、以及本工具自身的签名校验都使用它）。"
      "因此单独出现只给轻微权重，需与其他特征叠加才升级。"
-     "（已覆盖 -EncodedCommand / -EncodedCommand: / -enc 三种写法。）"),
-    (r"(?=.*-(?:executionpolicy|ep)\s+bypass)(?=.*(-windowstyle\s+hidden|-w\s+hidden"
-     r"|-encodedcommand|-enc\b|-nop\b|-noprofile|\.ps1))"
-     r"|set-executionpolicy\s+(unrestricted|bypass)",
+     "（已覆盖 -EncodedCommand / -enc / -ec / -en / -e / -encoded 等写法。）"),
+    (r"(?=.*-(?:executionpolicy|ep)\s+[\"']?bypass)(?=.*(-windowstyle\s+[\"']?hidden"
+     r"|-w\s+[\"']?hidden|-(?:encodedcommand|encoded|enc|ec|en|e)\b|-nop\b|-noprofile|\.ps1))"
+     r"|set-executionpolicy\s+[\"']?(unrestricted|bypass)",
      "P011", "命令行静默绕过 PowerShell 策略", "info", 0,
      "火绒报告中的银狐命令：`powershell -ExecutionPolicy Bypass -File \\updated.ps1`、"
      "`Set-ExecutionPolicy Unrestricted -Scope CurrentUser`。"
      "注意：单独出现 -ExecutionPolicy Bypass 在正规安装程序中也常见，"
      "因此本条只作提示、不计分，需与其他特征叠加才升级。"),
-    (r"register-scheduledtask.*(-xml|-action\s+new-scheduledtaskaction)"
-     r"|schtasks.*/create.*(/ru\s+system|/rl\s+highest)",
+    (r"register-scheduledtask.*(-xml|-action\s+new-scheduledtaskaction"
+     r"|-runlevel\s+[\"']?highest|-user\s+[\"']?(?:system|nt authority\\system|s-1-5-18))"
+     r"|schtasks.*/create.*(/ru\s+[\"']?(?:system|nt authority\\system|s-1-5-18)[\"']?"
+     r"|/rl\s+[\"']?highest[\"']?)",
      "P012", "命令行注册 SYSTEM 级计划任务", "high", 80,
-     "银狐使用 `Register-ScheduledTask -TaskPath $taskPath -Xml $xmlContent -Force` 建立持久化。"),
-    (r"vssadmin\s+delete\s+shadows|wbadmin\s+delete|wevtutil\s+cl|clear-eventlog|"
-     r"netsh\s+(advfirewall|firewall).*(add|set|delete)|"
-     r"bcdedit.*(recoveryenabled\s+no|bootstatuspolicy\s+ignoreallfailures)|"
-     r"icacls.*(/grant\s+everyone|/deny)|net\s+user\s+\S+\s+/add|"
-     r"net\s+localgroup\s+administrators\s+\S+\s+/add",
+     "银狐使用 `Register-ScheduledTask -TaskPath $taskPath -Xml $xmlContent -Force` 建立持久化。"
+     "已覆盖 /ru \"SYSTEM\"、/ru S-1-5-18、/rl \"HIGHEST\" 等引号/账号写法。"),
+    # 红队补充：所有内置命令补 (?:\.exe)? —— 写成 vssadmin.exe / wevtutil.exe / net.exe
+    # 旧正则全部漏检；另补 wmic shadowcopy delete、fsutil usn deletejournal。
+    (r"(?:vssadmin|wbadmin)(?:\.exe)?\s+delete(?:\s+(?:shadows|backup|systemstatebackup|catalog))?"
+     r"|wevtutil(?:\.exe)?\s+(?:cl|clear-log)|clear-eventlog"
+     r"|netsh(?:\.exe)?\s+(?:advfirewall|firewall).*(?:add|set|delete)"
+     r"|bcdedit(?:\.exe)?.*(?:recoveryenabled\s+no|bootstatuspolicy\s+ignoreallfailures)"
+     r"|icacls(?:\.exe)?.*(?:/grant\s+everyone|/deny)"
+     r"|net(?:\.exe)?\s+user\s+\S+(?:\s+\S+)?\s+/add"
+     r"|net(?:\.exe)?\s+localgroup\s+administrators\s+\S+\s+/add"
+     r"|wmic(?:\.exe)?\s+shadowcopy\s+delete"
+     r"|fsutil(?:\.exe)?\s+usn\s+deletejournal",
      "P013", "命令行破坏系统恢复/日志/防火墙/ACL/建账户", "high", 78,
      "破坏取证与恢复能力、篡改 ACL、创建账户提权的典型远控/勒索前置动作。"),
     # ⚠️ /pid 分支必须绑定"目标是安全软件"的前提，否则任何清理子进程的
     #    taskkill /pid N /f /t 都会被判 critical —— 那是纯噪音。
-    (r"taskkill.*(/im\s+(360|huorong|kxe|qqpcmgr|avp|msmpeng|windefend|defender)"
-     r"|(/f\b|/t\b).*(360|huorong|kxe|qqpcmgr|avp|msmpeng|windefend|defender)"
-     r"|(360|huorong|kxe|qqpcmgr|avp|msmpeng|windefend|defender).*(/f\b|/t\b))"
-     r"|stop-process.*(-name|-processname)\s+(360|huorong|kxe|qqpcmgr|avp|msmpeng"
-     r"|windefend|defender)|sc\s+(stop|delete|config)\s+(windefend|wscsvc|sense"
-     r"|mdcoresvc|mpssvc)",
+    (r"taskkill.*(/im\s+[\"']?(360|huorong|kxe|qqpcmgr|qqpctray|qqpcrtp|avp|msmpeng"
+     r"|nissrv|windefend|defender|usysdiag|wsctrl|sysdiag|hipstray|hipsdaemon|ekrn|egui"
+     r"|mcshield|mfeef|mfemms|savservice|avguard|ashserv|bdagent|vsserv)"
+     r"|(/f\b|/t\b).*(360|huorong|kxe|qqpcmgr|qqpctray|qqpcrtp|avp|msmpeng|nissrv"
+     r"|windefend|defender|usysdiag|wsctrl|sysdiag|hipstray|hipsdaemon|ekrn|egui"
+     r"|mcshield|mfeef|mfemms|savservice|avguard|ashserv|bdagent|vsserv)"
+     r"|(360|huorong|kxe|qqpcmgr|qqpctray|qqpcrtp|avp|msmpeng|nissrv|windefend|defender"
+     r"|usysdiag|wsctrl|sysdiag|hipstray|hipsdaemon|ekrn|egui|mcshield|mfeef|mfemms"
+     r"|savservice|avguard|ashserv|bdagent|vsserv).*(/f\b|/t\b))"
+     r"|stop-process.*(-name|-processname)\s+[\"']?(360|huorong|kxe|qqpcmgr|qqpctray"
+     r"|qqpcrtp|avp|msmpeng|nissrv|windefend|defender|usysdiag|wsctrl|sysdiag|hipstray"
+     r"|hipsdaemon|ekrn|egui|mcshield|mfeef|mfemms|savservice|avguard|ashserv|bdagent|vsserv)"
+     r"|sc(?:\.exe)?\s+(stop|delete|config)\s+(windefend|wscsvc|sense|mdcoresvc|mpssvc"
+     r"|usysdiag|wsctrl|sysdiag|hipstray|hipsdaemon|ekrn|mcshield|mfeef|mfemms|savservice"
+     r"|avguard|ashserv|bdagent|vsserv)",
      "P014", "命令行终止安全软件进程/服务", "critical", 92,
      "银狐内置 212 个安全软件映像名列表用于批量查杀，配合 BYOVD 驱动强杀。"
      "（已覆盖 taskkill / Stop-Process / sc stop 三种写法。）"
@@ -796,8 +866,12 @@ _CMD_RULE_DEFS = [
      "恶意语义 —— 任何程序收尾清理自己拉起的子进程都会这么做（实测本机 3 条"
      "此类命令全部来自正规桌面程序）。银狐的真实手法是按**映像名**批量查杀"
      "安全软件（`/im 360tray.exe` 等），因此本条只认能指认目标的写法。"),
-    (r"reg\s+add.*\\run\b", "P015", "命令行写入注册表启动项", "high", 72,
-     "银狐使用 HKCU\\...\\CurrentVersion\\Run 建立用户级持久化。"),
+    # 红队补充：reg.exe / RunOnce / PowerShell Set-ItemProperty 都能写启动项，
+    # 旧正则只认 “reg add ...\Run”。
+    (r"(?:reg(?:\.exe)?\s+add|(?:set|new)-itemproperty)(?:.*)[\\/]run(?:once)?\b",
+     "P015", "命令行写入注册表启动项", "high", 72,
+     "银狐使用 HKCU\\...\\CurrentVersion\\Run 建立用户级持久化。"
+     "已覆盖 reg.exe、RunOnce、Set-ItemProperty/New-ItemProperty 写法。"),
 ]
 _CMD_RULES = [(re.compile(p), rid, title, sev, w, advice)
                for (p, rid, title, sev, w, advice) in _CMD_RULE_DEFS]
@@ -809,6 +883,22 @@ _CMD_RULES = [(re.compile(p), rid, title, sev, w, advice)
 _CMD_PREFILTER = {
     "P011": ("bypass", "unrestricted"),
 }
+
+
+def scan_cmdline_rules(cmd: str, category: str = "process") -> list[dict]:
+    """对任意命令行字符串套用 P009–P015 规则（供启动项/任务动作等制品复用）。"""
+    lc = (cmd or "").lower()
+    out: list[dict] = []
+    if not lc:
+        return out
+    for rx, rid, title, sev, w, advice in _CMD_RULES:
+        must = _CMD_PREFILTER.get(rid)
+        if must and not any(k in lc for k in must):
+            continue
+        if rx.search(lc):
+            out.append(finding(rid, title, sev, w, category,
+                               f"命令行：{cmd[:400]}", advice))
+    return out
 
 
 def rules_process(proc: dict, ctx: dict) -> list[dict]:
@@ -843,15 +933,34 @@ def rules_process(proc: dict, ctx: dict) -> list[dict]:
     by_pid = ctx["by_pid"]
 
     # ---- P001 系统进程名伪装 -------------------------------------------
+    # 红队补充：旧规则只认完整系统进程名（svchost.exe）。把样本改名为
+    # svchost.scr / lsass.com 后，名字不在名单里 → P001/P001B 全不命中，
+    # 只剩 P006（22 分/轻微）。这里补上「同名不同可执行扩展名」分支。
+    p001_hit = False
     if lname in iocs.SYSTEM_PROCESS_PARENTS:
         extra = iocs.SYSTEM_PROCESS_EXTRA_DIRS.get(lname, [])
         if exe and not in_real_system_dirs(exe, extra):
+            p001_hit = True
             fs.append(finding(
                 "P001", f"伪装系统进程：{name}", "critical", 95, "process",
                 f"进程名 {name} 是系统进程名，但可执行文件位于 {exe}，"
                 f"不在 System32/SysWOW64/WinSxS 等系统目录",
                 "银狐常用手法：把木马命名为 svchost.exe / winlogon.exe 等系统进程名。"
                 "请核对该文件签名与来源，确认后立即终止并删除。"))
+    elif exe:
+        _stem = os.path.splitext(lname)[0]
+        if _stem in _SYSTEM_NAME_STEMS and lname != _stem + ".exe":
+            _canon = _SYSTEM_NAME_STEMS[_stem]
+            _extra = iocs.SYSTEM_PROCESS_EXTRA_DIRS.get(_canon, [])
+            if not in_real_system_dirs(exe, _extra):
+                p001_hit = True
+                fs.append(finding(
+                    "P001", f"伪装系统进程（扩展名替换）：{name}", "critical", 95, "process",
+                    f"进程名 {name} 使用系统进程 {_stem} 的名字但扩展名不是 .exe，"
+                    f"且可执行文件位于 {exe}（系统目录之外）",
+                    "银狐/远控常把样本改名为 svchost.scr、lsass.com 等——"
+                    "名字看起来像系统进程，扩展名换一个来绕过按完整文件名的规则。"
+                    "请核对该文件签名与来源，确认后立即终止并删除。"))
 
     # ---- P001B 同形/错拼伪装系统进程 ------------------------------------
     # 与 P001 分工：P001 看"名字精确、路径不对"；P001B 看"名字看起来对、
@@ -887,13 +996,21 @@ def rules_process(proc: dict, ctx: dict) -> list[dict]:
     # 对"随机名子进程挂在系统父进程名下"完全看不见 —— 而后者才是银狐的真实手法。
     # 排除 explorer.exe：用户启动的一切程序都是它的子进程，不能作为指控依据。
     if pname in iocs.SYSTEM_SPAWNERS and exe and not in_real_system_dirs(exe):
-        if is_untrusted(proc) and in_dirs(exe, iocs.WRITABLE_DIRS_STRONG):
-            fs.append(finding(
-                "P002B", f"疑似 PPID 欺骗：{name} 挂在系统父进程 {pname} 下", "high", 82, "process",
-                f"{name}（{exe}）的父进程为系统进程 {pname}，"
-                f"自身位于用户可写目录且未签名 —— 符合银狐伪造进程树特征",
-                "银狐通过 STARTUPINFOEX 把子进程挂到 services.exe / wininit.exe 等"
-                "系统父进程名下以逃避检测。请核实该进程是否为你主动启动。"))
+        if is_untrusted(proc):
+            _strong = in_dirs(exe, iocs.WRITABLE_DIRS_STRONG)
+            _data_root = _in_user_data_root(exe)
+            if _strong or _data_root:
+                # 强信号目录（Public/Temp/Downloads 等）→ high 82；
+                # ProgramData/AppData 的非随机目录（如 \ProgramData\MyFolder）→ medium 50，
+                # 覆盖红队实测的「普通名字目录 + 系统父进程」变体。
+                _sev, _w = ("high", 82) if _strong else ("medium", 50)
+                fs.append(finding(
+                    "P002B", f"疑似 PPID 欺骗：{name} 挂在系统父进程 {pname} 下", _sev, _w, "process",
+                    f"{name}（{exe}）的父进程为系统进程 {pname}，"
+                    f"自身位于用户可写目录（{_strong or _data_root}）且未签名 —— "
+                    f"符合银狐伪造进程树特征",
+                    "银狐通过 STARTUPINFOEX 把子进程挂到 services.exe / wininit.exe 等"
+                    "系统父进程名下以逃避检测。请核实该进程是否为你主动启动。"))
 
     # ---- P003 签名伪造（摘要校验失败）----------------------------------
     if kind == "forged":
@@ -1004,6 +1121,53 @@ def rules_process(proc: dict, ctx: dict) -> list[dict]:
                 adv = advice + _OWN_PS_HINT
             fs.append(finding(rid, title, sev, w, "process",
                               f"命令行：{cmd[:400]}", adv))
+
+    # ---- P026 LOLBin / 脚本宿主从用户可写目录加载脚本或 DLL ----------------
+    # 红队实测：rundll32.exe C:\Users\Public\evil.dll,Start
+    # / regsvr32 / mshta / wscript / powershell -File 指向 Public/Temp/Downloads
+    # 里的文件时，旧规则全部 0 命中（宿主本身是签名的系统程序，进程路径在
+    # System32，P006/P021 都不看命令行引用的载荷路径）。
+    if cmd and lname in (_LOL_DLL_HOSTS | _LOL_HTA_HOSTS | _LOL_SCRIPT_HOSTS | _PS_HOSTS_P026):
+        refs = []
+        for m in _SCRIPT_REF_RE.finditer(cmd):
+            rawp = m.group(1) or m.group(2) or m.group(3) or ""
+            exp = os.path.expandvars(rawp.strip().strip('"\''))
+            if not exp:
+                continue
+            if not in_dirs(exp, iocs.WRITABLE_DIRS_STRONG):
+                continue
+            refs.append(exp)
+        mshta_remote = (lname in _LOL_HTA_HOSTS
+                        and ("http://" in lcmd or "https://" in lcmd))
+        if refs or mshta_remote:
+            ext_set = {os.path.splitext(p)[1].lower() for p in refs}
+            p026 = None
+            if lname in _LOL_HTA_HOSTS and ((".hta" in ext_set) or mshta_remote):
+                p026 = ("high", 84, "mshta 从用户可写目录或网络执行 HTA",
+                        "mshta 执行用户目录里的 HTA 或远程 URL 是典型 LOLBin 无文件执行手法。")
+            elif lname in _LOL_DLL_HOSTS and (ext_set & {".dll", ".ocx"}):
+                p026 = ("high", 78, "系统程序从用户可写目录加载 DLL",
+                        "rundll32 / regsvr32 不会无缘无故从用户可写目录加载 DLL；"
+                        "攻击者常把 DLL 放在 Public/Temp/Downloads，再用系统白文件执行。"
+                        "请核对该 DLL 来源与签名。")
+            elif lname in _LOL_SCRIPT_HOSTS and (ext_set & {".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh"}):
+                p026 = ("high", 74, "脚本宿主从用户可写目录执行脚本",
+                        "wscript/cscript 执行 Public/Temp/Downloads 里的脚本；"
+                        "正常软件通常把脚本放在 Program Files 下。")
+            elif lname in _PS_HOSTS_P026 and (ext_set & {".ps1", ".psm1"}):
+                # PowerShell -File 在 Temp 下跑脚本在正规安装器里也有（体面降为留意）
+                p026 = ("medium", 46, "PowerShell 执行用户可写目录中的脚本",
+                        "PowerShell 从 Public/Temp/Downloads 加载脚本；"
+                        "正常安装器偶尔也会这样（故仅标留意），请核对脚本来源。")
+            if p026:
+                sev, w, title, adv = p026
+                ev = (f"{name} 命令行引用用户可写目录中的载荷：\n" + "\n".join(refs[:4])
+                      if refs else
+                      f"{name} 命令行直接使用远程 URL：\n{cmd[:200]}")
+                fs.append(finding(
+                    "P026", f"{title}：{name}", sev, w, "process",
+                    ev + (f"\n… 另有 {len(refs) - 4} 个" if len(refs) > 4 else "")
+                    + f"\n命令行：{cmd[:300]}", adv))
 
     # ---- P016–P019 网络规则 ---------------------------------------------
     for c in conns:
@@ -1164,7 +1328,7 @@ _OWN_PS_HINT = (
 # T 系列 —— 计划任务
 # ================================================================
 
-def rules_tasks(art: dict) -> list[dict]:
+def rules_tasks(art: dict, sig_cache: dict | None = None) -> list[dict]:
     out = []
     for t in art.get("tasks", []):
         fs: list[dict] = []
@@ -1344,6 +1508,50 @@ def rules_tasks(art: dict) -> list[dict]:
                 "火绒报告：银狐把任务注册到 \\Microsoft\\Windows\\AppID\\ 以伪装成系统任务。"
                 "合法 AppID 任务的目标都是 System32 下的系统组件。"))
 
+        # T009：ProgramData / AppData 下非随机目录的未签名目标
+        # 红队补充：nonstandard_target 对 ProgramData/AppData 只认随机目录（为压 Defender
+        # 误报），攻击者把载荷放在 C:\ProgramData\MyFolder\updater.exe 这种普通名字目录，
+        # T003/T004/T006 全部漏检。这里用签名兜底：只有目标“验签不可信”时才成立，
+        # 本机 Defender（签名有效）因此零误伤。
+        data_targets = []
+        if sig_cache:
+            for a in acts:
+                ex = os.path.expandvars((a.get("exec") or "").strip())
+                if not ex:
+                    continue
+                root = _in_user_data_root(ex)
+                if root and path_sig_kind(ex, sig_cache) in UNTRUSTED_KINDS:
+                    data_targets.append((ex, root))
+        if data_targets:
+            combo_high = bool(t.get("hidden")) or (short_interval and _is_high_priv)
+            if combo_high or short_interval or _is_high_priv:
+                sev, w = ("high", 76) if combo_high else ("medium", 58)
+                why = []
+                if t.get("hidden"):
+                    why.append("隐藏")
+                if short_interval:
+                    why.append("高频(≤30分钟)")
+                if _is_high_priv:
+                    why.append("最高权限")
+                fs.append(finding(
+                    "T009", "计划任务从数据目录运行未签名程序", sev, w, "task",
+                    f"任务「{tname}」执行：" + "；".join(f"{e}（{r}）" for e, r in data_targets[:3])
+                    + f"\n特征：{' / '.join(why)}",
+                    "ProgramData / AppData 是普通用户可写目录，未签名程序放在这里"
+                    "属于异常持久化。合法软件通常会带有效签名。请核对任务来源与程序签名。"))
+
+        # 计划任务动作里的高危命令行（隐藏/编码 PowerShell、破坏命令、LOLBin 等）
+        try:
+            _seen_cmd_rules = set()
+            for a in acts:
+                full_cmd = ((a.get("exec") or "") + " " + (a.get("args") or "")).strip()
+                for cf in scan_cmdline_rules(full_cmd, "task"):
+                    if cf.get("weight", 0) >= 40 and cf["rule_id"] not in _seen_cmd_rules:
+                        fs.append(cf)
+                        _seen_cmd_rules.add(cf["rule_id"])
+        except Exception:
+            pass
+
         if fs:
             score, level = score_findings(fs)
             out.append({
@@ -1402,6 +1610,18 @@ def rules_services(art: dict, sig_cache: dict | None = None) -> list[dict]:
                 "S004", "服务指向随机命名的未签名程序", "medium", 55, "service",
                 f"服务 {name} → {binpath}\n文件名「{base}」符合随机命名特征，且签名不可信",
                 "银狐组件普遍随机命名且无有效签名。"))
+
+        # S005：ProgramData / AppData 普通名字目录里的未签名服务二进制
+        # 红队补充：nonstandard_target 对 ProgramData 只认随机目录；把服务指向
+        # C:\ProgramData\MyFolder\updater.exe 旧规则全漏，这里用“验签不可信”兜底。
+        data_root = _in_user_data_root(exe)
+        if data_root and sig_k in UNTRUSTED_KINDS and not fs:
+            fs.append(finding(
+                "S005", "服务从数据目录运行未签名程序", "high", 76, "service",
+                f"服务 {name}（{s.get('display','')}）→ {binpath}\n"
+                f"位于 {data_root}（普通用户可写），且签名不可信（{sig_k}）",
+                "正常系统服务的二进制通常带有效签名并位于系统目录；"
+                "ProgramData/AppData 下的未签名服务程序属于异常持久化，请核对该服务来源。"))
 
         if fs:
             score, level = score_findings(fs)
@@ -1463,16 +1683,31 @@ def rules_drivers(art: dict) -> list[dict]:
 # H 系列 —— hosts
 # ================================================================
 
+def _is_hosts_loopback_target(ip: str) -> bool:
+    """hosts 条目是否指向本机/黑洞地址（含 127.0.0.0/8、localhost、::ffff:127.*）。
+
+    红队补充：旧代码只认 127.0.0.1 / 0.0.0.0 / ::1，把安全厂商域名指到
+    127.0.0.2 或 localhost 同样能阻断访问，却完全不触发 H001/H002。
+    """
+    x = (ip or "").strip().lower()
+    if x.startswith("::ffff:"):
+        x = x[7:]
+    if x in ("0.0.0.0", "::", "::1", "0:0:0:0:0:0:0:1", "localhost"):
+        return True
+    return x.startswith("127.")
+
+
 def rules_hosts(art: dict) -> list[dict]:
     out = []
     entries = art.get("hosts", [])
     vendor_hits, loop_hits = [], []
     for e in entries:
         ip, host = e.get("ip", ""), e.get("host", "")
+        hit_loop = _is_hosts_loopback_target(ip)
         if any(v in host for v in iocs.HOSTS_HIJACK_DOMAINS):
-            if ip in iocs.HOSTS_HIJACK_TARGETS:
+            if hit_loop:
                 vendor_hits.append(e)
-        if ip in iocs.HOSTS_HIJACK_TARGETS:
+        if hit_loop:
             loop_hits.append(e)
 
     if vendor_hits:
@@ -1567,7 +1802,7 @@ def rules_registry(art: dict, sig_cache: dict | None = None) -> list[dict]:
                 "CNCERT 报告：银狐把 %APPDATA%\\Adobe\\h<长数字>.ini 等载荷路径"
                 "写入注册表 Run 键建立持久化。请立即核查。"))
 
-        m = re.search(r'([A-Za-z]:\\[^"]+?\.(?:exe|dll|bat|cmd|ps1|vbs|jpg|dat|db))', val_exp, re.I)
+        m = re.search(r'([A-Za-z]:\\[^"]+?\.(?:exe|dll|bat|cmd|ps1|vbs|js|wsf|hta|ocx|scr|com|jpg|dat|db))', val_exp, re.I)
         exe = m.group(1) if m else val_exp
         hit = nonstandard_target(exe)
         if hit:
@@ -1575,6 +1810,27 @@ def rules_registry(art: dict, sig_cache: dict | None = None) -> list[dict]:
                 "R004", "注册表启动项指向非常规目录", "high", 75, "registry",
                 f"{rk['key']} → {rk['name']} = {val}\n命中：{hit}",
                 "启动项可执行文件位于非常规位置，属异常。"))
+
+        # 红队补充：启动项值用系统解释器/PowerShell 编码命令时，路径本身在 System32，
+        # 旧 R004 看不出问题；复用命令行规则扫描启动项内容。
+        cmd_fs = [f for f in scan_cmdline_rules(val_exp, "registry")
+                  if f.get("weight", 0) >= 40]
+        if cmd_fs and not any(f["rule_id"] == "R006" for f in fs):
+            top = max(cmd_fs, key=lambda f: f.get("weight", 0))
+            fs.append(finding(
+                "R006", "注册表启动项命令行命中高危特征", top["severity"], top["weight"], "registry",
+                f"{rk['key']} → {rk['name']} = {val}\n命中命令行规则："
+                + "、".join(f"{f['rule_id']} {f['title']}" for f in cmd_fs[:3]),
+                "启动项里直接写隐藏/编码脚本、破坏命令或侧加载调用，正常软件极少这样配置。"))
+        lval = val_exp.lower()
+        if (not any(f["rule_id"] == "R006" for f in fs)
+                and re.search(r"(?:powershell|pwsh)(?:\.exe)?\b", lval)
+                and re.search(r"-(?:encodedcommand|encoded|enc|ec|en|e)\b(?::|\s+)[a-z0-9+/=]{24,}", lval)):
+            fs.append(finding(
+                "R006", "注册表启动项使用编码命令执行脚本", "high", 74, "registry",
+                f"{rk['key']} → {rk['name']} = {val}",
+                "PowerShell 在启动项里使用 -EncodedCommand/-enc/-e 执行编码命令；"
+                "正常软件很少通过注册表 Run 键跑编码脚本，请核对来源。"))
 
         if fs:
             score, level = score_findings(fs)
@@ -1594,19 +1850,62 @@ def rules_registry(art: dict, sig_cache: dict | None = None) -> list[dict]:
         except Exception:
             magic = None
         sig_k = path_sig_kind(path, sig_cache)
-        suspicious = (
+        # 红队补充：解析 .lnk 目标与参数 —— 启动目录里的快捷方式可以名字很正规，
+        # 却指向 C:\Users\Public\evil.exe，或在参数里塞隐藏/编码 PowerShell。
+        target = os.path.expandvars((sf.get("target") or "").strip())
+        args = sf.get("args") or ""
+        target_hit = nonstandard_target(target) if target else ""
+        target_data = _in_user_data_root(target) if target else ""
+        target_sig = path_sig_kind(target, sig_cache) if target else "unknown"
+        target_susp = bool(target_hit or (target_data and target_sig in UNTRUSTED_KINDS))
+        cmd_extra = []
+        if target:
+            full_cmd = (target + " " + args).strip()
+            cmd_extra = [f for f in scan_cmdline_rules(full_cmd, "registry")
+                         if f.get("weight", 0) >= 40]
+            # 快捷方式通过解释器执行参数里用户可写目录的脚本
+            if not cmd_extra:
+                for mm in _SCRIPT_REF_RE.finditer(args):
+                    pp = os.path.expandvars((mm.group(1) or mm.group(2) or mm.group(3) or "").strip().strip('"\''))
+                    if pp and in_dirs(pp, iocs.WRITABLE_DIRS_STRONG):
+                        cmd_extra.append(finding(
+                            "P026", "启动快捷方式经解释器执行用户可写目录脚本", "high", 78, "registry",
+                            f"{path} → {target} {args}\n引用载荷：{pp}",
+                            "开机启动快捷方式指向用户可写目录里的脚本/DLL，正常软件极少这样配置。"))
+                        break
+            if not cmd_extra and os.path.basename(target).lower() in ("powershell.exe", "pwsh.exe", "powershell", "pwsh"):
+                la = (args or "").lower()
+                if re.search(r"-(?:encodedcommand|encoded|enc|ec|en|e)\b(?::|\s+)[a-z0-9+/=]{24,}", la):
+                    cmd_extra.append(finding(
+                        "R006", "开机启动快捷方式使用编码命令执行脚本", "high", 74, "registry",
+                        f"{path} → {target} {args[:220]}",
+                        "PowerShell 编码命令出现在开机启动快捷方式参数里，正常软件极少这样配置。"))
+        base_susp = (
             (magic == "PE" and ext in iocs.DISGUISED_EXTENSIONS)          # 伪装扩展名的 PE
             or (looks_random(base) and sig_k in UNTRUSTED_KINDS)          # 随机名 + 未签名
         )
-        if suspicious:
-            fs = [finding(
-                "R005", "开机启动目录存在可疑文件", "high", 78, "registry",
-                f"{path}\n文件头：{magic or '未知'}，扩展名 {ext or '无'}，"
-                f"签名状态：{sig_k}",
-                "火绒报告：银狐把自身以随机名复制到 Startup 目录。")]
+        # 快捷方式指向 Public/Temp/Downloads（或随机目录）→ high 78；
+        # 只指向 ProgramData/AppData 的非随机未签名程序 → medium 56（可能是合法的绿色软件）。
+        only_data_target = bool(target_susp and not target_hit and not base_susp)
+        suspicious = bool(base_susp or target_susp)
+        if suspicious or cmd_extra:
+            fs = []
+            if suspicious:
+                r005_sev, r005_w = ("medium", 56) if only_data_target else ("high", 78)
+                fs.append(finding(
+                    "R005", "开机启动目录存在可疑文件/快捷方式", r005_sev, r005_w, "registry",
+                    f"{path}\n文件头：{magic or '未知'}，扩展名 {ext or '无'}，"
+                    f"签名状态：{sig_k}"
+                    + (f"\n快捷方式目标：{target}" + (f"\n参数：{args[:200]}" if args else "")
+                       + (f"\n目标命中：{target_hit}" if target_hit else "")
+                       + (f"\n目标位于 {target_data} 且签名不可信（{target_sig}）" if target_data and target_sig in UNTRUSTED_KINDS else "")
+                       if target else ""),
+                    "火绒报告：银狐把自身以随机名复制到 Startup 目录，"
+                    "或放置指向用户可写目录的启动快捷方式。"))
+            fs.extend(cmd_extra)
             score, level = score_findings(fs)
             out.append({"kind": "registry", "id": path, "title": f"启动目录：{name}",
-                        "subtitle": path, "score": score, "level": level, "findings": fs})
+                        "subtitle": (target or path), "score": score, "level": level, "findings": fs})
     return out
 
 

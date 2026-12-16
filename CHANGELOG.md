@@ -15,6 +15,25 @@
 
 ---
 
+## v2026.12.16.11（2026-12-16）
+
+### 红队对抗测试后的检测加固
+- **严重修复**：旧 `is_own_aux_process` 把「父进程链上有监视器 PID」当自己人；同权限攻击者用 STARTUPINFOEX 伪造 PPID 为监视器/子进程 PID，规则引擎第一行就 `return []`，全部检测失效。现在只认 `(pid, create_time)` 精确登记的 `own_children` 与安装目录 `native_host.ps1`，不再信任可伪造父链；`FastWatcher` 动态获取主上下文（含 own_children/sensitive）。
+- `P001`：补上同名不同可执行扩展名伪装（`svchost.scr`、`lsass.com` 等）。
+- `P009`：覆盖 `Set-MpPreference`/`Add-MpPreference` 写排除项，以及关闭实时/IOAV/脚本/行为/云保护等参数。
+- `P010`：覆盖命令末尾裸 `iex`/`icm`（如 `iwr ... | iex`）。
+- `P010B`/`P011`：覆盖 `-e/-ec/-en/-encoded` 等 PowerShell 缩写与引号写法（`-e` 仅限 powershell/pwsh 上下文）。
+- `P012`：覆盖 `/ru "SYSTEM"`、`S-1-5-18`、`/rl "HIGHEST"`、`Register-ScheduledTask -RunLevel Highest / -User SYSTEM`。
+- `P013`/`P014`/`P015`：补齐内置命令 `.exe` 后缀（`vssadmin.exe`/`wevtutil.exe`/`net.exe`/`reg.exe`/`sc.exe` 等）、`wmic shadowcopy delete`、`fsutil usn deletejournal`、`RunOnce`、`Set/New-ItemProperty`；`P014` 补充火绒/QQ/ESET/McAfee 等安全软件映像名。
+- `P002B`：扩展到 ProgramData/AppData 普通命名目录里的未签名系统父进程子进程（medium 50）。
+- 新增 `P026`：`rundll32/regsvr32/mshta/wscript/cscript/PowerShell` 从 Public/Temp/Downloads 等强可写目录加载 DLL/脚本；PowerShell -File 为 medium 46，其余 high/critical。
+- 新增 `T009`/`S005`：ProgramData/AppData 下未签名任务/服务（T009 结合隐藏/高频/最高权限 high 76 或 medium 58；S005 high 76）；`rules_tasks` 接收 sig_cache。
+- 启动项：`collect_system_snapshot` 增加 Startup 目录 `.lnk` 解析（target/args/wd）；`R005` 检查快捷方式指向 Public/Temp/Downloads（high 78）或 ProgramData/AppData 未签名目标（medium 56）以及隐藏/编码参数；新增 `R006`：Run 键值/启动快捷方式命中高危命令行规则或编码 PowerShell。
+- 计划任务动作命令行接入 `scan_cmdline_rules`（高权重命中并入任务 findings）。
+- `hosts` H001/H002 识别 `127.0.0.0/8`、`localhost`、`::ffff:127.*` 等全部回环目标。
+- `R001` 识别 Defender 排除整个用户配置文件根（`C:\Users\<用户名>`）或整个盘符。
+- 规则目录 `_RULE_DOC` 补 P026 / T009 / S005 / R006 / N006。
+
 ## v2026.12.16.10（2026-12-16）
 
 ### 修复更新清单与签名文件缓存不同步导致的误报

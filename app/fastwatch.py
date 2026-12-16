@@ -38,9 +38,10 @@ MAX_ALERTS_PER_MIN = 30      # 防止进程风暴把时间线刷满
 
 
 class FastWatcher(threading.Thread):
-    def __init__(self, on_finding, interval: float = FAST_INTERVAL):
+    def __init__(self, on_finding, interval: float = FAST_INTERVAL, ctx_provider=None):
         super().__init__(daemon=True, name="fast-proc-watch")
         self.on_finding = on_finding
+        self.ctx_provider = ctx_provider
         self.interval = max(0.1, float(interval))
         self.running = True
         self._known: set[int] = set()
@@ -128,8 +129,14 @@ class FastWatcher(threading.Thread):
                 proc = self._snapshot(pid)
                 if not proc:
                     continue
+                ctx = self._ctx
+                if callable(self.ctx_provider):
+                    try:
+                        ctx = self.ctx_provider()
+                    except Exception:
+                        ctx = self._ctx
                 try:
-                    fs = rules.rules_process(proc, self._ctx)
+                    fs = rules.rules_process(proc, ctx)
                 except Exception:
                     continue
                 if not fs:
