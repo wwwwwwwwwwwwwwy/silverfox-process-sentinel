@@ -43,6 +43,7 @@ import tray
 import updater
 import watch
 import whitelist
+import response
 import rules
 import version
 import winapi
@@ -363,6 +364,16 @@ class Monitor:
                 self._spawn_once("mem", self._memscan_cycle)
             if winapi.is_admin() and time.time() - self.last_etw_attempt > 60.0:
                 self._maybe_start_etw(force=False)
+            # 超级敏感模式：保持网络心跳观测常开（否则自动断网联动永远不会被触发）
+            try:
+                if settings.load().get("sensitive") and self.netmon is not None:
+                    if not getattr(self.netmon, "started", False):
+                        self.netmon.start()
+                    _sess = getattr(self.netmon, "session", None)
+                    if not _sess or _sess.get("phase") != "collecting":
+                        self.netmon.start_session(7200.0, auto=True)
+            except Exception:
+                traceback.print_exc()
             time.sleep(max(0.2, self.proc_interval - (time.time() - t0)))
 
     # ------------------------------------------------------------ 增强检测（内核事件 / 内存扫描）
@@ -1529,6 +1540,96 @@ class Monitor:
             "text": f"[网络] {f['verdict']} · " + "；".join(x["title"] for x in top[:2]),
         })
         del self.alerts[200:]
+        # 超级敏感模式：异常流量 → 自动应急处置（断网/断蓝牙/拉起防火墙/调用 Defender）
+        try:
+            if settings.load().get("sensitive") and self._response_trigger_ok(f):
+                if not response.status().get("active"):
+                    threading.Thread(target=self._run_auto_response, args=(f,),
+                                     daemon=True, name="auto-response").start()
+        except Exception:
+            traceback.print_exc()
+
+    def _response_trigger_ok(self, f: dict) -> bool:
+        """是否达到「超级敏感模式自动处置」的触发条件。"""
+        try:
+            if not isinstance(f, dict):
+                return False
+            if f.get("level") not in ("critical", "high"):
+                return False
+            if str(f.get("ip_scope") or "") != "public":
+                return False
+            rul = {str(x.get("rule_id") or x.get("id") or "") for x in (f.get("findings") or [])}
+            if not (rul & set(response.TRIGGER_RULES)):
+                return False
+            pid = int(f.get("pid") or 0)
+            if pid and (pid == os.getpid() or pid in winapi.own_child_create_times()):
+                return False
+            if rules.is_loopback_ip(str(f.get("rip") or "")):
+                return False
+            return True
+        except Exception:
+            return False
+
+    def _run_auto_response(self, f: dict):
+        try:
+            trig = {
+                "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "name": f.get("name") or "", "pid": f.get("pid") or 0,
+                "exe": f.get("exe") or "", "rip": f.get("rip") or "",
+                "rport": f.get("rport") or 0, "proto": f.get("proto") or "",
+                "level": f.get("level") or "", "score": f.get("score") or 0,
+                "verdict": f.get("verdict") or "",
+                "rules": [str(x.get("rule_id") or "") for x in (f.get("findings") or [])][:8],
+            }
+            res = response.auto_respond(trig)
+            if res.get("already"):
+                return
+            ok = bool(res.get("ok"))
+            if ok:
+                a = res.get("actions") or {}
+                ad = a.get("adapters") or {}
+                bt = a.get("bluetooth") or {}
+                fw = a.get("firewall") or {}
+                df = a.get("defender") or {}
+                ev = ("触发流量：%s（PID %s）→ %s:%s（%s）%s\n"
+                      "已断开网络适配器 %d 个；禁用蓝牙设备 %d 个；防火墙开启 %d 个配置文件%s；"
+                      "Microsoft Defender 快速查杀%s，安全中心%s" % (
+                          trig["name"], trig["pid"], trig["rip"], trig["rport"], trig["level"],
+                          "［" + ",".join(trig["rules"]) + "］" if trig["rules"] else "",
+                          len(ad.get("disabled") or []), len(bt.get("disabled") or []),
+                          sum(1 for x in (fw.get("profiles") or [])
+                              if isinstance(x, dict) and x.get("ok")),
+                          ("，已阻止出站：" + ",".join(fw.get("rules") or [])) if fw.get("rules") else "",
+                          "已启动" if df.get("scan_started") else "未启动",
+                          "已打开" if df.get("ui_opened") else "打开失败"))
+                lvl = "critical"
+                title = "已触发应急隔离：断网 + 断蓝牙 + 防火墙 + Defender 查杀"
+                adv = ("这是「超级敏感模式」下的自动应急处置。确认安全后，可在 设置 → 增强检测 → "
+                       "「恢复网络与蓝牙」一键恢复（防火墙保持开启）。")
+                text = f"[应急响应] 已自动隔离：{trig['name']} → {trig['rip']}:{trig['rport']}"
+            else:
+                ev = ("触发流量：%s → %s:%s（%s）\n应急处置未执行：%s" % (
+                    trig["name"], trig["rip"], trig["rport"], trig["level"],
+                    res.get("msg") or "未知原因"))
+                lvl = "high"
+                title = "自动应急处置失败"
+                adv = ("需要以管理员权限运行监视器（设置 → 增强检测 → 开启增强检测），"
+                       "才能自动断网 / 断蓝牙 / 拉起防火墙 / 调用 Microsoft Defender。")
+                text = f"[应急响应] 处置失败：{res.get('msg') or ''}"
+            alert = {
+                "time": time.strftime("%H:%M:%S"), "ts": time.time(),
+                "level": lvl, "score": 100 if ok else 60,
+                "name": title, "pid": trig["pid"], "exe": trig["exe"],
+                "response": True,
+                "rules": [{"id": "RSP", "title": title, "severity": lvl,
+                           "evidence": ev, "advice": adv}],
+                "text": text,
+            }
+            with self.lock:
+                self.alerts.insert(0, alert)
+                del self.alerts[200:]
+        except Exception:
+            traceback.print_exc()
 
     # ------------------------------------------------------------ 签名缓存
     def _load_sig_cache(self):
@@ -1765,6 +1866,7 @@ class Monitor:
                 "watch_state": self.watch_result or {"findings": [], "targets": [], "stats": {}},
                 "auditlog": auditlog.stats(),
                 "enhanced": self._enhanced_status(),
+                "response": response.status(),
                 "net": net,
 "processes": self._slim_procs() if slim else self.procs,
                 "artifacts": af,
@@ -2485,6 +2587,26 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             ok, msg = request_elevation(port)
             self._json({"ok": ok, "msg": msg}, 200 if ok else 400)
+        elif p == "/api/response/restore":
+            # 解除超级敏感模式的应急隔离：恢复网络与蓝牙，移除本次追加的防火墙阻止规则
+            r = response.restore()
+            if r.get("ok"):
+                try:
+                    with m.lock:
+                        m.alerts.insert(0, {
+                            "time": time.strftime("%H:%M:%S"), "ts": time.time(),
+                            "level": "info", "score": 0,
+                            "name": "已恢复网络与蓝牙", "pid": 0, "exe": "",
+                            "response": True,
+                            "rules": [{"id": "RSP", "title": "已恢复网络与蓝牙",
+                                       "severity": "info", "evidence": r.get("msg") or "",
+                                       "advice": "防火墙保持开启。若超级敏感模式仍开启，再次命中异常流量会再次触发隔离。"}],
+                            "text": "[应急响应] " + (r.get("msg") or "已恢复网络与蓝牙"),
+                        })
+                        del m.alerts[200:]
+                except Exception:
+                    traceback.print_exc()
+            self._json(r, 200 if r.get("ok") else 400)
         elif p == "/api/whitelist/remove":
             try:
                 ok = whitelist.remove(str(body.get("id") or ""))
@@ -2681,6 +2803,8 @@ _RULE_DOC = [
      "HKCU\\Software\\Classes\\CLSID 指向用户可写目录或未签名组件"),
     ("R009", "BITS 任务通知命令（持久化）", "high",
      "BITS 任务 NotifyCmdLine 在下载完成后执行命令"),
+    ("RSP", "超级敏感模式应急隔离处置", "critical",
+     "异常流量自动断网 / 断蓝牙 / 拉起防火墙 / 调用 Microsoft Defender（可在设置恢复）"),
 ]
 
 # 规则号 → 规则名（报告里还原网络行的判定依据用，见 _flow_rules_text）。

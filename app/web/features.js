@@ -12,6 +12,7 @@
   let healthTimer = 0;
   let elevating = false;
   let enhancing = false;
+  let restoringNet = false;
   let updating = false;
   let announcedUpdateVersion = '';
   let announcementOpening = false;
@@ -80,6 +81,7 @@
     }
     syncElevate();
     syncEnhanced();
+    syncResponse();
     syncUpdate();
   }
 
@@ -154,6 +156,53 @@
     }
     enhancing = false; syncEnhanced();
     if (typeof toast === 'function') toast('服务重启超时，请重新打开桌面快捷方式', 'err');
+  }
+
+  /* ---------------------------------------------------- 应急隔离处置（超级敏感模式） */
+  function syncResponse() {
+    const row = q('#setRowResponse');
+    if (!row) return;
+    const desc = q('#setResponseDesc');
+    const btn = q('#btnRestoreNet');
+    const R = (typeof STATE !== 'undefined' && STATE && STATE.response) ? STATE.response : null;
+    const active = !!(R && R.active);
+    row.style.display = active ? '' : 'none';
+    if (btn) {
+      btn.disabled = restoringNet || !active;
+      btn.textContent = restoringNet ? '正在恢复…' : '恢复网络与蓝牙';
+    }
+    if (desc && active) {
+      const a = R.actions || {};
+      const ad = a.adapters || {}, bt = a.bluetooth || {}, fw = a.firewall || {}, df = a.defender || {};
+      const tr = R.trigger || {};
+      const t = R.started_at ? new Date(R.started_at * 1000).toLocaleTimeString() : '';
+      const fwOk = (fw.profiles || []).filter((p) => p && p.ok).length;
+      desc.textContent = (t ? t + ' ' : '') + '已因异常流量自动处置：' +
+        (tr.name || '?') + ' → ' + (tr.rip || '?') + ':' + (tr.rport || '?') +
+        '（' + ((tr.rules || []).join(',') || tr.level || '') + '）。' +
+        '已断开网卡 ' + (ad.disabled || []).length + ' 个、禁用蓝牙设备 ' + (bt.disabled || []).length +
+        ' 个、防火墙开启 ' + fwOk + ' 个配置、Defender 快速查杀' + (df.scan_started ? '已启动' : '未启动') +
+        ((fw.rules && fw.rules.length) ? '、已阻止 ' + fw.rules.join(',') : '') +
+        '。确认安全后点右侧恢复网络与蓝牙（防火墙保持开启）。';
+    }
+  }
+
+  async function restoreNetwork() {
+    if (restoringNet) return;
+    restoringNet = true;
+    syncResponse();
+    let r = null;
+    try {
+      r = await api('/api/response/restore', {});
+      if (typeof toast === 'function') {
+        toast((r && r.msg) || (r && r.ok ? '已恢复网络与蓝牙' : '恢复失败'), (r && r.ok) ? 'ok' : 'err');
+      }
+    } catch (e) {
+      if (typeof toast === 'function') toast('恢复请求失败', 'err');
+    }
+    restoringNet = false;
+    try { if (typeof poll === 'function') poll(); } catch (e) {}
+    syncResponse();
   }
 
   /* ---------------------------------------------------- 签名自动更新 */
@@ -540,6 +589,8 @@
     if (elv) elv.addEventListener('click', elevate);
     const enhBtn = q('#btnEnhanced');
     if (enhBtn) enhBtn.addEventListener('click', enableEnhanced);
+    const restoreBtn = q('#btnRestoreNet');
+    if (restoreBtn) restoreBtn.addEventListener('click', restoreNetwork);
     const pa = q('#pillAdmin');
     if (pa) pa.addEventListener('click', () => {
       if (S && S.dev_mode && !isAdmin()) elevate();
@@ -635,6 +686,7 @@
         updateHealth();
         try { syncElevate(); } catch (e) {}
         try { syncEnhanced(); } catch (e) {}
+        try { syncResponse(); } catch (e) {}
         try { syncUpdate(); } catch (e) {}
         return r;
       };

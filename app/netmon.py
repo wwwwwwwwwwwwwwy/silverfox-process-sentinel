@@ -980,6 +980,13 @@ class NetMonitor:
                 "白加黑：银狐用带有效签名的合法程序（白文件）从自身目录加载恶意 DLL"
                 "（黑文件）。请在进程详情的「加载模块」中核对所加载 DLL 的来源与签名。"))
 
+        # 超级敏感模式：与进程 / 制品页同一套抬升规则（info→medium、low→high、medium→high），
+        # 让敏感模式下更多可疑流量进入 high/critical，进而触发自动应急处置。
+        try:
+            import settings as _settings
+            rules.apply_sensitivity(findings, bool(_settings.load().get("sensitive")))
+        except Exception:
+            pass
         score, level = rules.score_findings(findings)
 
         # 规律性高但没有任何旁证时，说明清楚"为什么它不算风险"，

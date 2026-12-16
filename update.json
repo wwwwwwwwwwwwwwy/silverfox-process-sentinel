@@ -72,13 +72,18 @@
     },
     {
       "path": "app/netmon.py",
-      "sha256": "50a7783d9fe07a455834bc701357b0f3f3870cd872e0876ab8b2f001bbc9a427",
-      "size": 60348
+      "sha256": "42b52f915dcbf521a644f4cc742bf298793fe5ff1e7051a63e44ee70f7f9cc98",
+      "size": 60760
     },
     {
       "path": "app/paths.py",
       "sha256": "d5c540c618b05f7e97c997151993759dbdca7463ecf09d1214753a9d674b6d75",
       "size": 4766
+    },
+    {
+      "path": "app/response.py",
+      "sha256": "a1ada656362f11f16dd796aecdc1d110095c1e6f39daa034a4ee78cbba92592f",
+      "size": 25954
     },
     {
       "path": "app/rules.py",
@@ -87,8 +92,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "641c59be7392e931c0c21a26fd894e0da71a73aa34d75f939d004a3dd129f7ef",
-      "size": 173737
+      "sha256": "e176bef8fe5024053d282040eebe4b0d94b99be471f7a328803544bb016fe7c5",
+      "size": 180866
     },
     {
       "path": "app/settings.py",
@@ -112,7 +117,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "7ce87baa2f4f0836bc8a32586c0b232eb3194fa16b34d366f177ece7858f8cc8",
+      "sha256": "ed402774c6a432a36ee96ada616877f8807e5270b450e222c0b34b911ef421bc",
       "size": 2416
     },
     {
@@ -122,8 +127,8 @@
     },
     {
       "path": "app/web/app.js",
-      "sha256": "64d236b1fa88f8f3f3eca857e18cc4ab9fe48411c2febca4dd3e418a3d0bfd5b",
-      "size": 136163
+      "sha256": "7c921589db6b499171933ad8c9f98e16a0505f239debec4dc129e51482ecebc1",
+      "size": 136249
     },
     {
       "path": "app/web/apple-ui.css",
@@ -157,13 +162,13 @@
     },
     {
       "path": "app/web/features.js",
-      "sha256": "c115e567ea20a954ff32657783aa96dc5d37ca8bb24994d0f753e2320029896a",
-      "size": 27084
+      "sha256": "7b3243bdcd851eef24672eaa50062125863ab0910477fdc0fa9ba402e4b6a53f",
+      "size": 29501
     },
     {
       "path": "app/web/index.html",
-      "sha256": "cc56f33e793c1dd78ea8a6df324bec3698f29b4ec90bf17c68f1fb825896e21f",
-      "size": 19918
+      "sha256": "5162e93e0855f6ae3ea8debcaf5f612bc9b8ca88b45d54c70a562a47e34cd14b",
+      "size": 20343
     },
     {
       "path": "app/web/style.css",
@@ -203,10 +208,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "新增增强检测（管理员权限）：\n1. ETW 内核事件实时监控：短命进程（含完整镜像路径）、线程注入（Win32StartAddr 不在模块内）、可写目录 DLL 加载。\n2. 用户态内存/线程注入扫描：非镜像线程 P032、私有内存 PE 映像 P033，普通权限也能用。\n3. 持久化检测补齐：WMI 事件订阅 R007、COM 劫持 R008（已修正正规软件用户级 COM 注册误报）、BITS 通知命令 R009。\n4. 网络心跳支持有界随机抖动（jitter）检测。\n5. 设置新增「增强检测」卡片，一键 UAC 提权开启；修复 psutil open_files 原生线程风暴与 ETW 启动瞬间线程判定竞态误报。",
-  "published_at": "2026-12-16T06:19:22Z",
+  "notes": "新增超级敏感模式自动应急处置：\n1. 检测到异常公网流量（N001/N002/N003/N004/N006，high/critical）自动：断开全部网络适配器、禁用蓝牙、强制拉起防火墙并拦截异常 IP、启动 Microsoft Defender 快速查杀并打开安全中心。\n2. 设置 → 增强检测 显示处置状态，可一键「恢复网络与蓝牙」（防火墙保持开启）。\n3. 超级敏感模式自动保持网络观测常开；网络规则同样按敏感模式抬升。\n4. 需管理员权限；非管理员会写入处置失败告警。",
+  "published_at": "2026-12-16T07:51:12Z",
   "schema": 1,
-  "sig_v2": "hQEepTdpie7uOTn9BppFYIVfIMexzK2nLghFnN5gOF+jY7nS8fVY4667OB6ReUP4h80eb6QUEQ/RsDE+uDjBCQ==",
-  "tag": "v2026.12.16.15",
-  "version": "2026.12.16.15"
+  "sig_v2": "0TWfg4l2oL9h8y1nQ2Kq103y4P3eeXDjpGvBsiJHhVmAEc1wPTSHAzr/P0BAOzkqGV2lGAArWjjUwygMS6rWAQ==",
+  "tag": "v2026.12.16.16",
+  "version": "2026.12.16.16"
 }
