@@ -1,0 +1,1951 @@
+{
+ "version": "2026.12.16",
+ "sources": [
+  "CosmicCoder-X/ransomprint rules.yaml (MIT, Copyright (c) 2026 Divyansh Agrawal)",
+  "No More Ransom decryption tools (nomoreransom.org) fetched 2026-12-16",
+  "codingo/Ransomware-Json-Dataset (public fact data, used as seed only)",
+  "manual additions from public reports (Rhysida/BlackBasta/Bianlian/8base etc.)"
+ ],
+ "rule_count": 68,
+ "rules": [
+  {
+   "id": "gandcrab",
+   "name": "GandCrab",
+   "aliases": [
+    "GandCrab",
+    "GandCrab (V1, V4 and V5 up to V5.2 versions)"
+   ],
+   "nmr_ids": [
+    "GandCrabV1V4andV5uptoV52versions"
+   ],
+   "extensions": [],
+   "extension_patterns": [
+    "\\.gdcb$",
+    "\\.crab$",
+    "\\.krab$"
+   ],
+   "note_filenames": [
+    "^[A-Za-z0-9]{5,10}-decrypt\\.html$",
+    "^gdcb-decrypt\\.txt$"
+   ],
+   "note_patterns": [
+    "gandcrab"
+   ],
+   "recovery": {
+    "status": "yes",
+    "notes": "Operators announced retirement in mid-2019 and law enforcement obtained master keys; Bitdefender's universal decryptor covers every released GandCrab version. One of the few families with a fully solved, unconditional public decryptor.",
+    "official_tool": "Bitdefender GandCrab Decryptor",
+    "official_tool_url": "https://www.nomoreransom.org/en/decryption-tools.html"
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "teslacrypt",
+   "name": "TeslaCrypt",
+   "aliases": [
+    "TeslaCrypt",
+    "TeslaCrypt V1",
+    "TeslaCrypt V2",
+    "TeslaCrypt V3",
+    "TeslaCrypt V4"
+   ],
+   "nmr_ids": [
+    "TeslaCryptV1",
+    "TeslaCryptV2",
+    "TeslaCryptV3",
+    "TeslaCryptV4"
+   ],
+   "extensions": [],
+   "extension_patterns": [
+    "\\.ecc$",
+    "\\.ezz$",
+    "\\.exx$",
+    "\\.ttt$",
+    "\\.xyz$",
+    "\\.zzz$",
+    "\\.micro$"
+   ],
+   "note_filenames": [
+    "^(RECOVER_FILES|Howto_RESTORE)[_-].*\\.(txt|html|png)$"
+   ],
+   "note_patterns": [
+    "tesla\\s*crypt"
+   ],
+   "recovery": {
+    "status": "yes",
+    "notes": "Operators shut the project down in 2016 and voluntarily published the master decryption key when a security researcher simply asked for it. ESET's TeslaDecoder recovers every version.",
+    "official_tool": "ESET TeslaCrypt Decryptor",
+    "official_tool_url": "https://www.eset.com/int/teslacrypt-decryptor/"
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "stop_djvu",
+   "name": "STOP / Djvu",
+   "aliases": [
+    "DJVU",
+    "STOP",
+    "STOP / Djvu"
+   ],
+   "nmr_ids": [
+    "djvu"
+   ],
+   "extensions": [],
+   "extension_patterns": [
+    "\\.djvu[a-z]{0,2}$",
+    "\\.(puma|pumas|pumax)$",
+    "\\.(rugj|kropun|ferosas|nelas|kodc)$",
+    "\\.stop$"
+   ],
+   "note_filenames": [
+    "^_readme\\.txt$"
+   ],
+   "note_patterns": [
+    "restore your files",
+    "personal id"
+   ],
+   "recovery": {
+    "status": "partial",
+    "notes": "The single most-affected consumer family in volume. Files encrypted with an \"offline key\" (used when the malware couldn't reach its C2 server at infection time) may be recoverable via Emsisoft's decryptor against their published offline-key database. Files encrypted with an \"online key\" (C2 was reachable, key is unique per victim) are not recoverable without the attacker's private key. There is no way to tell which path a given victim hit without trying the tool.",
+    "official_tool": "Emsisoft Decryptor for STOP Djvu",
+    "official_tool_url": "https://www.emsisoft.com/ransomware-decryption-tools/stop-djvu"
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "locky",
+   "name": "Locky",
+   "aliases": [
+    "Locky"
+   ],
+   "nmr_ids": [],
+   "extensions": [],
+   "extension_patterns": [
+    "\\.locky$",
+    "\\.zepto$",
+    "\\.odin$",
+    "\\.thor$",
+    "\\.aesir$"
+   ],
+   "note_filenames": [
+    "^_(HELP|Locky_recover)_instructions\\.(txt|html|bmp)$"
+   ],
+   "note_patterns": [
+    "locky"
+   ],
+   "recovery": {
+    "status": "no",
+    "notes": "RSA-2048 + AES-128 with no published implementation flaw. No general free decryptor exists; recovery means restoring from backup.",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "cerber",
+   "name": "Cerber",
+   "aliases": [
+    "Cerber"
+   ],
+   "nmr_ids": [],
+   "extensions": [],
+   "extension_patterns": [
+    "\\.cerber[0-9]?$"
+   ],
+   "note_filenames": [
+    "^_R_E_A_D___T_H_I_S___.*\\.(txt|html|hta)$"
+   ],
+   "note_patterns": [
+    "cerber\\s*ransomware"
+   ],
+   "recovery": {
+    "status": "no",
+    "notes": "A brief window of decryptability existed for v1 due to a flawed key generator; patched within weeks. Later versions have no known flaw.",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "dharma_crysis",
+   "name": "Dharma / CrySiS",
+   "aliases": [
+    "CrySIS",
+    "Dharma",
+    "Dharma / CrySiS"
+   ],
+   "nmr_ids": [
+    "Dharma",
+    "CrySIS"
+   ],
+   "extensions": [
+    "bip",
+    "dharma",
+    "wallet",
+    "zzzzz",
+    "adobe",
+    "crysis",
+    "xtbl"
+   ],
+   "extension_patterns": [
+    "\\.id-[0-9A-Za-z]{8}\\.[^.]{1,20}$"
+   ],
+   "note_filenames": [
+    "^(info|FILES ENCRYPTED)\\.(txt|hta)$",
+    "^README\\.txt$",
+    "^README\\.jpg$",
+    "^Info\\.hta$",
+    "^How\\ to\\ decrypt\\ your\\ data\\.txt$"
+   ],
+   "note_patterns": [
+    "write us to (the\\s+)?e-?mail"
+   ],
+   "recovery": {
+    "status": "partial",
+    "notes": "Law enforcement obtained master keys for the older CrySiS variants specifically, and Kaspersky's RakhniDecryptor covers those. Modern Dharma-branded campaigns generally do not have a public decryptor.",
+    "official_tool": "Kaspersky RakhniDecryptor",
+    "official_tool_url": "https://www.nomoreransom.org/en/decryption-tools.html"
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "phobos",
+   "name": "Phobos",
+   "aliases": [
+    "Phobos",
+    "Phobos / 8base",
+    "8base"
+   ],
+   "nmr_ids": [
+    "Phobos8base"
+   ],
+   "extensions": [
+    "phobos",
+    "8base"
+   ],
+   "extension_patterns": [
+    "\\.id\\[[0-9A-Za-z-]{8,}\\]\\.[^.]{1,10}\\.phobos$"
+   ],
+   "note_filenames": [
+    "^info\\.(txt|hta)$"
+   ],
+   "note_patterns": [
+    "phobos",
+    "8base"
+   ],
+   "recovery": {
+    "status": "partial",
+    "notes": "Shares codebase lineage with Dharma/CrySiS. Following a law-enforcement operation against Phobos infrastructure (publicized in early 2024), a decryption tool covering keys recovered from that seizure was released via CISA/No More Ransom -- it does not cover every Phobos victim, only those whose keys were among the ones recovered.",
+    "official_tool": "CISA/No More Ransom Phobos Decryptor",
+    "official_tool_url": "https://www.nomoreransom.org/en/decryption-tools.html"
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "ryuk",
+   "name": "Ryuk",
+   "aliases": [
+    "Ryuk"
+   ],
+   "nmr_ids": [],
+   "extensions": [],
+   "extension_patterns": [
+    "\\.ryk$"
+   ],
+   "note_filenames": [
+    "^RyukReadMe\\.(txt|html)$"
+   ],
+   "note_patterns": [
+    "ryuk"
+   ],
+   "recovery": {
+    "status": "no",
+    "notes": "Used almost exclusively in targeted \"big-game-hunting\" intrusions against enterprises, not mass-market campaigns. No public decryptor.",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "conti",
+   "name": "Conti",
+   "aliases": [
+    "Conti"
+   ],
+   "nmr_ids": [],
+   "extensions": [],
+   "extension_patterns": [
+    "\\.conti$"
+   ],
+   "note_filenames": [
+    "^(readme|r3adm3)\\.txt$"
+   ],
+   "note_patterns": [
+    "conti"
+   ],
+   "recovery": {
+    "status": "partial",
+    "notes": "The group's internal chat logs and a build of the source code leaked in 2022 after an internal falling-out; several vendors (Kaspersky among them) built decryptors from the leaked source. Coverage is inconsistent across the many campaigns run under the Conti name.",
+    "official_tool": "Kaspersky Conti Decryptor",
+    "official_tool_url": "https://www.nomoreransom.org/en/decryption-tools.html"
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "revil_sodinokibi",
+   "name": "REvil / Sodinokibi",
+   "aliases": [
+    "REvil",
+    "REvil / Sodinokibi",
+    "REvil/Sodinokibi",
+    "Sodinokibi"
+   ],
+   "nmr_ids": [
+    "REvilSodinokibi"
+   ],
+   "extensions": [],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^[0-9A-Za-z]{5,10}-readme\\.txt$"
+   ],
+   "note_patterns": [
+    "sodinokibi|revil",
+    "\\.onion"
+   ],
+   "recovery": {
+    "status": "partial",
+    "notes": "Bitdefender released a universal decryptor in 2021 after obtaining a master key through a law-enforcement operation. It only covers victims encrypted before the key was obtained -- later campaigns are not covered.",
+    "official_tool": "Bitdefender REvil/Sodinokibi Decryptor",
+    "official_tool_url": "https://www.nomoreransom.org/en/decryption-tools.html"
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "lockbit",
+   "name": "LockBit",
+   "aliases": [
+    "LockBit",
+    "Lockbit 3.0"
+   ],
+   "nmr_ids": [
+    "Lockbit30"
+   ],
+   "extensions": [],
+   "extension_patterns": [
+    "\\.lockbit$",
+    "\\.abcd$"
+   ],
+   "note_filenames": [
+    "^Restore-My-Files\\.txt$"
+   ],
+   "note_patterns": [
+    "lockbit"
+   ],
+   "recovery": {
+    "status": "partial",
+    "notes": "\"Operation Cronos\" (Feb 2024) seized LockBit's infrastructure and recovered some decryption keys, but those were distributed to identified victims through law-enforcement channels rather than as a general public tool. Absent that direct contact, current LockBit variants have no public decryptor.",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "maze",
+   "name": "Maze",
+   "aliases": [
+    "Maze",
+    "Maze / Sekhmet / Egregor"
+   ],
+   "nmr_ids": [
+    "MazeSekhmetEgregor"
+   ],
+   "extensions": [],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^DECRYPT-FILES\\.(html|txt)$"
+   ],
+   "note_patterns": [
+    "maze"
+   ],
+   "recovery": {
+    "status": "no",
+    "notes": "The group announced retirement in late 2020. No general public decryptor was ever released for active campaigns.",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "babuk",
+   "name": "Babuk",
+   "aliases": [
+    "Babuk",
+    "Babyk"
+   ],
+   "nmr_ids": [
+    "Babuk"
+   ],
+   "extensions": [],
+   "extension_patterns": [
+    "\\.babyk$",
+    "\\.babuk$"
+   ],
+   "note_filenames": [
+    "^How To Restore Your Files\\.txt$"
+   ],
+   "note_patterns": [
+    "babuk|babyk"
+   ],
+   "recovery": {
+    "status": "partial",
+    "notes": "A disgruntled developer leaked Babuk's source code in 2021; Avast built a decryptor covering several (not all) Babuk variants from it.",
+    "official_tool": "Avast Babuk Decryptor",
+    "official_tool_url": "https://www.nomoreransom.org/en/decryption-tools.html"
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "wannacry",
+   "name": "WannaCry",
+   "aliases": [
+    "WCry",
+    "WannaCry",
+    "WannaCrypt"
+   ],
+   "nmr_ids": [],
+   "extensions": [],
+   "extension_patterns": [
+    "\\.wncry$",
+    "\\.wcry$"
+   ],
+   "note_filenames": [
+    "^@Please_Read_Me@\\.txt$"
+   ],
+   "note_patterns": [
+    "wana\\s*decrypt|wannacry"
+   ],
+   "recovery": {
+    "status": "partial",
+    "notes": "Not a solved cryptographic flaw -- WannaKiwi/WannaKey instead recover the RSA private key straight out of the infected process's memory, which only works if the machine has not been rebooted or had that memory overwritten since infection (and only on older Windows versions where the relevant memory wasn't zeroed on free). A real but narrow, time-sensitive recovery path, not a general decryptor.",
+    "official_tool": "WanaKiwi",
+    "official_tool_url": "https://www.nomoreransom.org/en/decryption-tools.html"
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "notpetya",
+   "name": "NotPetya",
+   "aliases": [
+    "ExPetr",
+    "NotPetya",
+    "Petya (2017 wiper variant)"
+   ],
+   "nmr_ids": [],
+   "extensions": [],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^README\\.txt$"
+   ],
+   "note_patterns": [
+    "ooops|send \\$300"
+   ],
+   "recovery": {
+    "status": "no",
+    "notes": "Not actually ransomware in the business sense -- the \"installation ID\" the note asks victims to send back was randomly generated and never linked to a real per-victim key, so paying could not have produced a decryption key even in principle. Widely assessed as a destructive wiper disguised as ransomware. There is nothing to recover; the correct response is restoring from backup.",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "jigsaw",
+   "name": "Jigsaw",
+   "aliases": [
+    "BitcoinBlackmailer",
+    "Jigsaw"
+   ],
+   "nmr_ids": [
+    "Jigsaw"
+   ],
+   "extensions": [
+    "btc",
+    "kkk",
+    "fun",
+    "gws",
+    "porno",
+    "payransom",
+    "payms",
+    "paymst",
+    "afd",
+    "paybtcs",
+    "epic",
+    "xyz",
+    "hush",
+    "paytounlock",
+    "gefickt"
+   ],
+   "extension_patterns": [
+    "\\.fun$",
+    "\\.kkk$",
+    "\\.btc$"
+   ],
+   "note_filenames": [
+    "^(How to decrypt your files|Frequently Asked Questions)\\.(txt|html|bmp)$"
+   ],
+   "note_patterns": [
+    "jigsaw|i want to play a game"
+   ],
+   "recovery": {
+    "status": "yes",
+    "notes": "An early implementation flaw (a locally-stored copy of the encryption key, among other issues) made it recoverable almost from release; several vendors (Emsisoft among them) shipped working decryptors quickly. Notable separately for progressively deleting files the longer the ransom went unpaid -- a destructive escalation on top of the encryption, not just a threat.",
+    "official_tool": "Emsisoft Decryptor for Jigsaw",
+    "official_tool_url": "https://www.nomoreransom.org/en/decryption-tools.html"
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "cryptolocker",
+   "name": "CryptoLocker",
+   "aliases": [
+    "CryptoLocker"
+   ],
+   "nmr_ids": [],
+   "extensions": [],
+   "extension_patterns": [],
+   "note_filenames": [],
+   "note_patterns": [
+    "cryptolocker",
+    "your personal files are encrypted"
+   ],
+   "recovery": {
+    "status": "partial",
+    "notes": "Widely credited as the family that started the modern ransomware era. Operation Tovar (2014), a law-enforcement takedown of the Gameover Zeus botnet CryptoLocker rode alongside, recovered a large cache of private keys; FireEye/Fox-IT's DecryptCryptoLocker covers victims whose keys were among those recovered, not every victim.",
+    "official_tool": "FireEye/Fox-IT DecryptCryptoLocker",
+    "official_tool_url": "https://www.nomoreransom.org/en/decryption-tools.html"
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "cryptxxx",
+   "name": "CryptXXX",
+   "aliases": [
+    "CryptXXX",
+    "CryptXXX V1",
+    "CryptXXX V2",
+    "CryptXXX V3",
+    "CryptXXX V4",
+    "CryptXXX V5"
+   ],
+   "nmr_ids": [
+    "CryptXXXV1",
+    "CryptXXXV2",
+    "CryptXXXV3",
+    "CryptXXXV4",
+    "CryptXXXV5"
+   ],
+   "extensions": [],
+   "extension_patterns": [
+    "\\.crypt$",
+    "\\.cryp1$",
+    "\\.crypz$"
+   ],
+   "note_filenames": [
+    "^de_crypt_readme\\.(txt|html|bmp)$"
+   ],
+   "note_patterns": [
+    "cryptxxx"
+   ],
+   "recovery": {
+    "status": "partial",
+    "notes": "Kaspersky's RannohDecryptor recovered early versions due to a flawed key-generation scheme; the operators patched the flaw in later releases, so coverage depends heavily on which version hit.",
+    "official_tool": "Kaspersky RannohDecryptor",
+    "official_tool_url": "https://www.nomoreransom.org/en/decryption-tools.html"
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "globe_globeimposter",
+   "name": "Globe / GlobeImposter",
+   "aliases": [
+    "Globe",
+    "Globe / GlobeImposter",
+    "Globe/Purge",
+    "Globe2",
+    "Globe3",
+    "GlobeImposter"
+   ],
+   "nmr_ids": [
+    "Globe",
+    "Globe2",
+    "Globe3",
+    "GlobeImposter",
+    "GlobePurge"
+   ],
+   "extensions": [],
+   "extension_patterns": [
+    "\\.globe$"
+   ],
+   "note_filenames": [
+    "^(How to restore files|Read ?ME)\\.(hta|txt)$"
+   ],
+   "note_patterns": [
+    "globe|globeimposter"
+   ],
+   "recovery": {
+    "status": "partial",
+    "notes": "The original Globe family had a weak key-generation scheme that several vendors built decryptors for. GlobeImposter, an unrelated copycat that borrowed the ransom-note style, does not share that flaw and generally has no public decryptor.",
+    "official_tool": "Emsisoft/Avast Globe Decryptors",
+    "official_tool_url": "https://www.nomoreransom.org/en/decryption-tools.html"
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "avaddon",
+   "name": "Avaddon",
+   "aliases": [
+    "Avaddon"
+   ],
+   "nmr_ids": [
+    "Avaddon"
+   ],
+   "extensions": [],
+   "extension_patterns": [
+    "\\.avdn$"
+   ],
+   "note_filenames": [
+    "^[0-9A-Za-z_-]{5,15}-readme\\.txt$"
+   ],
+   "note_patterns": [
+    "avaddon"
+   ],
+   "recovery": {
+    "status": "yes",
+    "notes": "Operators shut the operation down in 2021 and voluntarily handed over roughly 2,800 decryption keys to a security researcher, who passed them to law enforcement and to Emsisoft for a decryptor covering essentially every victim -- a shutdown-and-hand-over pattern similar to GandCrab and TeslaCrypt, rare for a family this recent.",
+    "official_tool": "Emsisoft Decryptor for Avaddon",
+    "official_tool_url": "https://www.nomoreransom.org/en/decryption-tools.html"
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "hive",
+   "name": "Hive",
+   "aliases": [
+    "Hive",
+    "Hive (v1 to v4)"
+   ],
+   "nmr_ids": [
+    "Hivev1tov4"
+   ],
+   "extensions": [],
+   "extension_patterns": [
+    "\\.hive$"
+   ],
+   "note_filenames": [
+    "^HOW_TO_DECRYPT\\.txt$"
+   ],
+   "note_patterns": [
+    "hive\\s*(ransomware|leak\\s*site)"
+   ],
+   "recovery": {
+    "status": "partial",
+    "notes": "The FBI infiltrated Hive's infrastructure in 2022 and quietly extracted decryption keys for months -- reportedly saving victims an estimated $130 million in ransom payments -- before publicly disrupting the operation. Keys recovered that way were distributed to identified victims through law-enforcement channels, not as a standalone public tool covering every victim.",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "blackcat_alphv",
+   "name": "BlackCat / ALPHV",
+   "aliases": [
+    "ALPHV",
+    "BlackCat",
+    "BlackCat / ALPHV"
+   ],
+   "nmr_ids": [],
+   "extensions": [],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^RECOVER-[0-9A-Za-z]{5,10}-FILES\\.txt$"
+   ],
+   "note_patterns": [
+    "alphv|blackcat"
+   ],
+   "recovery": {
+    "status": "partial",
+    "notes": "The FBI announced in 2023 that it had developed a decryption tool covering some BlackCat/ALPHV variants after another infiltration operation, distributed to identified victims via law enforcement -- the group publicly claimed to have patched the underlying weakness afterward, so coverage is version- and timing-dependent.",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "akira",
+   "name": "Akira",
+   "aliases": [
+    "Akira"
+   ],
+   "nmr_ids": [
+    "Akira"
+   ],
+   "extensions": [],
+   "extension_patterns": [
+    "\\.akira$",
+    "\\.powerranges$"
+   ],
+   "note_filenames": [
+    "^akira_readme\\.txt$"
+   ],
+   "note_patterns": [
+    "akira"
+   ],
+   "recovery": {
+    "status": "partial",
+    "notes": "Avast released a decryptor in 2023 for early Akira campaigns (including its Linux/ESXi variant) after finding a recoverable flaw; the operators reportedly patched it in subsequent releases, so coverage depends on which build hit and how recently.",
+    "official_tool": "Avast Decryptor for Akira",
+    "official_tool_url": "https://www.nomoreransom.org/en/decryption-tools.html"
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "clop",
+   "name": "Clop",
+   "aliases": [
+    "Cl0p",
+    "Clop"
+   ],
+   "nmr_ids": [],
+   "extensions": [],
+   "extension_patterns": [
+    "\\.clop$"
+   ],
+   "note_filenames": [
+    "^ClopReadMe\\.txt$"
+   ],
+   "note_patterns": [
+    "clop|cl0p"
+   ],
+   "recovery": {
+    "status": "no",
+    "notes": "No known implementation flaw for the file-encryption payload itself. Worth flagging separately: several of Clop's highest-profile campaigns (the 2023 MOVEit and Accellion exploitation waves) were pure data-theft extortion with no file encryption at all -- if there's nothing encrypted on disk, this family's classic note/extension signals won't apply because the \"ransomware\" part never ran.",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "echoraix",
+   "name": "eCh0raix (QNAP/Synology NAS)",
+   "aliases": [
+    "QNAPCrypt",
+    "eCh0raix",
+    "eCh0raix (QNAP/Synology NAS)"
+   ],
+   "nmr_ids": [],
+   "extensions": [],
+   "extension_patterns": [
+    "\\.encrypt$"
+   ],
+   "note_filenames": [
+    "^README_FOR_DECRYPT\\.txt$"
+   ],
+   "note_patterns": [
+    "ech0raix|qnapcrypt"
+   ],
+   "recovery": {
+    "status": "partial",
+    "notes": "Unlike most \"partial\" entries here, this one isn't law-enforcement- mediated -- some versions used a weak random-number generator for key material, making brute-force key recovery genuinely feasible through cryptanalysis alone, independent of any seizure. Whether a specific victim's version has the flaw needs checking against the researchers' published version list.",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "samsam",
+   "name": "SamSam",
+   "aliases": [
+    "SamSam",
+    "Samas"
+   ],
+   "nmr_ids": [],
+   "extensions": [],
+   "extension_patterns": [],
+   "note_filenames": [],
+   "note_patterns": [
+    "samsam|sam sam"
+   ],
+   "recovery": {
+    "status": "no",
+    "notes": "No known implementation flaw. The two individuals the DOJ indicted in 2018 are believed to have personally netted several million dollars from targeted hospital, city government, and enterprise victims before being identified.",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "ransomprint (MIT)"
+   ]
+  },
+  {
+   "id": "rhysida",
+   "name": "Rhysida",
+   "aliases": [
+    "Rhysida"
+   ],
+   "nmr_ids": [
+    "Rhysida"
+   ],
+   "extensions": [
+    "rhysida"
+   ],
+   "note_patterns": [
+    "rhysida"
+   ],
+   "note_filenames": [],
+   "extension_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；具体适用版本/前提以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "manual (public reports)"
+   ]
+  },
+  {
+   "id": "blackbasta",
+   "name": "Black Basta",
+   "aliases": [
+    "BlackBasta",
+    "Black Basta"
+   ],
+   "nmr_ids": [
+    "BlackBasta"
+   ],
+   "extensions": [
+    "basta"
+   ],
+   "note_patterns": [
+    "black\\s*basta"
+   ],
+   "note_filenames": [],
+   "extension_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；具体适用版本/前提以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "manual (public reports)"
+   ]
+  },
+  {
+   "id": "bianlian",
+   "name": "BianLian",
+   "aliases": [
+    "Bianlian"
+   ],
+   "nmr_ids": [
+    "Bianlian"
+   ],
+   "extensions": [
+    "bianlian"
+   ],
+   "note_patterns": [
+    "bianlian"
+   ],
+   "note_filenames": [],
+   "extension_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；具体适用版本/前提以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "manual (public reports)"
+   ]
+  },
+  {
+   "id": "funksec",
+   "name": "FunkSec",
+   "aliases": [
+    "FunkSec"
+   ],
+   "nmr_ids": [
+    "FunkSec"
+   ],
+   "extensions": [],
+   "note_patterns": [
+    "funksec"
+   ],
+   "note_filenames": [],
+   "extension_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；具体适用版本/前提以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "manual (public reports)"
+   ]
+  },
+  {
+   "id": "homuwitch",
+   "name": "HomuWitch",
+   "aliases": [
+    "HomuWitch"
+   ],
+   "nmr_ids": [
+    "HomuWitch"
+   ],
+   "extensions": [],
+   "note_patterns": [
+    "homuwitch"
+   ],
+   "note_filenames": [],
+   "extension_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；具体适用版本/前提以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "manual (public reports)"
+   ]
+  },
+  {
+   "id": "donex",
+   "name": "DoNex",
+   "aliases": [
+    "DoNex"
+   ],
+   "nmr_ids": [
+    "DoNex"
+   ],
+   "extensions": [],
+   "note_patterns": [
+    "\\bdonex\\b"
+   ],
+   "note_filenames": [],
+   "extension_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；具体适用版本/前提以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "manual (public reports)"
+   ]
+  },
+  {
+   "id": "targetcompany",
+   "name": "TargetCompany",
+   "aliases": [
+    "TargetCompany"
+   ],
+   "nmr_ids": [
+    "TargetCompany"
+   ],
+   "extensions": [],
+   "note_patterns": [
+    "targetcompany"
+   ],
+   "note_filenames": [],
+   "extension_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；具体适用版本/前提以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "manual (public reports)"
+   ]
+  },
+  {
+   "id": "jett",
+   "name": "Jett",
+   "aliases": [
+    "Jett"
+   ],
+   "nmr_ids": [
+    "Jett"
+   ],
+   "extensions": [
+    "jett"
+   ],
+   "note_patterns": [],
+   "note_filenames": [],
+   "extension_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；具体适用版本/前提以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "manual (public reports)"
+   ]
+  },
+  {
+   "id": "midnight",
+   "name": "Midnight / Endpoint",
+   "aliases": [
+    "Midnight",
+    "Endpoint"
+   ],
+   "nmr_ids": [
+    "MidnightEndpoint"
+   ],
+   "extensions": [],
+   "note_patterns": [
+    "midnight\\s*ransom",
+    "midnight/endpoint"
+   ],
+   "note_filenames": [],
+   "extension_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；具体适用版本/前提以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "manual (public reports)"
+   ]
+  },
+  {
+   "id": "ragnar",
+   "name": "Ragnar",
+   "aliases": [
+    "Ragnar"
+   ],
+   "nmr_ids": [
+    "Ragnar"
+   ],
+   "extensions": [],
+   "note_patterns": [
+    "ragnar\\s*ransom"
+   ],
+   "note_filenames": [],
+   "extension_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；具体适用版本/前提以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "manual (public reports)"
+   ]
+  },
+  {
+   "id": "nmr_777",
+   "name": "777",
+   "aliases": [],
+   "nmr_ids": [
+    "777"
+   ],
+   "extensions": [
+    "777"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^read_this_file\\.txt$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_alcatraz",
+   "name": "Alcatraz",
+   "aliases": [],
+   "nmr_ids": [
+    "Alcatraz"
+   ],
+   "extensions": [
+    "alcatraz"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^ransomed\\.html$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_alpha",
+   "name": "Alpha",
+   "aliases": [],
+   "nmr_ids": [
+    "Alpha"
+   ],
+   "extensions": [
+    "encrypt"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^Read\\ Me\\ \\(How\\ Decrypt\\)\\ !!!!\\.txt$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_autolocky",
+   "name": "AutoLocky",
+   "aliases": [],
+   "nmr_ids": [
+    "AutoLocky"
+   ],
+   "extensions": [
+    "locky"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^info\\.txt$",
+    "^info\\.html$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_badblock",
+   "name": "BadBlock",
+   "aliases": [],
+   "nmr_ids": [
+    "BadBlock"
+   ],
+   "extensions": [],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^Help\\ Decrypt\\.html$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)"
+   ]
+  },
+  {
+   "id": "nmr_rakhni",
+   "name": "Rakhni",
+   "aliases": [],
+   "nmr_ids": [
+    "Rakhni"
+   ],
+   "extensions": [
+    "kraken",
+    "darkness",
+    "nochance",
+    "oshit",
+    "oplata@qq_com",
+    "relock@qq_com",
+    "pizda@qq_com",
+    "dyatel@qq_com",
+    "_ryp",
+    "nalog@qq_com",
+    "chifrator@qq_com",
+    "gruzin@qq_com",
+    "troyancoder@qq_com",
+    "cry",
+    "aes256",
+    "hb15"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^HOW\\ TO\\ DECRYPT\\.txt$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_barrax",
+   "name": "BarRax",
+   "aliases": [],
+   "nmr_ids": [
+    "BarRax"
+   ],
+   "extensions": [
+    "barrax"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)"
+   ]
+  },
+  {
+   "id": "nmr_bart",
+   "name": "Bart",
+   "aliases": [],
+   "nmr_ids": [
+    "Bart"
+   ],
+   "extensions": [
+    "bart",
+    "perl"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^recover\\.txt$",
+    "^recover\\.bmp$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_bitcryptor",
+   "name": "Bitcryptor",
+   "aliases": [],
+   "nmr_ids": [
+    "Bitcryptor"
+   ],
+   "extensions": [
+    "clf"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)"
+   ]
+  },
+  {
+   "id": "nmr_btcware",
+   "name": "BTCWare",
+   "aliases": [],
+   "nmr_ids": [
+    "BTCWare"
+   ],
+   "extensions": [
+    "btcware"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^\\#_HOW_TO_FIX_!\\.hta$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_chimera",
+   "name": "Chimera",
+   "aliases": [],
+   "nmr_ids": [
+    "Chimera"
+   ],
+   "extensions": [
+    "pzzs",
+    "mkjl"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^YOUR_FILES_ARE_ENCRYPTED\\.HTML$",
+    "^YOUR_FILES_ARE_ENCRYPTED\\.TXT$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_coinvault",
+   "name": "Coinvault",
+   "aliases": [],
+   "nmr_ids": [
+    "Coinvault"
+   ],
+   "extensions": [
+    "clf"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^wallpaper\\.jpg$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_cryptomix",
+   "name": "CryptoMix",
+   "aliases": [],
+   "nmr_ids": [
+    "CryptoMix"
+   ],
+   "extensions": [
+    "code",
+    "scl",
+    "rmd",
+    "lesli",
+    "rdmk",
+    "cryptoshield",
+    "cryptoshiel"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^INSTRUCTION\\ RESTORE\\ FILE\\.TXT$",
+    "^\\#\\ HELP_DECRYPT_YOUR_FILES\\ \\#\\.TXT$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_crypton",
+   "name": "CryptON",
+   "aliases": [],
+   "nmr_ids": [
+    "CryptON"
+   ],
+   "extensions": [
+    "_crypt",
+    "id-_locked",
+    "id-_locked_by_krec",
+    "id-_x3m",
+    "id-_r9oj"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_damage",
+   "name": "Damage",
+   "aliases": [],
+   "nmr_ids": [
+    "Damage"
+   ],
+   "extensions": [
+    "damage"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)"
+   ]
+  },
+  {
+   "id": "nmr_derialock",
+   "name": "Derialock",
+   "aliases": [],
+   "nmr_ids": [
+    "Derialock"
+   ],
+   "extensions": [
+    "deria"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^unlock\\-everybody\\.txt$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_dxxd",
+   "name": "DXXD",
+   "aliases": [],
+   "nmr_ids": [
+    "DXXD"
+   ],
+   "extensions": [
+    "dxxd"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^ReadMe\\.TxT$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_fenixlocker",
+   "name": "FenixLocker",
+   "aliases": [],
+   "nmr_ids": [
+    "FenixLocker"
+   ],
+   "extensions": [
+    "fenixiloveyou!!"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^Help\\ to\\ decrypt\\.txt$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_lambdalocker",
+   "name": "LambdaLocker",
+   "aliases": [],
+   "nmr_ids": [
+    "LambdaLocker"
+   ],
+   "extensions": [
+    "lambda_l0cked"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^READ_IT\\.hTmL$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_lechiffre",
+   "name": "LECHIFFRE",
+   "aliases": [],
+   "nmr_ids": [
+    "LECHIFFRE"
+   ],
+   "extensions": [
+    "lechiffre"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^How\\ to\\ decrypt\\ LeChiffre\\ files\\.html$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_lortok",
+   "name": "Lortok",
+   "aliases": [],
+   "nmr_ids": [
+    "Lortok"
+   ],
+   "extensions": [
+    "crime"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)"
+   ]
+  },
+  {
+   "id": "nmr_marlboro",
+   "name": "Marlboro",
+   "aliases": [],
+   "nmr_ids": [
+    "Marlboro"
+   ],
+   "extensions": [
+    "oops"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^_HELP_Recover_Files_\\.html$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_merryxmas",
+   "name": "Merry X-Mas",
+   "aliases": [],
+   "nmr_ids": [
+    "MerryXMas"
+   ],
+   "extensions": [
+    "pegs1",
+    "mrcr1",
+    "rare1",
+    "merry",
+    "rmcm1"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^YOUR_FILES_ARE_DEAD\\.HTA$",
+    "^MERRY_I_LOVE_YOU_BRUCE\\.HTA$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_mole",
+   "name": "Mole",
+   "aliases": [],
+   "nmr_ids": [
+    "Mole"
+   ],
+   "extensions": [
+    "mole",
+    "mole02"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^INSTRUCTION_FOR_HELPING_FILE_RECOVERY\\.TXT$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_nemucod",
+   "name": "Nemucod",
+   "aliases": [],
+   "nmr_ids": [
+    "Nemucod"
+   ],
+   "extensions": [],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^Decrypted\\.txt$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)"
+   ]
+  },
+  {
+   "id": "nmr_nmoreira",
+   "name": "Nmoreira",
+   "aliases": [],
+   "nmr_ids": [
+    "Nmoreira"
+   ],
+   "extensions": [
+    "maktub",
+    "aac"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^Recupere\\ seus\\ arquivos\\.\\ Leia\\-me!\\.txt$",
+    "^Learn\\ how\\ to\\ recover\\ your\\ files\\.txt$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_cryakl",
+   "name": "Cryakl",
+   "aliases": [],
+   "nmr_ids": [
+    "Cryakl"
+   ],
+   "extensions": [
+    "cbf"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^desk\\.bmp$",
+    "^desk\\.jpg$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_ozozalocker",
+   "name": "Ozozalocker",
+   "aliases": [],
+   "nmr_ids": [
+    "Ozozalocker"
+   ],
+   "extensions": [],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^HOW\\ TO\\ DECRYPT\\ YOU\\ FILES\\.txt$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)"
+   ]
+  },
+  {
+   "id": "nmr_snslocker",
+   "name": "SNSLocker",
+   "aliases": [],
+   "nmr_ids": [
+    "SNSLocker"
+   ],
+   "extensions": [
+    "rsnslocked",
+    "rsplited"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^READ_Me\\.txt$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_wildfire",
+   "name": "Wildfire",
+   "aliases": [],
+   "nmr_ids": [
+    "Wildfire"
+   ],
+   "extensions": [
+    "wflx"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)"
+   ]
+  },
+  {
+   "id": "nmr_xdata",
+   "name": "XData",
+   "aliases": [],
+   "nmr_ids": [
+    "XData"
+   ],
+   "extensions": [
+    "~xdata~"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^HOW_CAN_I_DECRYPT_MY_FILES\\.txt$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  },
+  {
+   "id": "nmr_xorist",
+   "name": "XORIST",
+   "aliases": [],
+   "nmr_ids": [
+    "XORIST"
+   ],
+   "extensions": [
+    "enciphered",
+    "73i87a",
+    "p5tkjw",
+    "poar2w",
+    "fileiscryptedhard",
+    "encoderpass",
+    "zc3791",
+    "antihacker2017"
+   ],
+   "extension_patterns": [],
+   "note_filenames": [
+    "^HOW\\ TO\\ DECRYPT\\ FILES\\.TXT$"
+   ],
+   "note_patterns": [],
+   "recovery": {
+    "status": "listed",
+    "notes": "No More Ransom 目录收录了官方解密器；本工具只做特征粗匹配，具体适用范围以官方工具说明为准。",
+    "official_tool": "",
+    "official_tool_url": ""
+   },
+   "sources": [
+    "codingo/Ransomware-Json-Dataset (public data)",
+    "No More Ransom"
+   ]
+  }
+ ]
+}

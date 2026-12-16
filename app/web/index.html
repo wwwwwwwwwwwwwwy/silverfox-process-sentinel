@@ -77,6 +77,10 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"/><path d="m8.5 12 2.3 2.3 4.7-4.6"/></svg>
       <span data-t="tab_rules">规则与 IOC</span>
     </button>
+    <button class="tab" data-tab="ransom" title="勒索解密">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2.5"/></svg>
+      <span data-t="tab_ransom">勒索解密</span>
+    </button>
   </nav>
     <div class="side-foot"><i></i><span>本地实时</span></div>
   </aside>
@@ -260,6 +264,41 @@
         <h2 class="sec"><span data-t="sec_ioc">IOC 指标库</span> <span id="iocVer"></span></h2>
         <div class="iocbox" id="iocBox"></div>
       </div>
+    </div>
+  </section>
+
+  <!-- ===================== 勒索解密指引 ===================== -->
+  <section class="panel tabpane" id="pane-ransom">
+    <div class="ransom-drop" id="ransomDrop" role="button" tabindex="0" aria-label="选择被加密的文件或勒索信">
+      <input type="file" id="ransomFile" hidden>
+      <div class="ransom-drop-ico" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2.5"/></svg>
+      </div>
+      <div class="ransom-drop-txt">
+        <b>把被勒索加密的文件，或勒索信拖进来</b>
+        <small>或点此选择文件 · 只读分析文件名和前 4KB，不上传、不改原文件、不运行任何东西</small>
+      </div>
+      <span class="btn primary">选择文件…</span>
+    </div>
+    <div class="ransom-links">
+      <span>识别不出来，或想再确认一次？用 ID Ransomware 官方在线识别（会把样本上传给第三方服务，由你自行决定）：</span>
+      <button class="btn mini" data-open-url="https://id-ransomware.malwarehunterteam.com/">打开 ID Ransomware</button>
+    </div>
+    <div id="ransomResult"></div>
+
+    <div class="ransom-cat">
+      <div class="ransom-cat-head">
+        <h2 class="sec"><span>免费解密器目录</span> <span id="ransomCatMeta"></span></h2>
+        <input type="search" id="ransomCatQ" placeholder="搜索家族名（如 Akira / Djvu / GandCrab）…" autocomplete="off">
+      </div>
+      <div class="ransom-cat-list" id="ransomCatList"></div>
+    </div>
+
+    <div class="ransom-note">
+      <b>说明</b>：目录抓取自 No More Ransom 官方页面（2026-12-16），收录 <span id="ransomNoteMeta">—</span>；
+      识别只依据扩展名、勒索信文件名和正文关键词做本地粗匹配，可能误判或漏判，结果仅供排查参考，不代表一定能解密。
+      官方解密器仅通过目录里的 No More Ransom / 厂商链接打开，下载后先杀毒扫描；解密前先备份加密文件与勒索信原件，不要对唯一一份数据反复试工具。
+      没有免费解密器时不要付赎金，可保留现场并寻求专业数据恢复/报警。
     </div>
   </section>
 </main>

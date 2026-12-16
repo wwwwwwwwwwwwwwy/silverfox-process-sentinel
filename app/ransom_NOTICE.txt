@@ -1,0 +1,32 @@
+ransom_rules.json 中包含源自 CosmicCoder-X/ransomprint 的识别规则（MIT 许可）：
+来源：https://github.com/CosmicCoder-X/ransomprint （src/ransomprint/families/rules.yaml）
+
+以下是该项目的 MIT 许可证全文：
+
+MIT License
+
+Copyright (c) 2026 Divyansh Agrawal
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------------
+其他数据来源（事实性公开信息）：
+- No More Ransom 解密工具目录：https://www.nomoreransom.org/en/decryption-tools.html （2026-12-16 抓取；184 个家族 / 223 个工具链接）
+- alternat0r/Ransomware-Decryptor-List（CC0 1.0）：https://github.com/alternat0r/Ransomware-Decryptor-List
+- codingo/Ransomware-Json-Dataset（公开数据，仅作扩展名/勒索信文件名的种子参考）：https://github.com/codingo/Ransomware-Json-Dataset

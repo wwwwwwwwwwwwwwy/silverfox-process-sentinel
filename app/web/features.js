@@ -600,6 +600,220 @@
     }
   }
 
+  /* ---------------------------------------------------- 勒索解密指引 */
+  let RANSOM_CAT = null;
+  let RANSOM_ERR = '';
+
+  function ransomTagClass(st) {
+    if (st === 'yes' || st === 'listed') return 'ok';
+    if (st === 'partial') return 'warn';
+    if (st === 'no') return 'bad';
+    return 'dim';
+  }
+  function ransomConfZh(c) {
+    return c === 'high' ? '把握较高' : c === 'medium' ? '把握一般' : '把握较低';
+  }
+  function ransomConfCls(c) {
+    return c === 'high' ? 'ok' : c === 'medium' ? 'warn' : 'dim';
+  }
+  function ransomCopyText(text) {
+    if (!text) return;
+    try {
+      navigator.clipboard.writeText(text).then(
+        () => toast('官方链接已复制', 'ok'),
+        () => toast('复制失败，请手动选择链接', 'err')
+      );
+    } catch (e) {
+      toast('复制失败，请手动选择链接', 'err');
+    }
+  }
+  async function ransomOpenUrl(url) {
+    if (!url) return;
+    try {
+      const r = await api('/api/ransom/open', { url });
+      if (r && r.msg) toast(r.msg, r.ok ? 'ok' : 'err');
+    } catch (e) {
+      toast('打开失败，请复制链接手动打开', 'err');
+    }
+  }
+  function ransomToolHtml(t) {
+    const dl = t.download || '';
+    const guide = t.guide || '';
+    const name = (t.provider || '官方') + ' 官方解密器';
+    return '<div class="ransom-tool"><div class="ransom-tool-main"><b>' + esc(name) + '</b>' +
+      (t.desc ? '<small>' + esc(t.desc) + '</small>' : '') + '</div><div class="ransom-tool-acts">' +
+      (dl ? '<button class="btn mini primary" data-open-url="' + esc(dl) + '">打开下载页</button>' +
+            '<button class="btn mini" data-copy="' + esc(dl) + '">复制链接</button>' : '') +
+      (guide ? '<button class="btn mini" data-open-url="' + esc(guide) + '">使用说明</button>' : '') +
+      '</div></div>';
+  }
+
+  async function ransomLoadCatalog() {
+    if (RANSOM_CAT && RANSOM_CAT.families) { ransomRenderCatalog(); return; }
+    if (RANSOM_CAT && RANSOM_CAT.loading) return;
+    RANSOM_CAT = { loading: true, families: [] };
+    ransomRenderCatalog();
+    try {
+      const r = await fetch('/api/ransom/catalog').then((x) => x.json());
+      if (r && r.ok) { RANSOM_CAT = r; RANSOM_ERR = ''; }
+      else { RANSOM_CAT = { families: [], family_count: 0, tool_count: 0 }; RANSOM_ERR = (r && r.msg) || '读取解密器目录失败'; }
+    } catch (e) {
+      RANSOM_CAT = { families: [], family_count: 0, tool_count: 0 };
+      RANSOM_ERR = '读取解密器目录失败（服务未响应）';
+    }
+    ransomRenderCatalog();
+  }
+
+  function ransomRenderCatalog() {
+    const box = q('#ransomCatList');
+    const meta = q('#ransomCatMeta');
+    const noteMeta = q('#ransomNoteMeta');
+    if (!box) return;
+    if (!RANSOM_CAT || RANSOM_CAT.loading) {
+      box.innerHTML = '<div class="ransom-cat-empty">正在读取解密器目录…</div>';
+      return;
+    }
+    if (RANSOM_ERR) {
+      box.innerHTML = '<div class="ransom-cat-empty">' + esc(RANSOM_ERR) + '</div>';
+      return;
+    }
+    const all = RANSOM_CAT.families || [];
+    const qv = ((q('#ransomCatQ') && q('#ransomCatQ').value) || '').trim().toLowerCase();
+    const words = qv ? qv.split(/\s+/) : [];
+    const list = words.length ? all.filter((f) => {
+      const hay = [f.id, f.name, f.short, (f.notes || ''),
+        (f.tools || []).map((t) => t.provider).join(' ')].join(' ').toLowerCase();
+      return words.every((w) => hay.indexOf(w) >= 0);
+    }) : all;
+    if (noteMeta) noteMeta.textContent = (RANSOM_CAT.family_count || all.length) + ' 个家族 / ' +
+      (RANSOM_CAT.tool_count || 0) + ' 个官方工具链接';
+    if (meta) meta.textContent = (RANSOM_CAT.family_count || all.length) + ' 个家族 · ' +
+      (RANSOM_CAT.tool_count || 0) + ' 个工具' + (qv ? ' · 筛出 ' + list.length + ' 个' : '');
+    if (!list.length) {
+      box.innerHTML = '<div class="ransom-cat-empty">没有匹配的家族。换个关键词，或用上方的 ID Ransomware 在线识别。</div>';
+      return;
+    }
+    box.innerHTML = list.map((f) => {
+      const tools = f.tools || [];
+      const first = tools[0] || {};
+      const provs = Array.from(new Set(tools.map((t) => t.provider).filter(Boolean))).join(' / ');
+      const acts = [];
+      if (first.download) acts.push('<button class="btn mini primary" data-open-url="' + esc(first.download) + '">打开下载页</button>');
+      if (first.guide) acts.push('<button class="btn mini" data-open-url="' + esc(first.guide) + '">使用说明</button>');
+      if (first.download) acts.push('<button class="btn mini" data-copy="' + esc(first.download) + '">复制链接</button>');
+      const hasMore = tools.length > 1 || !!f.notes || (f.links && f.links.length) || (f.name && f.name !== f.short);
+      let more = '';
+      if (hasMore) {
+        const bits = [];
+        if (f.name && f.name !== f.short) bits.push('<p><b>官方名称：</b>' + esc(f.name) + '</p>');
+        if (f.notes) bits.push('<p>' + esc(f.notes) + '</p>');
+        tools.forEach((t, i) => {
+          const extra = [];
+          if (t.download) extra.push('<button class="btn mini" data-open-url="' + esc(t.download) + '">打开下载页</button>');
+          if (t.guide) extra.push('<button class="btn mini" data-open-url="' + esc(t.guide) + '">使用说明</button>');
+          if (t.download) extra.push('<button class="btn mini" data-copy="' + esc(t.download) + '">复制链接</button>');
+          bits.push('<p><b>' + esc(t.provider || ('官方工具 ' + (i + 1))) + '</b>' +
+            (t.desc ? '：' + esc(t.desc) : '') +
+            (extra.length ? ' <span style="white-space:nowrap">' + extra.join(' ') + '</span>' : '') + '</p>');
+        });
+        (f.links || []).forEach((l) => {
+          if (l && l.url) bits.push('<p><b>' + esc(l.provider || '来源') + '</b>：<button class="btn mini" data-open-url="' + esc(l.url) + '">打开链接</button></p>');
+        });
+        more = '<div class="ransom-cat-more" hidden>' + bits.join('') + '</div>';
+      }
+      return '<div class="ransom-cat-row"><div class="ransom-cat-row-main">' +
+        '<span class="ransom-cat-name">' + esc(f.short || f.name || f.id) + '</span>' +
+        '<span class="ransom-cat-prov">' + esc(provs || '官方工具') +
+          (tools.length > 1 ? ' · ' + tools.length + ' 个工具' : '') + '</span>' +
+        '<span class="ransom-cat-acts">' + acts.join('') +
+          (hasMore ? '<button class="btn mini" data-more="1">详情</button>' : '') +
+        '</span></div>' + more + '</div>';
+    }).join('');
+  }
+
+  function ransomRenderResult(r) {
+    const box = q('#ransomResult');
+    if (!box) return;
+    if (!r || !r.ok) {
+      box.innerHTML = '<div class="ransom-cand"><div class="ransom-cand-head"><b>识别失败</b></div>' +
+        '<div class="ransom-cand-sub">' + esc((r && r.msg) || '服务未响应') + '</div></div>';
+      return;
+    }
+    const kind = [];
+    if (r.is_text) kind.push('看起来是文本（可能是勒索信）');
+    else if (r.looks_encrypted) kind.push('高熵二进制数据（' + r.entropy + ' / 8，像加密或压缩文件）');
+    else kind.push('二进制文件');
+    if (r.size_zh) kind.push(r.size_zh);
+    const fileHtml = '<div class="ransom-file"><b>' + esc(r.filename || '') + '</b><span>' +
+      esc(kind.join(' · ')) + '</span></div>';
+    const matches = r.matches || [];
+    if (!matches.length) {
+      box.innerHTML = fileHtml + '<div class="ransom-cand"><div class="ransom-cand-head"><b>没有匹配到已收录的家族</b>' +
+        '<span class="ransom-tag dim">无法判断</span></div>' +
+        '<div class="ransom-cand-sub">这不代表一定不能解密：内置特征是粗匹配（扩展名 / 勒索信文件名 / 关键词），新家族或随机扩展名会漏掉。' +
+        '建议用 ID Ransomware 上传勒索信或加密样本在线识别，或在 No More Ransom 目录按家族名搜索。</div>' +
+        '<div class="ransom-block">先别删除勒索信和加密文件，也不要对唯一一份数据反复“试验”解密。</div></div>';
+      return;
+    }
+    const cards = matches.map((m) => {
+      const rec = m.recovery || {};
+      const cats = m.catalog || [];
+      const seen = {};
+      const tools = [];
+      cats.forEach((c) => {
+        (c.tools || []).forEach((t) => {
+          const key = (t.download || '') + '|' + (t.provider || '');
+          if (!seen[key]) { seen[key] = 1; tools.push(t); }
+        });
+      });
+      const notes = [];
+      if (rec.notes) notes.push(rec.notes);
+      cats.forEach((c) => { if (c.notes) notes.push(c.notes); });
+      const uniqNotes = Array.from(new Set(notes));
+      let body = '<div class="ransom-cand"><div class="ransom-cand-head"><b>' + esc(m.name) + '</b>' +
+        '<span class="ransom-tag ' + ransomConfCls(m.confidence) + '">' +
+        esc(ransomConfZh(m.confidence)) + '（' + esc(String(m.score)) + '/100）</span>' +
+        (rec.status_zh ? '<span class="ransom-tag ' + ransomTagClass(rec.status) + '">' + esc(rec.status_zh) + '</span>' : '') +
+        '</div>';
+      if (m.aliases && m.aliases.length) body += '<div class="ransom-cand-sub">别名：' + esc(m.aliases.join(' / ')) + '</div>';
+      if (m.evidence && m.evidence.length) {
+        body += '<ul class="ransom-ev">' + m.evidence.map((e) => '<li>' + esc(e) + '</li>').join('') + '</ul>';
+      }
+      uniqNotes.forEach((n) => { body += '<div class="ransom-block">' + esc(n) + '</div>'; });
+      if (tools.length) {
+        body += '<div class="ransom-tools">' + tools.map(ransomToolHtml).join('') + '</div>';
+      } else if (rec.official_tool) {
+        body += '<div class="ransom-block">官方工具：<b>' + esc(rec.official_tool) + '</b>' +
+          (rec.official_tool_url ? ' <button class="btn mini primary" data-open-url="' + esc(rec.official_tool_url) +
+            '">打开官方页面</button> <button class="btn mini" data-copy="' + esc(rec.official_tool_url) + '">复制链接</button>' : '') + '</div>';
+      } else {
+        body += '<div class="ransom-block">No More Ransom 目录里没有查到该家族的免费解密器。若确认是此家族，' +
+          '请保留加密文件、勒索信和系统状态；不要付赎金，可关注 No More Ransom 后续是否发布解密器。</div>';
+      }
+      body += '<div class="ransom-block">下一步：先断网隔离这台机器，备份加密文件与勒索信原件；' +
+        '官方工具下载后先查毒；解密输出到单独目录，不要覆盖原文件。</div></div>';
+      return body;
+    }).join('');
+    box.innerHTML = fileHtml + cards;
+  }
+
+  async function ransomIdentify(file) {
+    const box = q('#ransomResult');
+    if (box) box.innerHTML = '<div class="ransom-cand"><div class="ransom-cand-sub">正在本地分析（不上传文件）…</div></div>';
+    try {
+      const buf = await file.slice(0, 4096).arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      }
+      const r = await api('/api/ransom/identify', { name: file.name, size: file.size, head_b64: btoa(bin) });
+      ransomRenderResult(r);
+    } catch (e) {
+      ransomRenderResult({ ok: false, msg: '读取或识别失败：' + (e && e.message ? e.message : e) });
+    }
+  }
+
   /* ---------------------------------------------------- 绑定 */
   function bind() {
     const btn = q('#btnSettings');
@@ -727,6 +941,55 @@
     // 设置面板里的 Esc
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && q('#setMask').classList.contains('show')) closeSet();
+    });
+
+    // 勒索解密页：拖放 / 选择文件 → 本地识别；目录搜索；官方链接打开与复制
+    const rdrop = q('#ransomDrop');
+    const rfile = q('#ransomFile');
+    if (rdrop && rfile) {
+      rdrop.addEventListener('click', () => rfile.click());
+      rdrop.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); rfile.click(); }
+      });
+      rfile.addEventListener('change', () => {
+        const f = rfile.files && rfile.files[0];
+        if (f) ransomIdentify(f);
+        rfile.value = '';
+      });
+      ['dragenter', 'dragover'].forEach((ev) => rdrop.addEventListener(ev, (e) => {
+        e.preventDefault(); e.stopPropagation(); rdrop.classList.add('over');
+      }));
+      ['dragleave', 'dragend'].forEach((ev) => rdrop.addEventListener(ev, (e) => {
+        e.preventDefault(); rdrop.classList.remove('over');
+      }));
+      rdrop.addEventListener('drop', (e) => {
+        e.preventDefault(); e.stopPropagation(); rdrop.classList.remove('over');
+        const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) ransomIdentify(f);
+      });
+      // 拖到页面其他位置时别让 WebView 直接打开文件
+      window.addEventListener('dragover', (e) => {
+        if (e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf('Files') >= 0) e.preventDefault();
+      });
+      window.addEventListener('drop', (e) => {
+        if (e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf('Files') >= 0) e.preventDefault();
+      });
+    }
+    const rq = q('#ransomCatQ');
+    if (rq) rq.addEventListener('input', () => { try { ransomRenderCatalog(); } catch (e) {} });
+    const rtab = q('.tab[data-tab="ransom"]');
+    if (rtab) rtab.addEventListener('click', () => { try { ransomLoadCatalog(); } catch (e) {} });
+    document.addEventListener('click', (e) => {
+      const o = e.target.closest('[data-open-url]');
+      if (o) { e.preventDefault(); ransomOpenUrl(o.getAttribute('data-open-url')); return; }
+      const c = e.target.closest('[data-copy]');
+      if (c) { e.preventDefault(); ransomCopyText(c.getAttribute('data-copy')); return; }
+      const m = e.target.closest('[data-more]');
+      if (m) {
+        const row = m.closest('.ransom-cat-row');
+        const bx = row && row.querySelector('.ransom-cat-more');
+        if (bx) { bx.hidden = !bx.hidden; m.textContent = bx.hidden ? '详情' : '收起'; }
+      }
     });
 
     // 每次轮询后刷新健康分（包装 poll，不侵入原逻辑）

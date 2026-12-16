@@ -1020,3 +1020,91 @@ html[data-theme="dark"] .toast.warn{ border-left-color: var(--high) !important; 
 @media (prefers-reduced-motion: reduce){
   *, *::before, *::after{ animation: none !important; transition: none !important; }
 }
+
+/* ============================================================
+   14. 勒索解密页（丢文件识别家族 → 官方免费解密器目录）
+   ============================================================ */
+.ransom-drop{
+  display: flex; align-items: center; gap: 14px;
+  padding: 18px 18px !important; margin-bottom: 10px;
+  background: var(--ui-sub) !important;
+  border: 1px dashed var(--ui-line-strong) !important;
+  border-radius: var(--ui-radius-lg) !important;
+  cursor: pointer;
+  transition: background .14s ease, border-color .14s ease;
+}
+.ransom-drop:hover, .ransom-drop.over{ background: var(--ui-accent-soft) !important; border-color: var(--ui-accent) !important; }
+.ransom-drop:focus-visible{ outline: 2px solid var(--ui-accent) !important; outline-offset: 2px; }
+.ransom-drop-ico{
+  width: 44px; height: 44px; border-radius: 10px; flex: none;
+  background: var(--ui-card); display: grid; place-items: center; color: var(--ui-accent);
+}
+.ransom-drop-ico svg{ fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ransom-drop-txt{ flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ransom-drop-txt b{ font-size: 13.5px; font-weight: 600; color: var(--ui-text); }
+.ransom-drop-txt small{ font-size: 11.5px; line-height: 1.55; color: var(--ui-dim); }
+.ransom-links{
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  margin: 0 0 12px; font-size: 11.5px; color: var(--ui-dim);
+}
+.ransom-links .btn, .ransom-tool-acts .btn, .ransom-cat-acts .btn{ text-decoration: none; }
+.ransom-file{
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px;
+  margin: 0 0 8px; font-size: 12px; color: var(--ui-muted);
+}
+.ransom-file b{ font-size: 13px; color: var(--ui-text); font-weight: 600; word-break: break-all; }
+.ransom-cand{
+  padding: 14px 16px !important; margin-bottom: 10px;
+  background: var(--ui-sub) !important; border-radius: var(--ui-radius-md) !important;
+}
+.ransom-cand.critical{ background: var(--ui-crit-tint) !important; }
+.ransom-cand.high{ background: var(--ui-high-tint) !important; }
+.ransom-cand-head{ display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 4px; }
+.ransom-cand-head b{ font-size: 15px; font-weight: 650; color: var(--ui-text); }
+.ransom-cand-sub{ font-size: 12px; color: var(--ui-muted); margin: 2px 0 6px; line-height: 1.65; }
+.ransom-tag{
+  display: inline-block; padding: 1px 6px; border-radius: 6px;
+  font-size: 10.5px; font-weight: 600; line-height: 1.55; white-space: nowrap;
+}
+.ransom-tag.ok{ background: var(--ui-ok-bg); color: var(--ok); }
+.ransom-tag.warn{ background: var(--ui-high-bg); color: var(--high); }
+.ransom-tag.bad{ background: var(--ui-crit-bg); color: var(--crit); }
+.ransom-tag.dim{ background: var(--ui-info-bg); color: var(--ui-muted); }
+.ransom-ev{ margin: 6px 0 0; padding-left: 16px; font-size: 11.5px; line-height: 1.7; color: var(--ui-muted); }
+.ransom-tools{ margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.ransom-tool{
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px;
+  padding: 9px 11px; background: var(--ui-card); border-radius: 8px;
+}
+.ransom-tool-main{ flex: 1; min-width: 200px; }
+.ransom-tool-main b{ display: block; font-size: 12.5px; font-weight: 600; color: var(--ui-text); }
+.ransom-tool-main small{ display: block; margin-top: 1px; font-size: 11px; line-height: 1.5; color: var(--ui-dim); }
+.ransom-tool-acts{ display: flex; gap: 6px; flex-wrap: wrap; }
+.ransom-block{ margin-top: 10px; font-size: 11.5px; line-height: 1.65; color: var(--ui-dim); }
+.ransom-cat{ margin-top: 18px; }
+.ransom-cat-head{ display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.ransom-cat-head .sec{ margin: 0 !important; flex: 1; min-width: 180px; }
+.ransom-cat-head input[type=search]{
+  height: 32px; width: min(320px, 100%); padding: 0 12px;
+  background: var(--ui-sub); border: 1px solid transparent; border-radius: 8px;
+  color: var(--ui-text); font: 400 12.5px/1.2 var(--font); outline: none;
+}
+.ransom-cat-head input[type=search]:focus{
+  background: var(--ui-card); border-color: var(--ui-accent); box-shadow: 0 0 0 3px var(--ui-accent-soft);
+}
+.ransom-cat-list{ max-height: 420px; overflow: auto; border-top: 1px solid var(--ui-line-soft); }
+.ransom-cat-row{ border-bottom: 1px solid var(--ui-line-soft); padding: 8px 4px; }
+.ransom-cat-row-main{ display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.ransom-cat-name{ min-width: 150px; font-size: 12.5px; font-weight: 600; color: var(--ui-text); word-break: break-word; }
+.ransom-cat-prov{ flex: 1; min-width: 140px; font-size: 11.5px; color: var(--ui-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ransom-cat-acts{ display: flex; gap: 6px; flex-wrap: wrap; }
+.ransom-cat-more{ margin: 8px 0 2px; padding: 9px 11px; background: var(--ui-sub); border-radius: 8px; font-size: 11.5px; line-height: 1.65; color: var(--ui-muted); }
+.ransom-cat-more p{ margin: 0 0 4px; }
+.ransom-cat-empty{ padding: 16px 4px; font-size: 12px; color: var(--ui-dim); }
+.ransom-note{ margin-top: 16px; padding: 10px 14px; background: var(--ui-sub); border-radius: 8px; font-size: 11.5px; line-height: 1.75; color: var(--ui-muted); }
+.ransom-note b{ color: var(--ui-text-2); }
+@media (max-width: 700px){
+  .ransom-drop{ flex-wrap: wrap; }
+  .ransom-drop .btn{ width: 100%; justify-content: center; }
+  .ransom-cat-acts, .ransom-tool-acts{ width: 100%; }
+}

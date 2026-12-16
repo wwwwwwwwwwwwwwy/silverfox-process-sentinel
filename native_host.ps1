@@ -64,6 +64,7 @@ $script:wv = New-Object Microsoft.Web.WebView2.WinForms.WebView2
 $script:wv.Dock = 'Fill'
 $script:wv.DefaultBackgroundColor = [System.Drawing.Color]::White
 $script:form.Controls.Add($script:wv)
+try { $script:wv.AllowExternalDrop = $true } catch {}
 
 $script:showingStarting = $false
 $script:localNav = $false

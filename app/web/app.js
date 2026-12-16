@@ -13,6 +13,7 @@ const PAGE_META = {
   art: ['系统痕迹', '计划任务、服务、驱动、hosts 与注册表'],
   alert: ['告警时间线', '按时间回看所有发现'],
   rules: ['规则与 IOC', '检测规则、特征库与安全状态'],
+  ransom: ['勒索解密', '丢进被加密的文件或勒索信，识别家族并找官方解密工具'],
 };
 function setPageMeta(tab) {
   const m = PAGE_META[tab];
@@ -62,7 +63,7 @@ const LANGS = {
     admin_no_tip: '普通权限即可监控进程、签名与联网；Defender 排除项等少数系统设置需管理员权限才可读取，不影响主要检测',
 
     tab_proc: '进程监控', tab_net: '网络监控', tab_art: '系统痕迹',
-    tab_alert: '告警时间线', tab_rules: '规则与 IOC',
+    tab_alert: '告警时间线', tab_rules: '规则与 IOC', tab_ransom: '勒索解密',
 
     ph_proc: '搜索进程名 / 路径 / PID / 命令行…',
     seg_all: '全部', seg_risky: '仅异常',
@@ -264,7 +265,7 @@ const LANGS = {
     admin_no_tip: '不用管理员也能正常监控；只有杀毒软件白名单这类系统设置看不到，不影响主要检测',
 
     tab_proc: '运行中的程序', tab_net: '联网行为', tab_art: '系统里留下的东西',
-    tab_alert: '发现的问题', tab_rules: '检查规则与特征库',
+    tab_alert: '发现的问题', tab_rules: '检查规则与特征库', tab_ransom: '勒索解密',
 
     ph_proc: '搜程序名、文件位置、PID…',
     seg_all: '全部', seg_risky: '只看有问题的',

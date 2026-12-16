@@ -81,6 +81,26 @@
       "size": 4766
     },
     {
+      "path": "app/ransom.py",
+      "sha256": "99970f247c2bc04b982c67f07f381f30069cf0c2a9f5423cb7fbcf79fab2c666",
+      "size": 10373
+    },
+    {
+      "path": "app/ransom_NOTICE.txt",
+      "sha256": "5a08b4a06f991dbd00eec76490731996373c889a0093e30dd8733604468db8ed",
+      "size": 1863
+    },
+    {
+      "path": "app/ransom_catalog.json",
+      "sha256": "1bcb031ea09e646b0a31700d6e3bfb5d5d51e2b13bbabb1e2763f42fe24352b7",
+      "size": 100483
+    },
+    {
+      "path": "app/ransom_rules.json",
+      "sha256": "22c2cae97bcf15621b000f14b84cd2e61b7c3d8c9d4d292e71deb65f0d64aaa9",
+      "size": 47755
+    },
+    {
       "path": "app/response.py",
       "sha256": "8d0e434fe6f0793c8a51bd6504c27c11da7e22f181e75ff8b55ec82945925972",
       "size": 32410
@@ -92,8 +112,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "04ac699517bc1116bf98580128a7a93168b1c46372dd4930aa2c241b63dc173b",
-      "size": 181933
+      "sha256": "a42ade5be77ced6ef29ec14ff2393bab4a7f902b6bc479a73ffcca72cc28c7ec",
+      "size": 183351
     },
     {
       "path": "app/settings.py",
@@ -117,8 +137,8 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "c2988e48d57b44a0bb5467dc8a1a9083f60504e468f5407789b3486eba417ddc",
-      "size": 2416
+      "sha256": "531cc314e73dd3b62542c1eaf1bdfb62d091768c9448283f70245545a1f3e39f",
+      "size": 2415
     },
     {
       "path": "app/watch.py",
@@ -127,8 +147,8 @@
     },
     {
       "path": "app/web/app.js",
-      "sha256": "622c429591d0c30c940fb6711dee9de87a12382a762fa9f051966f93cf087581",
-      "size": 137030
+      "sha256": "4c308b810950791c241a1dd1da0fcca5c3f102aa9ccd8104c2d273b9dc8f89da",
+      "size": 137193
     },
     {
       "path": "app/web/apple-ui.css",
@@ -162,13 +182,13 @@
     },
     {
       "path": "app/web/features.js",
-      "sha256": "7d2bf8e6c612f6646b9c9e774852fe8d354b22d78237998dfda52631b854c133",
-      "size": 31488
+      "sha256": "41385c85142e21f6529d948746cf4912e1bcde6f8b744c96429b7f1040a66cd9",
+      "size": 45341
     },
     {
       "path": "app/web/index.html",
-      "sha256": "ae706c19c9d72c9f514bec0711d4271a9f12c56a2556c0a453ca87dd67fdd428",
-      "size": 22961
+      "sha256": "51c445205e4a1529cfae042d3695b1c8bf6748e4e2f2e81acdc4b526f11e9291",
+      "size": 25529
     },
     {
       "path": "app/web/style.css",
@@ -177,8 +197,8 @@
     },
     {
       "path": "app/web/theme.css",
-      "sha256": "a319d003834ab27a64a9994f9348245a39060b0c62f76c21260c5a63974e20ad",
-      "size": 55786
+      "sha256": "d7c8ee7861991bb916784b3b2452dfd74b046e16817e5ee4c52f5336608ec56d",
+      "size": 61292
     },
     {
       "path": "app/whitelist.py",
@@ -197,8 +217,8 @@
     },
     {
       "path": "native_host.ps1",
-      "sha256": "4759d118303f1bf0a4c7f5e4e1ed858825a8b391fc570e2bb1e8b369774dae11",
-      "size": 6201
+      "sha256": "33bd75dca9d0f6c2c8f96472fe211762ec50fd828f4fcad2278972fd59b452bf",
+      "size": 6255
     },
     {
       "path": "watchdog.py",
@@ -213,10 +233,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "GitHub 仓库更名为 chegan-detection-tool，自动更新源同步迁移：\n1. 更新器改从新仓库地址拉取清单与文件（仍为内置公钥验签 + SHA-256 校验）。\n2. 旧版客户端可直接收到本版本并自动切换到新更新源（旧仓库地址跳转仍有效）。\n3. 数据目录、ETW 会话名等内部标识不变。",
-  "published_at": "2026-12-16T15:29:16Z",
+  "notes": "新功能：勒索解密指引（新增侧栏页签「勒索解密」）。\n1. 拖入/选择被加密的文件或勒索信，本地只读分析前 4KB（扩展名 / 勒索信文件名 / 关键词 / 高熵），不上传、不改原文件。\n2. 内置 No More Ransom 官方免费解密器目录：184 个家族 / 223 个官方工具链接，可离线搜索；一键打开官方下载页 / 使用说明 / 复制链接。\n3. 识别规则 68 条（含 STOP/Djvu、GandCrab、Akira、Black Basta、Rhysida、LockBit、Phobos/8base 等），多家族共用特征自动降权。\n4. 说明：仅识别与指引，未内置自动批量解密（官方解密器多为闭源 GUI 工具且有版本/密钥前提）；结果可能误判/漏判，供排查参考。",
+  "published_at": "2026-12-16T16:12:12Z",
   "schema": 1,
-  "sig_v2": "xDQRpU0rmsROwZ5b6HstSc77UFwthldyJaJ22rOfMZWoSzFecoMhuFmCxRw6PutPNkAvMwM3/MDSJb/kYdO7Dw==",
-  "tag": "v2026.12.16.21",
-  "version": "2026.12.16.21"
+  "sig_v2": "1WcPhSuGVLDVY4UbTgpRe+KcxRNON/1q9yQtVRU6PkJ7mE4M0sUkRRX03An/uZwpxKmlk+z5Q3WGmwZwJb4qAg==",
+  "tag": "v2026.12.17.1",
+  "version": "2026.12.17.1"
 }

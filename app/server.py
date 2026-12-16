@@ -38,6 +38,7 @@ import iocs
 import memscan
 import netmon
 import paths
+import ransom
 import settings
 import tray
 import updater
@@ -2207,6 +2208,8 @@ class Handler(BaseHTTPRequestHandler):
                         "autostart": autostart.enabled(),
                         "tray": tray.running(),
                         "history": history.summary()})
+        elif p == "/api/ransom/catalog":
+            self._json(ransom.catalog())
         elif p == "/api/history":
             self._json(history.summary())
         elif p == "/api/export":
@@ -2323,6 +2326,30 @@ class Handler(BaseHTTPRequestHandler):
                         "effective": settings.effective(cfg),
                         "autostart": autostart.enabled(),
                         "tray": tray.running(), "msg": note})
+        elif p == "/api/ransom/identify":
+            # 只读本地识别：浏览器只上传文件名 + 前 4KB 文件头（同一台机器回环），不落盘、不执行任何东西
+            try:
+                import base64 as _b64
+                raw = _b64.b64decode(str(body.get("head_b64") or "")[:24000])
+                head = raw[:8192]
+                name = str(body.get("name") or "")[:260]
+                try:
+                    size = int(body.get("size") or 0)
+                except Exception:
+                    size = 0
+                self._json(ransom.identify(name, head, size))
+            except Exception as e:
+                self._json({"ok": False, "msg": f"识别失败：{type(e).__name__}: {e}"}, 500)
+        elif p == "/api/ransom/open":
+            url = str(body.get("url") or "").strip()
+            if not ransom.allowed_url(url):
+                self._json({"ok": False, "msg": "只允许打开解密器目录内的官方链接"}, 400)
+                return
+            try:
+                ok_open = bool(webbrowser.open(url, new=2))
+            except Exception:
+                ok_open = False
+            self._json({"ok": True, "msg": "已在默认浏览器打开官方页面" if ok_open else "已请求打开浏览器；若未弹出，请复制链接手动打开"})
         elif p == "/api/mute":
             name = str(body.get("name") or "").strip()
             if not name:

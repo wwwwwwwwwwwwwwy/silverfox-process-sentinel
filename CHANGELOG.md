@@ -15,6 +15,16 @@
 
 ---
 
+## v2026.12.17.1（2026-12-17）
+
+### 新功能：勒索解密指引（丢文件 → 本地识别 → 官方免费解密器目录）
+- 新增侧栏页签「勒索解密」：拖入或选择被加密的文件 / 勒索信，本地只读分析前 4KB（扩展名、勒索信文件名、正文关键词、高熵判断），给出疑似家族、置信度、证据、可解性判断与官方解密器；不上传文件、不改原文件、不运行任何第三方程序。
+- 内置免费解密器目录：抓取自 No More Ransom 官方页面（2026-12-16；184 个家族 / 223 个官方工具链接），可离线搜索；支持打开官方下载页 / 使用说明 / 复制链接 / 打开 ID Ransomware 在线识别。`/api/ransom/open` 只允许打开目录内或固定官方入口链接。
+- 内置识别规则 68 条（覆盖 69 个 No More Ransom 家族 + 若干独立家族）：种子来自 MIT 许可的 CosmicCoder-X/ransomprint rules.yaml，补充 codingo 公开的扩展名/勒索信文件名与手工规则（Rhysida / Black Basta / BianLian / 8base / FunkSec / HomuWitch / DoNex / Jett 等）；多家族共用的扩展名/勒索信文件名（如 readme.txt）降权为弱证据。
+- 新增接口：`GET /api/ransom/catalog`、`POST /api/ransom/identify`、`POST /api/ransom/open`；原生宿主开启外部拖放（Property 不存在时忽略）。
+- 边界说明：本机只做特征粗匹配，可能误判/漏判；未内置“一键自动批量解密”（官方解密器多为厂商闭源 GUI 工具且有版本/密钥前提），本页负责识别并把官方工具一键打开/下载；无免费解密器时提示不要付赎金。MIT 许可全文与数据来源写入 `app/ransom_NOTICE.txt`。
+- 版本 v2026.12.17.1；更新清单 46 个文件（新增 ransom.py / ransom_catalog.json / ransom_rules.json / ransom_NOTICE.txt）。
+
 ## v2026.12.16.21（2026-12-16）
 
 ### GitHub 仓库更名为 chegan-detection-tool，自动更新源同步迁移
