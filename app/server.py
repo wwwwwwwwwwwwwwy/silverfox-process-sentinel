@@ -40,6 +40,7 @@ import netmon
 import paths
 import ransom
 import settings
+import stopdjvu
 import tray
 import updater
 import watch
@@ -2210,6 +2211,8 @@ class Handler(BaseHTTPRequestHandler):
                         "history": history.summary()})
         elif p == "/api/ransom/catalog":
             self._json(ransom.catalog())
+        elif p == "/api/ransom/stopdjvu/status":
+            self._json(stopdjvu.status())
         elif p == "/api/history":
             self._json(history.summary())
         elif p == "/api/export":
@@ -2350,6 +2353,10 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 ok_open = False
             self._json({"ok": True, "msg": "已在默认浏览器打开官方页面" if ok_open else "已请求打开浏览器；若未弹出，请复制链接手动打开"})
+        elif p == "/api/ransom/stopdjvu/start":
+            self._json(stopdjvu.start_job(str(body.get("folder") or ""), str(body.get("out_dir") or "")))
+        elif p == "/api/ransom/stopdjvu/cancel":
+            self._json(stopdjvu.request_cancel())
         elif p == "/api/mute":
             name = str(body.get("name") or "").strip()
             if not name:

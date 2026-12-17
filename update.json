@@ -97,8 +97,8 @@
     },
     {
       "path": "app/ransom_rules.json",
-      "sha256": "22c2cae97bcf15621b000f14b84cd2e61b7c3d8c9d4d292e71deb65f0d64aaa9",
-      "size": 47755
+      "sha256": "ae9a5fe801cf7efbd7f16f744c0fdc70829330c105afdd651de61d6fe529cea9",
+      "size": 49009
     },
     {
       "path": "app/response.py",
@@ -112,13 +112,18 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "a42ade5be77ced6ef29ec14ff2393bab4a7f902b6bc479a73ffcca72cc28c7ec",
-      "size": 183351
+      "sha256": "8b102c2335b17ff1284693d783816c76efd9a2b517d0b2a2e09ec48e675af338",
+      "size": 183711
     },
     {
       "path": "app/settings.py",
       "sha256": "81d92bcd42b07513bc23db1c740a3a907abf9411e6997ea11477255e2a08fea8",
       "size": 4569
+    },
+    {
+      "path": "app/stopdjvu.py",
+      "sha256": "f8e91753f1ceaf5faa8a33128e7206d910f0d1fe3fddf4414c3fd23970ac35ce",
+      "size": 23502
     },
     {
       "path": "app/tray.py",
@@ -137,7 +142,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "531cc314e73dd3b62542c1eaf1bdfb62d091768c9448283f70245545a1f3e39f",
+      "sha256": "adc2dbc6b3f3a81c559e51a5237f9542e8d504718dbe0c3270fe595aff955bdd",
       "size": 2415
     },
     {
@@ -182,8 +187,8 @@
     },
     {
       "path": "app/web/features.js",
-      "sha256": "41385c85142e21f6529d948746cf4912e1bcde6f8b744c96429b7f1040a66cd9",
-      "size": 45341
+      "sha256": "9e9b79ddd87da517a55368b608366a1bf643879dc98fc4f224b05c3f23b6a71f",
+      "size": 51833
     },
     {
       "path": "app/web/index.html",
@@ -197,8 +202,8 @@
     },
     {
       "path": "app/web/theme.css",
-      "sha256": "d7c8ee7861991bb916784b3b2452dfd74b046e16817e5ee4c52f5336608ec56d",
-      "size": 61292
+      "sha256": "89f1296ecb050e48caa3cb4ae445faecb95965f9ed6b268785b0922f1cdc596d",
+      "size": 63085
     },
     {
       "path": "app/whitelist.py",
@@ -233,10 +238,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "新功能：勒索解密指引（新增侧栏页签「勒索解密」）。\n1. 拖入/选择被加密的文件或勒索信，本地只读分析前 4KB（扩展名 / 勒索信文件名 / 关键词 / 高熵），不上传、不改原文件。\n2. 内置 No More Ransom 官方免费解密器目录：184 个家族 / 223 个官方工具链接，可离线搜索；一键打开官方下载页 / 使用说明 / 复制链接。\n3. 识别规则 68 条（含 STOP/Djvu、GandCrab、Akira、Black Basta、Rhysida、LockBit、Phobos/8base 等），多家族共用特征自动降权。\n4. 说明：仅识别与指引，未内置自动批量解密（官方解密器多为闭源 GUI 工具且有版本/密钥前提）；结果可能误判/漏判，供排查参考。",
-  "published_at": "2026-12-16T16:12:12Z",
+  "notes": "勒索解密升级：STOP/Djvu 离线密钥变体「一键批量解密」。\n1. 识别到 STOP/Djvu 后可直接填被加密文件夹路径，一键扫描并批量解密，输出到新文件夹（不改原文件），带进度/取消/打开输出文件夹。\n2. 纯标准库实现（RSA-OAEP-SHA1 + Salsa20 + 旧版 Djvu 对称密钥），需要联网向 Emsisoft 官方接口查询离线密钥（只发送 Personal ID，不上传文件）。\n3. 在线密钥（ID 不是 t1 结尾）无法解密，会统计为跳过。\n4. 识别规则补充 100+ 个 STOP/Djvu 扩展名，只丢加密文件也能识别。",
+  "published_at": "2026-12-17T01:39:51Z",
   "schema": 1,
-  "sig_v2": "1WcPhSuGVLDVY4UbTgpRe+KcxRNON/1q9yQtVRU6PkJ7mE4M0sUkRRX03An/uZwpxKmlk+z5Q3WGmwZwJb4qAg==",
-  "tag": "v2026.12.17.1",
-  "version": "2026.12.17.1"
+  "sig_v2": "DcAmb6QTDy5b8j7W8b85FGgd0+BDBs4FsI67IQC9eUoS0Br3R7khmsnUeJIjbpcjKvjAOcRgqjH3nQrq46+PAQ==",
+  "tag": "v2026.12.17.2",
+  "version": "2026.12.17.2"
 }

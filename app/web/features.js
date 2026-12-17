@@ -731,6 +731,101 @@
     }).join('');
   }
 
+  let RANSOM_DEC_TIMER = 0;
+  let RANSOM_DEC_FOLDER = '';
+  let RANSOM_DEC_OUT = '';
+  try {
+    RANSOM_DEC_FOLDER = localStorage.getItem('yinhu-ransom-folder') || '';
+    RANSOM_DEC_OUT = localStorage.getItem('yinhu-ransom-out') || '';
+  } catch (e) {}
+
+  function ransomDecPanelHtml() {
+    return '<div class="ransom-dec" id="ransomDec">' +
+      '<div class="ransom-dec-head"><b>一键批量解密（STOP/Djvu · 离线密钥变体）</b>' +
+      '<span class="ransom-tag warn">仅 ID 以 t1 结尾可解</span></div>' +
+      '<div class="ransom-dec-desc">填好被加密的文件夹路径，点「一键批量解密」：工具会扫描其中所有带 STOP/Djvu 标记的文件，向 Emsisoft 官方密钥接口查询离线密钥（只发送 Personal ID，不上传文件），把解出的文件按原目录结构写到新文件夹，不改动原文件。在线密钥（ID 不是 t1 结尾）目前无法解密，会统计为跳过；没有免费密钥时不要付赎金。</div>' +
+      '<div class="ransom-dec-row"><input type="text" id="ransomDecFolder" autocomplete="off" spellcheck="false" placeholder="被加密的文件夹路径，例如 D:\\照片" value="' + esc(RANSOM_DEC_FOLDER) + '">' +
+      '<button class="btn primary" id="btnRansomDecrypt" type="button">一键批量解密</button></div>' +
+      '<div class="ransom-dec-row"><input type="text" id="ransomDecOut" autocomplete="off" spellcheck="false" placeholder="输出文件夹（可留空，默认：原文件夹_decrypted）" value="' + esc(RANSOM_DEC_OUT) + '"></div>' +
+      '<div id="ransomDecStatus" class="ransom-dec-status"></div></div>';
+  }
+
+  function ransomRenderDecStatus(st) {
+    const box = q('#ransomDecStatus');
+    if (!box) return;
+    if (!st || st.phase === 'idle') { box.innerHTML = ''; return; }
+    const phaseZh = { scan: '扫描中', decrypt: '解密中', done: '已完成', error: '出错', cancelled: '已取消' }[st.phase] || String(st.phase || '');
+    const total = st.total || 0;
+    const done = st.done || 0;
+    const pct = st.phase === 'done' ? 100 : (st.phase === 'scan' ? 6 : (total ? Math.min(99, Math.round(done * 100 / total)) : 10));
+    let html = '<div class="ransom-dec-line"><b>' + esc(phaseZh) + '</b><span>' + esc(st.message || '') + '</span></div>' +
+      '<div class="ransom-prog"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="ransom-dec-meta">找到 ' + esc(String(total)) + ' 个加密文件 · 成功 ' + esc(String(st.ok || 0)) +
+      ' · 跳过 ' + esc(String(st.skipped || 0)) + (st.online ? '（其中无离线密钥 ' + esc(String(st.online)) + '）' : '') +
+      ' · 失败 ' + esc(String(st.failed || 0)) + '</div>';
+    if (st.key_msg) html += '<div class="ransom-dec-meta">密钥：' + esc(st.key_msg) + '</div>';
+    if (st.running) {
+      if (st.current) html += '<div class="ransom-dec-cur">当前：' + esc(st.current) + '</div>';
+      html += '<div class="ransom-dec-acts"><button class="btn mini" id="btnRansomCancel" type="button">取消任务</button></div>';
+    } else if (st.phase === 'done') {
+      if (st.out_dir) {
+        html += '<div class="ransom-dec-cur">输出目录：' + esc(st.out_dir) + '</div>' +
+          '<div class="ransom-dec-acts"><button class="btn mini primary" data-open-path="' + esc(st.out_dir) + '">打开输出文件夹</button></div>';
+      }
+      if (st.failed_samples && st.failed_samples.length) {
+        html += '<ul class="ransom-ev">' + st.failed_samples.map((f) => '<li>' + esc(f.file || '') + '：' + esc(f.why || '') + '</li>').join('') + '</ul>';
+      }
+    } else if (st.phase === 'error') {
+      html += '<div class="ransom-dec-line"><span>' + esc(st.error || '任务异常') + '</span></div>';
+    }
+    box.innerHTML = html;
+  }
+
+  async function ransomPollDecrypt() {
+    clearTimeout(RANSOM_DEC_TIMER);
+    try {
+      const st = await fetch('/api/ransom/stopdjvu/status').then((x) => x.json());
+      ransomRenderDecStatus(st);
+      if (st && st.running) RANSOM_DEC_TIMER = setTimeout(ransomPollDecrypt, 700);
+    } catch (e) {
+      RANSOM_DEC_TIMER = setTimeout(ransomPollDecrypt, 1500);
+    }
+  }
+
+  async function ransomStartDecrypt() {
+    const fEl = q('#ransomDecFolder');
+    const oEl = q('#ransomDecOut');
+    const folder = ((fEl && fEl.value) || '').trim();
+    const out = ((oEl && oEl.value) || '').trim();
+    if (!folder) {
+      toast('请先填写被加密的文件夹路径', 'err');
+      if (fEl) fEl.focus();
+      return;
+    }
+    RANSOM_DEC_FOLDER = folder;
+    RANSOM_DEC_OUT = out;
+    try {
+      localStorage.setItem('yinhu-ransom-folder', folder);
+      if (out) localStorage.setItem('yinhu-ransom-out', out); else localStorage.removeItem('yinhu-ransom-out');
+    } catch (e) {}
+    const btn = q('#btnRansomDecrypt');
+    if (btn) { btn.disabled = true; btn.textContent = '正在启动…'; }
+    try {
+      const r = await api('/api/ransom/stopdjvu/start', { folder: folder, out_dir: out });
+      if (!r || !r.ok) {
+        toast((r && r.msg) || '启动失败', 'err');
+        if (btn) { btn.disabled = false; btn.textContent = '一键批量解密'; }
+        return;
+      }
+      toast('已开始扫描并解密，正在查询 Emsisoft 离线密钥…', 'ok');
+      if (btn) { btn.disabled = false; btn.textContent = '重新开始'; }
+      ransomPollDecrypt();
+    } catch (e) {
+      toast('启动失败：' + (e && e.message ? e.message : e), 'err');
+      if (btn) { btn.disabled = false; btn.textContent = '一键批量解密'; }
+    }
+  }
+
   function ransomRenderResult(r) {
     const box = q('#ransomResult');
     if (!box) return;
@@ -790,6 +885,7 @@
         body += '<div class="ransom-block">No More Ransom 目录里没有查到该家族的免费解密器。若确认是此家族，' +
           '请保留加密文件、勒索信和系统状态；不要付赎金，可关注 No More Ransom 后续是否发布解密器。</div>';
       }
+      if (m.id === 'stop_djvu') body += ransomDecPanelHtml();
       body += '<div class="ransom-block">下一步：先断网隔离这台机器，备份加密文件与勒索信原件；' +
         '官方工具下载后先查毒；解密输出到单独目录，不要覆盖原文件。</div></div>';
       return body;
@@ -978,8 +1074,25 @@
     const rq = q('#ransomCatQ');
     if (rq) rq.addEventListener('input', () => { try { ransomRenderCatalog(); } catch (e) {} });
     const rtab = q('.tab[data-tab="ransom"]');
-    if (rtab) rtab.addEventListener('click', () => { try { ransomLoadCatalog(); } catch (e) {} });
+    if (rtab) rtab.addEventListener('click', () => {
+      try { ransomLoadCatalog(); } catch (e) {}
+      try { ransomPollDecrypt(); } catch (e) {}
+    });
     document.addEventListener('click', (e) => {
+      if (e.target.closest('#btnRansomDecrypt')) { e.preventDefault(); ransomStartDecrypt(); return; }
+      if (e.target.closest('#btnRansomCancel')) {
+        e.preventDefault();
+        api('/api/ransom/stopdjvu/cancel', {}).then((r) => { if (r && r.msg) toast(r.msg, r.ok ? 'ok' : 'err'); });
+        return;
+      }
+      const op = e.target.closest('[data-open-path]');
+      if (op) {
+        e.preventDefault();
+        api('/api/open', { path: op.getAttribute('data-open-path') }).then((r) => {
+          if (r && r.msg) toast(r.msg, r.ok ? 'ok' : 'err');
+        });
+        return;
+      }
       const o = e.target.closest('[data-open-url]');
       if (o) { e.preventDefault(); ransomOpenUrl(o.getAttribute('data-open-url')); return; }
       const c = e.target.closest('[data-copy]');
@@ -990,6 +1103,11 @@
         const bx = row && row.querySelector('.ransom-cat-more');
         if (bx) { bx.hidden = !bx.hidden; m.textContent = bx.hidden ? '详情' : '收起'; }
       }
+    });
+    document.addEventListener('input', (e) => {
+      if (!e.target) return;
+      if (e.target.id === 'ransomDecFolder') RANSOM_DEC_FOLDER = e.target.value || '';
+      else if (e.target.id === 'ransomDecOut') RANSOM_DEC_OUT = e.target.value || '';
     });
 
     // 每次轮询后刷新健康分（包装 poll，不侵入原逻辑）
