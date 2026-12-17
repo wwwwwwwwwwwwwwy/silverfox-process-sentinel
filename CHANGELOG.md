@@ -15,6 +15,12 @@
 
 ---
 
+## v2026.12.18.4（2026-12-18）
+
+### 修复 Defender 守护进程服务检测（SCM 访问掩码）
+- `defguard.ensure_services_fast()` 原先用 `SERVICE_QUERY_STATUS|SERVICE_START|SERVICE_CHANGE_CONFIG (0x16)` 打开 WinDefend 等服务；该服务 DACL 对管理员也不给 CHANGE_CONFIG，OpenService 返回拒绝访问后被误记为 missing，独立守护进程的快层因此检测不到服务状态。改为先 `QUERY_STATUS|START`（失败再 `QUERY_STATUS`），仅当服务确实停止时才另开 `CHANGE_CONFIG` 尽力改自动启动；实测管理员下 WinDefend / WdNisSvc / SecurityHealthService 正确报告“运行中”（Sense 本机未安装 = missing）。
+- 版本 v2026.12.18.4；更新清单 52 个文件（无新增文件）。
+
 ## v2026.12.18.3（2026-12-18）
 
 ### Microsoft Defender 守护：强制开启 + 被关自动拉回 + 扫描看护 + 保护进程互保

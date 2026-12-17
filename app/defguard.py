@@ -229,7 +229,11 @@ def ensure_services_fast() -> dict:
         return {n: "no-admin" for n in SERVICES}
     try:
         for name in SERVICES:
-            h = _adv.OpenServiceW(scm, name, SERVICE_QUERY_STATUS | SERVICE_START | SERVICE_CHANGE_CONFIG)
+            # ⚠️ 服务 DACL 不允许 SERVICE_CHANGE_CONFIG（即使管理员也常返回拒绝访问）；
+            #    先只要 QUERY_STATUS|START，只有确实停止时才另开 CHANGE_CONFIG 尽力改自动。
+            h = _adv.OpenServiceW(scm, name, SERVICE_QUERY_STATUS | SERVICE_START)
+            if not h:
+                h = _adv.OpenServiceW(scm, name, SERVICE_QUERY_STATUS)
             if not h:
                 out[name] = "missing"
                 continue
@@ -238,9 +242,15 @@ def ensure_services_fast() -> dict:
                 ok = _adv.QueryServiceStatus(h, ctypes.byref(st))
                 state = int(st.dwCurrentState) if ok else 0
                 if state == SERVICE_STOPPED:
-                    # 被设成禁用时先改回自动，再启动
-                    _adv.ChangeServiceConfigW(h, SERVICE_NO_CHANGE, SERVICE_AUTO_START, SERVICE_NO_CHANGE,
-                                              None, None, None, None, None, None, None)
+                    try:
+                        h2 = _adv.OpenServiceW(scm, name, SERVICE_CHANGE_CONFIG)
+                        if h2:
+                            _adv.ChangeServiceConfigW(h2, SERVICE_NO_CHANGE, SERVICE_AUTO_START,
+                                                      SERVICE_NO_CHANGE, None, None, None, None,
+                                                      None, None, None)
+                            _adv.CloseServiceHandle(h2)
+                    except Exception:
+                        pass
                     _adv.StartServiceW(h, 0, None)
                     time.sleep(0.15)
                     st2 = _SERVICE_STATUS()

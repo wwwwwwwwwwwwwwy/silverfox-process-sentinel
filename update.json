@@ -17,8 +17,8 @@
     },
     {
       "path": "app/defguard.py",
-      "sha256": "fa6497b92b0f86feaad098707c6b3e3151b53222d803ec1c29d1f6fa6e3f983f",
-      "size": 22742
+      "sha256": "d5308ff70f556a97484952061e6b885230b41aa94ede17ec6c4e38429a99b6b2",
+      "size": 23299
     },
     {
       "path": "app/devtrust.py",
@@ -167,7 +167,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "56fe01c79dca106ce6ad8a52b3aca46f90e3f2c380df6b642070dc28c656926d",
+      "sha256": "afea5c7e3b3c0edfa64d381ca258788b6ac5a6824dde1bade000c9559af041a8",
       "size": 2415
     },
     {
@@ -263,10 +263,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "Microsoft Defender 守护：独立保护进程 + 主程序守护线程，每 1~20 秒检查并强制开启 WinDefend 等服务、清除禁用策略、恢复实时保护/行为监控/IOAV；定期快速扫描被终止会自动重启；看门狗与守护进程互保，防护被关闭自动写时间线告警。",
-  "published_at": "2026-12-17T17:43:16Z",
+  "notes": "修复 Defender 守护进程服务检测：WinDefend 等服务的 DACL 不允许 CHANGE_CONFIG，改为 QUERY_STATUS|START 打开，避免误报 missing；服务被停时仍会拉起。",
+  "published_at": "2026-12-17T17:47:34Z",
   "schema": 1,
-  "sig_v2": "fK7PTG3UHKlvGYSEaXV2gViy+l93ENymh7dC3GyT47Bo6kMA2aYy56w+/auDjy8jyvXmLzSlzCbnPhXx5LnuAA==",
-  "tag": "v2026.12.18.3",
-  "version": "2026.12.18.3"
+  "sig_v2": "SdFbyUYMOFjO5K8v1msnIM0s9SyyDYr8EeD/QHUykUP/rpZ1AiCIWQOuZc3n3XPSVga3zEw/wiGCYqwH+QCJAA==",
+  "tag": "v2026.12.18.4",
+  "version": "2026.12.18.4"
 }
