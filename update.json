@@ -17,8 +17,8 @@
     },
     {
       "path": "app/defguard.py",
-      "sha256": "d5308ff70f556a97484952061e6b885230b41aa94ede17ec6c4e38429a99b6b2",
-      "size": 23299
+      "sha256": "5466c04a55a62fbaf9176ed3a16196610a86e5b3c98bac711b74568f1e8e745c",
+      "size": 25216
     },
     {
       "path": "app/devtrust.py",
@@ -137,8 +137,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "daf63aaef3aee2b27a2143b04aa22917335fa9aedf6c96761112f47ba8bc4362",
-      "size": 221704
+      "sha256": "2170ec25ef00f2c43afa0167965ecfe4afd015aaba2891712f91fdb4dec91951",
+      "size": 224784
     },
     {
       "path": "app/settings.py",
@@ -167,7 +167,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "afea5c7e3b3c0edfa64d381ca258788b6ac5a6824dde1bade000c9559af041a8",
+      "sha256": "f58377cabe601c56bb9175577a4ba0e37cfe1f0536e8140ee584c559452b5ef2",
       "size": 2415
     },
     {
@@ -263,10 +263,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "修复 Defender 守护进程服务检测：WinDefend 等服务的 DACL 不允许 CHANGE_CONFIG，改为 QUERY_STATUS|START 打开，避免误报 missing；服务被停时仍会拉起。",
-  "published_at": "2026-12-17T17:47:34Z",
+  "notes": "修复 Defender 扫描看护：启动前检测已有 MpCmdRun 扫描，不重复启动不打断；扫描输出落盘并按退出码+输出分类，修复并发扫描退出码 2 被误报为发现威胁的问题；被杀/异常仍自动重启。",
+  "published_at": "2026-12-17T17:53:08Z",
   "schema": 1,
-  "sig_v2": "SdFbyUYMOFjO5K8v1msnIM0s9SyyDYr8EeD/QHUykUP/rpZ1AiCIWQOuZc3n3XPSVga3zEw/wiGCYqwH+QCJAA==",
-  "tag": "v2026.12.18.4",
-  "version": "2026.12.18.4"
+  "sig_v2": "KImEqKxsb/Q4X9M/pD3PJPlBTlg3O/wKfBtk0l6+0sjrJE8IwmJak1yclGE1/P6U2TZrMcNgxqaRDoldHWUPDA==",
+  "tag": "v2026.12.18.5",
+  "version": "2026.12.18.5"
 }

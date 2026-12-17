@@ -508,6 +508,48 @@ def find_scan_exe() -> str:
     return ""
 
 
+def mpcmdrun_running() -> bool:
+    """是否已有 Microsoft 扫描进程（MpCmdRun.exe）在跑——有就不重复启动/不打断它。"""
+    try:
+        import psutil
+        for p in psutil.process_iter(["name"]):
+            try:
+                if (p.info.get("name") or "").lower() == "mpcmdrun.exe":
+                    return True
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return False
+
+
+def classify_scan_result(rc, out: str) -> str:
+    """把 MpCmdRun 退出码+输出归类：clean / threat / busy / failed。
+
+    注意：单看退出码 2 不可靠——当另一个 Defender 扫描正在进行时，MpCmdRun 也可能
+    很快返回 2（本机 2026-12-18 实测踩过），所以必须先看输出/预先检测已有扫描。
+    """
+    s = (out or "").replace("\r", " ")
+    low = s.lower()
+    compact = " ".join(s.split())
+    busy_markers = ("already running", "already in progress", "scan is currently running",
+                    "another scan", "正在运行", "已在进行", "正在进行", "另一个扫描", "已有扫描")
+    if any(m in low or m in compact for m in busy_markers):
+        return "busy"
+    clean_markers = ("no threats", "no threat", "found no threat", "no malware",
+                     "未发现威胁", "没有发现威胁", "未检测到威胁", "未发现恶意软件")
+    if rc == 0 or any(m in low or m in compact for m in clean_markers):
+        return "clean"
+    threat_markers = ("found the following threats", "threats were found", "threat found",
+                      "threats found", "malware was found", "found malware",
+                      "发现威胁", "发现以下威胁", "检测到威胁", "发现的威胁", "发现恶意软件")
+    if any(m in low or m in compact for m in threat_markers):
+        return "threat"
+    if rc == 2:
+        return "threat"
+    return "failed"
+
+
 # ============================================================ 独立保护进程
 def agent_main() -> int:
     kernel32 = ctypes.windll.kernel32

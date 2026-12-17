@@ -829,9 +829,20 @@ class Monitor:
 
     def _defguard_start_scan(self, exe: str, now: float):
         try:
-            p = subprocess.Popen([exe, "-Scan", "-ScanType", "1"], creationflags=CREATE_NO_WINDOW,
-                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.DEVNULL)
+            outpath = os.path.join(WORKSPACE, "defguard_scan.log")
+            try:
+                outf = open(outpath, "wb")
+            except Exception:
+                outf = subprocess.DEVNULL
+            try:
+                p = subprocess.Popen([exe, "-Scan", "-ScanType", "1"], creationflags=CREATE_NO_WINDOW,
+                                     stdin=subprocess.DEVNULL, stdout=outf, stderr=subprocess.STDOUT)
+            finally:
+                if outf not in (None, subprocess.DEVNULL):
+                    try:
+                        outf.close()
+                    except Exception:
+                        pass
             try:
                 winapi._own_child_register(p.pid)
             except Exception:
@@ -878,9 +889,41 @@ class Monitor:
                     }
                 return
             self._defguard_scan_proc = None
-            if rc in (0, 2):
+            try:
+                raw = open(os.path.join(WORKSPACE, "defguard_scan.log"), "rb").read()
+                out_txt = raw.decode("utf-8", "replace")
+                if "\ufffd" in out_txt[:300] or not out_txt.strip():
+                    try:
+                        out_txt = raw.decode("mbcs", "replace")
+                    except Exception:
+                        pass
+            except Exception:
+                out_txt = ""
+            try:
+                if os.path.isfile(os.path.join(WORKSPACE, "defguard_scan.log")):
+                    os.remove(os.path.join(WORKSPACE, "defguard_scan.log"))
+            except Exception:
+                pass
+            kind = defguard.classify_scan_result(rc, out_txt)
+            if kind == "busy":
                 meta["last_finish"] = now
-                meta["last_result"] = "完成（发现威胁，见 Windows 安全中心记录）" if rc == 2 else "完成（未发现威胁）"
+                meta["last_result"] = "已有 Microsoft Defender 扫描在进行（本轮不重复启动）"
+                meta["attempts"] = 0
+                self._defguard_save()
+                with self._defguard_lock:
+                    self.defguard_state["scan"] = {"state": "external", "pid": 0, "last_finish": now,
+                                                   "attempts": 0, "last_result": meta["last_result"]}
+                try:
+                    auditlog.write("defguard", "info", "Defender 扫描看护",
+                                   "检测到已有 Microsoft 扫描在进行，本轮不重复启动")
+                except Exception:
+                    pass
+                return
+            if kind in ("clean", "threat"):
+                is_threat = (kind == "threat")
+                meta["last_finish"] = now
+                meta["last_result"] = ("完成（发现威胁，见 Windows 安全中心记录）" if is_threat
+                                       else "完成（未发现威胁）")
                 meta["attempts"] = 0
                 self._defguard_save()
                 with self._defguard_lock:
@@ -888,16 +931,18 @@ class Monitor:
                         "state": "done", "pid": 0, "last_finish": now, "attempts": 0,
                         "last_result": meta["last_result"],
                     }
-                if rc == 2:
+                if is_threat:
                     self._defguard_alert_once("scan_threat", "high", "Microsoft Defender 快速扫描发现威胁",
-                                              meta["last_result"], "请打开 Windows 安全中心查看并处理威胁。")
+                                              meta["last_result"],
+                                              "请打开 Windows 安全中心查看并处理威胁。")
                 try:
-                    auditlog.write("defguard", "high" if rc == 2 else "info",
-                                   "Microsoft Defender 定期快速扫描", meta["last_result"])
+                    auditlog.write("defguard", "high" if is_threat else "info",
+                                   "Microsoft Defender 定期快速扫描",
+                                   meta["last_result"] + (("｜输出：" + out_txt.strip()[-200:]) if out_txt.strip() else ""))
                 except Exception:
                     pass
                 return
-            # 被杀 / 异常退出：自动重试
+            # 被杀 / 异常退出：自动重试（注意：退出码 2 在并发扫描时也可能出现，已按输出/预检排除）
             meta["attempts"] = int(meta.get("attempts") or 0) + 1
             if meta["attempts"] <= defguard.SCAN_RETRY_MAX:
                 self._defguard_alert_once(
@@ -931,6 +976,20 @@ class Monitor:
         due = (self._defguard_started_at + defguard.SCAN_FIRST_DELAY) if last_finish <= 0 \
             else (last_finish + defguard.SCAN_INTERVAL)
         if exe and now >= due:
+            if defguard.mpcmdrun_running():
+                meta["last_finish"] = now
+                meta["last_result"] = "已有 Microsoft Defender 扫描在进行（本轮不重复启动）"
+                meta["attempts"] = 0
+                self._defguard_save()
+                with self._defguard_lock:
+                    self.defguard_state["scan"] = {"state": "external", "pid": 0, "last_finish": now,
+                                                   "attempts": 0, "last_result": meta["last_result"]}
+                try:
+                    auditlog.write("defguard", "info", "Defender 扫描看护",
+                                   "检测到已有 MpCmdRun/Defender 扫描在运行，本轮不重复启动也不打断")
+                except Exception:
+                    pass
+                return
             self._defguard_start_scan(exe, now)
         else:
             with self._defguard_lock:
