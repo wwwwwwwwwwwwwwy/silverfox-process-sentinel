@@ -195,6 +195,7 @@
       const a = R.actions || {};
       const ad = a.adapters || {}, bt = a.bluetooth || {}, fw = a.firewall || {}, df = a.defender || {};
       const wl = a.whitelists || {};
+      const sus = a.suspended || {};
       const tr = R.trigger || {};
       const t = R.started_at ? new Date(R.started_at * 1000).toLocaleTimeString() : '';
       const fwOk = (fw.profiles || []).filter((p) => p && p.ok).length;
@@ -208,6 +209,7 @@
         '已断开网卡 ' + (ad.disabled || []).length + ' 个、禁用蓝牙设备 ' + (bt.disabled || []).length +
         ' 个、防火墙开启 ' + fwOk + ' 个配置、Defender 防护 ' + prefsOk + ' 项' +
         (df.scan_started ? '、快速查杀已启动' : '') +
+        (sus.ok ? '、已挂起触发进程 PID ' + (sus.pid || '?') + '（恢复时一并恢复运行）' : '') +
         '、清除 Defender 排除项 ' + exN + ' 条、本工具白名单 已知项 ' + (wl.known_removed || 0) +
         ' / 开发者 ' + (wl.dev_removed || 0) + ' 条' +
         ((fw.rules && fw.rules.length) ? '、已阻止 ' + fw.rules.join(',') : '') +
@@ -828,6 +830,189 @@
     }
   }
 
+  /* ---------------------------------------------------- 勒索防护（受控文件夹访问 / 保险箱 / 回滚） */
+  let GUARD_CFA = null;
+  let GUARD_DATA = null;
+  let GUARD_TIMER = 0;
+
+  function guardFmtBytes(n) {
+    n = Number(n) || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+    if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
+    return (n / 1073741824).toFixed(2) + ' GB';
+  }
+  function guardRenderCfa() {
+    const c = GUARD_CFA;
+    if (!c) return;
+    const stEl = q('#cfaState'), msgEl = q('#cfaMsg'), btn = q('#btnCfaEnable');
+    if (stEl) {
+      stEl.textContent = c.state_zh || '未知';
+      stEl.className = 'ransom-tag ' + (c.state === 'enabled' ? 'ok' : c.state === 'audit' ? 'warn' : c.state === 'disabled' ? 'dim' : 'bad');
+    }
+    if (msgEl) {
+      const bits = [];
+      if (c.error) bits.push('错误：' + c.error);
+      if (c.folders && c.folders.length) {
+        bits.push('受保护文件夹 ' + c.folders.length + ' 个：' + c.folders.slice(0, 6).join('、') + (c.folders.length > 6 ? ' …' : ''));
+      } else if (c.ok) {
+        bits.push('受保护文件夹：系统默认（文档 / 图片 / 视频 / 音乐 / 桌面等）');
+      }
+      if (c.allowed_count) bits.push('已允许程序 ' + c.allowed_count + ' 个');
+      bits.push(c.admin ? '当前是管理员权限，可直接修改' : '当前是普通权限，只能查看；开启需要管理员');
+      msgEl.textContent = bits.join(' · ');
+    }
+    if (btn) {
+      if (c.state === 'enabled') { btn.textContent = '已开启'; btn.disabled = true; }
+      else if (c.state === 'audit') { btn.textContent = '改为阻止模式（开启）'; btn.disabled = !c.admin; }
+      else { btn.textContent = '开启受控文件夹访问'; btn.disabled = !c.admin; }
+    }
+  }
+  async function guardLoadCfa(force) {
+    const stEl = q('#cfaState');
+    if (stEl && !GUARD_CFA) { stEl.textContent = '读取中…'; stEl.className = 'ransom-tag dim'; }
+    try {
+      const r = await fetch('/api/guard/cfa').then((x) => x.json());
+      GUARD_CFA = r || null;
+      guardRenderCfa();
+    } catch (e) {
+      const msgEl = q('#cfaMsg');
+      if (stEl) { stEl.textContent = '查询失败'; stEl.className = 'ransom-tag bad'; }
+      if (msgEl) msgEl.textContent = '读取受控文件夹访问状态失败：服务未响应';
+    }
+  }
+  async function guardEnableCfa() {
+    const btn = q('#btnCfaEnable');
+    if (btn) btn.disabled = true;
+    try {
+      const r = await api('/api/guard/cfa', { mode: 'enabled' });
+      toast((r && r.msg) || (r && r.ok ? '已开启' : '设置失败'), r && r.ok ? 'ok' : 'err');
+      if (r && r.status) { GUARD_CFA = r.status; guardRenderCfa(); }
+      else { await guardLoadCfa(true); }
+    } catch (e) {
+      toast('设置失败：' + (e && e.message ? e.message : e), 'err');
+      if (btn) btn.disabled = false;
+    }
+  }
+  function guardRenderJob(job) {
+    const box = q('#guardJobStatus');
+    if (!box) return;
+    if (!job || job.phase === 'idle' || (!job.running && !job.phase)) { box.innerHTML = ''; return; }
+    const busy = !!job.running;
+    const isRestore = job.kind === 'restore';
+    const phaseZh = { scan: '扫描中', copy: isRestore ? '恢复中' : '备份中', done: isRestore ? '恢复完成' : '备份完成', error: '出错', cancelled: '已取消' }[job.phase] || String(job.phase || '');
+    const total = job.total || 0, done = job.done || 0;
+    const pct = job.phase === 'done' ? 100 : (total ? Math.min(99, Math.round(done * 100 / total)) : 5);
+    let h = '<div class="guard-job-line"><b>' + esc((isRestore ? '回滚' : '备份') + ' · ' + phaseZh) + '</b><span>' + esc(job.message || '') + '</span></div>' +
+      '<div class="ransom-prog"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="guard-job-meta">' + (total ? esc(String(done)) + ' / ' + esc(String(total)) + ' 个文件' : '') + (job.current ? ' · 当前：' + esc(job.current) : '') + '</div>';
+    if (busy) h += '<div class="guard-job-acts"><button class="btn mini" data-guard-cancel="1" type="button">取消任务</button></div>';
+    if (job.phase === 'done' && job.result && job.result.dest && isRestore) {
+      h += '<div class="guard-job-meta">恢复位置：' + esc(job.result.dest) + '</div>' +
+        '<div class="guard-job-acts"><button class="btn mini primary" data-open-path="' + esc(job.result.dest) + '" type="button">打开恢复目录</button></div>';
+    }
+    if (job.phase === 'done' && !isRestore && job.result && job.result.snapshot_dir) {
+      h += '<div class="guard-job-meta">快照位置：' + esc(job.result.snapshot_dir) + '</div>';
+    }
+    if (job.phase === 'error') h += '<div class="guard-job-meta">错误：' + esc(job.error || job.message || '') + '</div>';
+    box.innerHTML = h;
+  }
+  function guardRenderVault() {
+    const d = GUARD_DATA;
+    if (!d) return;
+    const cfg = d.config || {};
+    const srcEl = q('#vaultSource'), vEl = q('#vaultPath'), autoEl = q('#vaultAutoHours');
+    if (srcEl && document.activeElement !== srcEl) srcEl.value = cfg.source || '';
+    if (vEl && document.activeElement !== vEl) vEl.value = cfg.vault || '';
+    if (autoEl) autoEl.value = cfg.auto_enabled ? String(cfg.auto_hours || 6) : '0';
+    guardRenderJob(d.job);
+    const box = q('#vaultSnapshots');
+    if (!box) return;
+    const list = d.snapshots || [];
+    if (!list.length) {
+      box.innerHTML = '<div class="guard-snaps-empty">还没有备份快照。填好要保护的文件夹后点「立即备份」。</div>';
+      return;
+    }
+    box.innerHTML = list.slice(0, 30).map((s) =>
+      '<div class="guard-snap-row"><div class="guard-snap-main"><b>' + esc(s.time_zh || '') + '</b><span>' + esc(s.source || '') + '</span></div>' +
+      '<div class="guard-snap-meta">' + esc(String(s.files || 0)) + ' 个文件 · ' + esc(guardFmtBytes(s.bytes_total)) +
+      (s.reason === 'auto' ? ' · 自动' : '') + (s.failed ? ' · 失败 ' + esc(String(s.failed)) : '') + '</div>' +
+      '<div class="guard-snap-acts"><button class="btn mini" data-restore-id="' + esc(s.id || '') + '" data-restore-vault="' + esc(cfg.vault || '') + '" type="button">回滚到新文件夹</button></div></div>'
+    ).join('');
+  }
+  async function guardLoadVault() {
+    try {
+      const r = await fetch('/api/guard/vault').then((x) => x.json());
+      if (r && r.ok) { GUARD_DATA = r; guardRenderVault(); }
+    } catch (e) {}
+  }
+  async function guardPollJob() {
+    clearTimeout(GUARD_TIMER);
+    try {
+      const st = await fetch('/api/guard/job').then((x) => x.json());
+      guardRenderJob(st);
+      if (st && st.running) {
+        GUARD_TIMER = setTimeout(guardPollJob, 600);
+      } else if (st && st.phase === 'done') {
+        const r = await fetch('/api/guard/vault').then((x) => x.json());
+        if (r && r.ok) { GUARD_DATA = r; guardRenderVault(); }
+      }
+    } catch (e) {
+      GUARD_TIMER = setTimeout(guardPollJob, 1500);
+    }
+  }
+  async function guardStartBackup() {
+    const src = ((q('#vaultSource') || {}).value || '').trim();
+    const v = ((q('#vaultPath') || {}).value || '').trim();
+    if (!src) {
+      toast('请先填写要保护的文件夹路径', 'err');
+      const el = q('#vaultSource');
+      if (el) el.focus();
+      return;
+    }
+    const btn = q('#btnVaultBackup');
+    if (btn) btn.disabled = true;
+    try {
+      const r = await api('/api/guard/backup', { source: src, vault: v });
+      if (!r || !r.ok) { toast((r && r.msg) || '启动备份失败', 'err'); return; }
+      toast(r.msg || '已开始备份', 'ok');
+      guardPollJob();
+    } catch (e) {
+      toast('启动备份失败：' + (e && e.message ? e.message : e), 'err');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+  async function guardSaveAuto() {
+    const src = ((q('#vaultSource') || {}).value || '').trim();
+    const v = ((q('#vaultPath') || {}).value || '').trim();
+    const hv = Number((q('#vaultAutoHours') || {}).value || 0);
+    if (hv > 0 && !src) { toast('开启自动备份前先填要保护的文件夹路径', 'err'); return; }
+    try {
+      const r = await api('/api/guard/config', { source: src, vault: v, auto_enabled: hv > 0, auto_hours: hv > 0 ? hv : 6 });
+      if (r && r.ok) {
+        toast(hv > 0 ? ('已开启自动备份：每 ' + hv + ' 小时一次（监视器运行时）') : '已关闭自动备份', 'ok');
+        guardLoadVault();
+      } else {
+        toast((r && r.msg) || '保存失败', 'err');
+      }
+    } catch (e) {
+      toast('保存失败：' + (e && e.message ? e.message : e), 'err');
+    }
+  }
+  async function guardStartRestore(vault, sid) {
+    if (!sid) return;
+    if (!confirm('把快照 ' + sid + ' 恢复到新文件夹？\n\n不会覆盖原文件，会自动生成新目录；最后一次备份之后的改动无法找回。')) return;
+    try {
+      const r = await api('/api/guard/restore', { vault: vault, snapshot_id: sid });
+      if (!r || !r.ok) { toast((r && r.msg) || '启动恢复失败', 'err'); return; }
+      toast(r.msg || '已开始恢复', 'ok');
+      guardPollJob();
+    } catch (e) {
+      toast('启动恢复失败：' + (e && e.message ? e.message : e), 'err');
+    }
+  }
+
   function ransomRenderResult(r) {
     const box = q('#ransomResult');
     if (!box) return;
@@ -1089,8 +1274,28 @@
     if (rtab) rtab.addEventListener('click', () => {
       try { ransomLoadCatalog(); } catch (e) {}
       try { ransomPollDecrypt(); } catch (e) {}
+      try { guardLoadCfa(false); } catch (e) {}
+      try { guardLoadVault(); } catch (e) {}
+      try { guardPollJob(); } catch (e) {}
     });
     document.addEventListener('click', (e) => {
+      if (e.target.closest('#btnCfaRefresh')) { e.preventDefault(); guardLoadCfa(true); return; }
+      if (e.target.closest('#btnCfaEnable')) { e.preventDefault(); guardEnableCfa(); return; }
+      if (e.target.closest('#btnVaultBackup')) { e.preventDefault(); guardStartBackup(); return; }
+      if (e.target.closest('#btnVaultRefresh')) {
+        e.preventDefault();
+        guardLoadVault().then(() => toast('已刷新快照列表', 'ok'));
+        return;
+      }
+      if (e.target.closest('#btnVaultAutoSave')) { e.preventDefault(); guardSaveAuto(); return; }
+      const rs = e.target.closest('[data-restore-id]');
+      if (rs) { e.preventDefault(); guardStartRestore(rs.getAttribute('data-restore-vault') || '', rs.getAttribute('data-restore-id')); return; }
+      const gc = e.target.closest('[data-guard-cancel]');
+      if (gc) {
+        e.preventDefault();
+        api('/api/guard/cancel', {}).then((r) => { if (r && r.msg) toast(r.msg, r.ok ? 'ok' : 'err'); });
+        return;
+      }
       if (e.target.closest('#btnRansomDecrypt')) { e.preventDefault(); ransomStartDecrypt(); return; }
       if (e.target.closest('#btnRansomCancel')) {
         e.preventDefault();

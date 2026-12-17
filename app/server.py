@@ -32,6 +32,7 @@ import collector
 import devtrust
 import etw
 import fastwatch
+import guard
 import history
 import integrity
 import iocs
@@ -1600,13 +1601,20 @@ class Monitor:
                                if isinstance(x, dict) and x.get("ok"))
                 svc_ok = sum(1 for x in (df.get("services") or [])
                              if isinstance(x, dict) and (x.get("running") or x.get("ok")))
-                ev = ("触发流量：%s（PID %s）→ %s:%s（%s）%s\n"
+                sus = a.get("suspended") or {}
+                sus_txt = ""
+                if sus.get("ok"):
+                    sus_txt = "；已挂起触发进程 PID %s（恢复网络时一并恢复运行）" % sus.get("pid")
+                elif sus.get("error"):
+                    sus_txt = "；挂起触发进程未成功：%s" % str(sus.get("error"))[:120]
+                ev = ("触发流量：%s（PID %s）→ %s:%s（%s）%s%s\n"
                       "已断开网络适配器 %d 个；禁用蓝牙设备 %d 个；防火墙开启 %d 个配置文件%s；\n"
                       "已静默打开 Microsoft Defender 全部防护：安全服务 %d 个、防护开关 %d 项、"
                       "实时保护=%s、快速查杀%s；\n"
                       "已强制清除白名单：Defender 排除项 %d 条、本工具已知项 %d 条、开发者白名单 %d 条" % (
                           trig["name"], trig["pid"], trig["rip"], trig["rport"], trig["level"],
                           "［" + ",".join(trig["rules"]) + "］" if trig["rules"] else "",
+                          sus_txt,
                           len(ad.get("disabled") or []), len(bt.get("disabled") or []),
                           sum(1 for x in (fw.get("profiles") or [])
                               if isinstance(x, dict) and x.get("ok")),
@@ -2213,6 +2221,14 @@ class Handler(BaseHTTPRequestHandler):
             self._json(ransom.catalog())
         elif p == "/api/ransom/stopdjvu/status":
             self._json(stopdjvu.status())
+        elif p == "/api/guard/cfa":
+            self._json(guard.cfa_status())
+        elif p == "/api/guard/job":
+            self._json(guard.job_status())
+        elif p == "/api/guard/vault":
+            cfg = guard.get_config()
+            self._json({"ok": True, "config": cfg, "job": guard.job_status(),
+                        "snapshots": guard.list_snapshots(cfg.get("vault") or cfg.get("default_vault") or "")})
         elif p == "/api/history":
             self._json(history.summary())
         elif p == "/api/export":
@@ -2361,6 +2377,17 @@ class Handler(BaseHTTPRequestHandler):
             self._json(stopdjvu.start_job(str(body.get("folder") or ""), str(body.get("out_dir") or "")))
         elif p == "/api/ransom/stopdjvu/cancel":
             self._json(stopdjvu.request_cancel())
+        elif p == "/api/guard/cfa":
+            self._json(guard.cfa_set(str(body.get("mode") or "enabled")))
+        elif p == "/api/guard/backup":
+            self._json(guard.start_backup(str(body.get("source") or ""), str(body.get("vault") or "")))
+        elif p == "/api/guard/restore":
+            self._json(guard.start_restore(str(body.get("vault") or ""), str(body.get("snapshot_id") or ""), str(body.get("dest") or "")))
+        elif p == "/api/guard/cancel":
+            self._json(guard.cancel_job())
+        elif p == "/api/guard/config":
+            patch = {k: body.get(k) for k in ("source", "vault", "auto_enabled", "auto_hours") if k in body}
+            self._json({"ok": True, "config": guard.set_config(patch)})
         elif p == "/api/mute":
             name = str(body.get("name") or "").strip()
             if not name:
@@ -3459,6 +3486,10 @@ def serve(host: str = "127.0.0.1", port: int = 8787,
             upd.start()
     except Exception:
         traceback.print_exc()
+    try:
+        guard.start_auto_scheduler()
+    except Exception:
+        pass
     return srv, m
 
 

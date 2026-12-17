@@ -41,6 +41,11 @@
       "size": 5324
     },
     {
+      "path": "app/guard.py",
+      "sha256": "4b6b531b0a81aff44ba83e68b210ff8d1d8464d865e58c69ea76d0418d85e9d9",
+      "size": 26834
+    },
+    {
       "path": "app/history.py",
       "sha256": "449f50d007e12b7d3dbd67071360fb582d630c88f78385eaeaec1973ed66bc42",
       "size": 4754
@@ -102,8 +107,8 @@
     },
     {
       "path": "app/response.py",
-      "sha256": "8d0e434fe6f0793c8a51bd6504c27c11da7e22f181e75ff8b55ec82945925972",
-      "size": 32410
+      "sha256": "33e5bfe439a1aae83070710d8260d05835d5203259d0f457ee088d58b706606a",
+      "size": 34043
     },
     {
       "path": "app/rules.py",
@@ -112,8 +117,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "db9440fdab62032a9197e0baef3afc6895eb1da9084750c9612c5fec35219451",
-      "size": 183894
+      "sha256": "d5b7bc394877a4f6deb656c5473ff2b74f1f6852df702598fa06d134fd2aefb4",
+      "size": 185549
     },
     {
       "path": "app/settings.py",
@@ -142,7 +147,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "96222dace394569aedf55dfa436a41ceccab6c669359ec68c88d6ef1d6695095",
+      "sha256": "7d4c0e017a8b2a2c441230d3548d0d81dd846b98d97e10645998a10f8a890292",
       "size": 2415
     },
     {
@@ -187,13 +192,13 @@
     },
     {
       "path": "app/web/features.js",
-      "sha256": "e4f8fc8962fe07d4ae17802b3a166b6f131249015573b24b881025a94d4f4bd6",
-      "size": 52435
+      "sha256": "ae4c01e91934da4b6806be2787e54d454f5e25ef654c37fcb0f85f4e1d609900",
+      "size": 62954
     },
     {
       "path": "app/web/index.html",
-      "sha256": "51c445205e4a1529cfae042d3695b1c8bf6748e4e2f2e81acdc4b526f11e9291",
-      "size": 25529
+      "sha256": "32134ec61ffd759134e0e7b412418c85c96256f9bc38e0f1abef628c00b4a13e",
+      "size": 30467
     },
     {
       "path": "app/web/style.css",
@@ -202,8 +207,8 @@
     },
     {
       "path": "app/web/theme.css",
-      "sha256": "89f1296ecb050e48caa3cb4ae445faecb95965f9ed6b268785b0922f1cdc596d",
-      "size": 63085
+      "sha256": "feb356d609e2e9ae8b333bc58e70d7f2781650d917bcc68330a0fc3d9627d353",
+      "size": 66337
     },
     {
       "path": "app/whitelist.py",
@@ -238,10 +243,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "勒索解密补强：\n1. 丢任意扩展名的 STOP/Djvu 加密文件（读文件尾 78 字节标记）也能识别，提示离线密钥(t1)可一键解密 / 在线密钥无解。\n2. 一键解密 0 成功时不显示打开目录、明确提示未解出；密钥提示合并显示。\n3. 强化测试通过（Salsa20/RSA-OAEP 与 PyCryptodome 交叉校验；150 文件 2.13s 全量 SHA-256 一致）。",
-  "published_at": "2026-12-17T12:03:26Z",
+  "notes": "勒索防护增强：受控文件夹访问状态/一键开启、保险箱增量备份与备份点回滚（支持自动定时）、超级敏感模式应急隔离先挂起触发进程；能力边界写入勒索解密页说明。\n不装内核驱动、不做实时拦截与毫秒级回滚；防加密主力仍是 Windows 受控文件夹访问 + 定期备份 + 杀毒软件。",
+  "published_at": "2026-12-17T16:00:14Z",
   "schema": 1,
-  "sig_v2": "kImdqgl35UkNz+X+KDJExbwHCC/pK7zKE821q9IdTtUyxvnaPQdLXQnfSxPKlWT5ULybHs0747u8TTMf4zJVCg==",
-  "tag": "v2026.12.17.3",
-  "version": "2026.12.17.3"
+  "sig_v2": "5Tz5P9sEoxBrjY+dzN1ZlFdCJ1rMRcbmSWTU0A9lkEvRwQf2IAKpDwD/XYbnAERF46oqHu299trfYBicFBhdCw==",
+  "tag": "v2026.12.17.4",
+  "version": "2026.12.17.4"
 }

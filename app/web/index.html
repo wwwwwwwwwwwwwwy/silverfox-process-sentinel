@@ -286,6 +286,51 @@
     </div>
     <div id="ransomResult"></div>
 
+    <!-- 勒索防护（借力 Windows + 备份回滚） -->
+    <div class="guard-wrap">
+      <div class="ransom-cat-head">
+        <h2 class="sec"><span>勒索防护（本机）</span> <span>不装驱动 · 借力 Windows 自带能力 + 备份回滚</span></h2>
+      </div>
+      <div class="guard-grid">
+        <div class="guard-card">
+          <div class="guard-card-head"><b>受控文件夹访问</b><span class="ransom-tag dim" id="cfaState">读取中…</span></div>
+          <div class="guard-desc">Windows Defender 自带功能：开启后，未受信任的程序无法修改文档、图片等受保护文件夹里的文件，相当于系统级防勒索写入。<b>不是</b>本工具自己写的驱动。</div>
+          <div class="guard-meta" id="cfaMsg"></div>
+          <div class="guard-acts">
+            <button class="btn mini" id="btnCfaRefresh" type="button">重新检查</button>
+            <button class="btn mini primary" id="btnCfaEnable" type="button">开启受控文件夹访问</button>
+          </div>
+        </div>
+        <div class="guard-card guard-card-wide">
+          <div class="guard-card-head"><b>受保护目录保险箱</b><span class="ransom-tag dim">备份点回滚</span></div>
+          <div class="guard-desc">把重要文件夹按时间点增量备份到保险箱（没改过的文件用硬链接复用，省空间）；被加密后可把某个快照恢复到<b>新文件夹</b>。这是备份恢复：最后一次备份之后的改动找不回；保险箱建议放移动硬盘或网盘同步目录，不要放在被备份的文件夹里面。</div>
+          <div class="guard-row">
+            <input type="text" id="vaultSource" autocomplete="off" spellcheck="false" placeholder="要保护的文件夹，例如 D:\照片">
+            <input type="text" id="vaultPath" autocomplete="off" spellcheck="false" placeholder="保险箱位置（可留空，默认程序数据目录\vault）">
+            <button class="btn primary" id="btnVaultBackup" type="button">立即备份</button>
+          </div>
+          <div class="guard-row guard-row-slim">
+            <span class="guard-inline">自动备份：</span>
+            <select id="vaultAutoHours" class="set-time" aria-label="自动备份间隔">
+              <option value="0">关闭</option>
+              <option value="1">每 1 小时</option>
+              <option value="6">每 6 小时</option>
+              <option value="24">每天</option>
+            </select>
+            <button class="btn mini" id="btnVaultAutoSave" type="button">保存自动备份设置</button>
+            <button class="btn mini" id="btnVaultRefresh" type="button">刷新快照</button>
+          </div>
+          <div id="guardJobStatus" class="guard-status"></div>
+          <div id="vaultSnapshots" class="guard-snaps"></div>
+        </div>
+        <div class="guard-card">
+          <div class="guard-card-head"><b>紧急挂起 &amp; Defender 联动</b><span class="ransom-tag dim">借助系统</span></div>
+          <div class="guard-desc">超级敏感模式触发应急隔离时，会先用 NtSuspendProcess <b>冻结</b>触发进程（不杀，恢复网络时一并恢复运行），减少它继续搞破坏。进程详情抽屉里的「Defender 扫描」可把可疑进程一键送 Microsoft Defender 本地查杀。</div>
+          <div class="guard-meta">说明：紧急挂起属于用户态冻结，不能阻止已经开始的文件写入；已写入/已加密的文件只能靠解密或上面的保险箱备份恢复。</div>
+        </div>
+      </div>
+    </div>
+
     <div class="ransom-cat">
       <div class="ransom-cat-head">
         <h2 class="sec"><span>免费解密器目录</span> <span id="ransomCatMeta"></span></h2>
@@ -294,6 +339,12 @@
       <div class="ransom-cat-list" id="ransomCatList"></div>
     </div>
 
+    <div class="ransom-boundary">
+      <b>能力边界（实话实说）</b>
+      <p><b>不做：</b>内核驱动级实时拦截、写入前拦截 + 卡巴斯基那种毫秒级回滚（System Watcher 式回滚）。那需要自研 Windows 文件系统微过滤驱动、通过微软签名并长期处理蓝屏和兼容性问题，个人工具做不了，也不该硬做。</p>
+      <p><b>本工具实际能做的：</b>① 只读行为监控 + 大白话证据链；② 超级敏感模式下检测到公网异常流量自动应急隔离（先挂起触发进程，再断网/断蓝牙/开防火墙/恢复 Defender 全部防护并清空白名单；恢复网络时一并恢复被挂起的进程）；③ 勒索家族识别、No More Ransom 官方工具目录、STOP/Djvu 离线密钥变体一键批量解密；④ 借力 Windows 自带「受控文件夹访问」阻止未知程序改受保护文件夹（上方可一键开启）；⑤ 保险箱：手动/定时增量备份，可回滚到某个备份时间点（备份恢复，不是实时回滚）；⑥ 可疑进程一键送 Defender 扫描。</p>
+      <p><b>所以：</b>防加密的主力是 Windows 受控文件夹访问 / 定期备份 / 杀毒软件（Defender、360、卡巴斯基等）；本工具负责把能借的力借起来、把能恢复的恢复掉、把过程用大白话讲清楚。</p>
+    </div>
     <div class="ransom-note">
       <b>说明</b>：目录抓取自 No More Ransom 官方页面（2026-12-16），收录 <span id="ransomNoteMeta">—</span>；
       识别只依据扩展名、勒索信文件名和正文关键词做本地粗匹配，可能误判或漏判，结果仅供排查参考，不代表一定能解密。

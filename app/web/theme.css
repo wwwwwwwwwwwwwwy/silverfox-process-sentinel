@@ -1132,6 +1132,59 @@ html[data-theme="dark"] .toast.warn{ border-left-color: var(--high) !important; 
 .ransom-dec-cur{ margin-top: 4px; font-family: var(--mono); font-size: 11px; color: var(--ui-dim); word-break: break-all; }
 .ransom-dec-acts{ margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
 .ransom-dec-acts .btn{ text-decoration: none; }
+/* 勒索防护（借力 Windows 受控文件夹访问 + 保险箱回滚） */
+.guard-wrap{ margin-top: 18px; }
+.guard-grid{ display: grid; grid-template-columns: 1fr 1.5fr 1fr; gap: 10px; align-items: start; }
+.guard-card{ padding: 12px 14px; background: var(--ui-sub); border-radius: 10px; min-width: 0; }
+.guard-card-head{ display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 6px; }
+.guard-card-head b{ font-size: 13px; font-weight: 650; color: var(--ui-text); }
+.guard-desc{ font-size: 11.5px; line-height: 1.7; color: var(--ui-dim); }
+.guard-desc b{ color: var(--ui-text-2); }
+.guard-meta{ margin-top: 6px; font-size: 11.5px; line-height: 1.65; color: var(--ui-muted); word-break: break-word; }
+.guard-acts, .guard-job-acts{ display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.guard-row{ display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+.guard-row input[type=text]{
+  flex: 1; min-width: 180px; height: 32px; padding: 0 10px;
+  background: var(--ui-card); border: 1px solid transparent; border-radius: 8px;
+  color: var(--ui-text); font: 400 12.5px/1.2 var(--font); outline: none;
+}
+.guard-row input[type=text]:focus{
+  background: var(--ui-card); border-color: var(--ui-accent); box-shadow: 0 0 0 3px var(--ui-accent-soft);
+}
+.guard-row-slim{ margin-top: 6px; font-size: 11.5px; color: var(--ui-dim); }
+.guard-inline{ font-size: 11.5px; color: var(--ui-dim); }
+.guard-row select.set-time{
+  height: 30px; padding: 0 6px; background: var(--ui-card);
+  border: 1px solid var(--ui-line-strong); border-radius: 8px; color: var(--ui-text); font-size: 12px;
+}
+.guard-status{ margin-top: 8px; }
+.guard-job-line{ display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 11.5px; color: var(--ui-muted); align-items: baseline; }
+.guard-job-line b{ color: var(--ui-text-2); }
+.guard-job-meta{ margin-top: 4px; font-size: 11.5px; line-height: 1.6; color: var(--ui-dim); word-break: break-all; }
+.guard-snaps{ margin-top: 8px; border-top: 1px solid var(--ui-line-soft); }
+.guard-snaps-empty{ padding: 10px 2px; font-size: 11.5px; color: var(--ui-dim); }
+.guard-snap-row{ display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 7px 2px; border-bottom: 1px solid var(--ui-line-soft); }
+.guard-snap-row:last-child{ border-bottom: none; }
+.guard-snap-main{ flex: 1; min-width: 160px; display: flex; flex-direction: column; gap: 1px; }
+.guard-snap-main b{ font-size: 12px; font-weight: 600; color: var(--ui-text); }
+.guard-snap-main span{ font-size: 11px; color: var(--ui-dim); word-break: break-all; }
+.guard-snap-meta{ font-size: 11px; color: var(--ui-muted); white-space: nowrap; }
+.guard-snap-acts{ display: flex; gap: 6px; }
+.ransom-boundary{
+  margin-top: 14px; padding: 11px 14px; background: var(--ui-sub);
+  border-radius: 8px; font-size: 11.5px; line-height: 1.75; color: var(--ui-muted);
+}
+.ransom-boundary b{ color: var(--ui-text-2); }
+.ransom-boundary p{ margin: 5px 0 0; }
+.ransom-boundary p b{ color: var(--ui-text); }
+@media (max-width: 1100px){
+  .guard-grid{ grid-template-columns: 1fr 1fr; }
+  .guard-card-wide{ grid-column: 1 / -1; }
+}
+@media (max-width: 700px){
+  .guard-grid{ grid-template-columns: 1fr; }
+  .guard-card-wide{ grid-column: auto; }
+}
 @media (max-width: 700px){
   .ransom-drop{ flex-wrap: wrap; }
   .ransom-drop .btn{ width: 100%; justify-content: center; }

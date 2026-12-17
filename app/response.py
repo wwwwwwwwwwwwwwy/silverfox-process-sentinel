@@ -36,6 +36,7 @@ import time
 import traceback
 
 import auditlog
+import guard
 import paths
 import winapi
 
@@ -453,6 +454,10 @@ def auto_respond(trigger: dict | None = None) -> dict:
         dry = _dry_run()
         trigger = trigger or {}
         now = time.time()
+        try:
+            _spid = int(trigger.get("pid") or 0)
+        except Exception:
+            _spid = 0
         st = {
             "active": True,
             "started_at": now,
@@ -465,6 +470,8 @@ def auto_respond(trigger: dict | None = None) -> dict:
                 "firewall": {"ok": False, "profiles": [], "rules": [], "errors": []},
                 "defender": {"ok": False, "scan_started": False, "ui_opened": False},
                 "whitelists": {"ok": False, "known_removed": 0, "dev_removed": 0},
+                "suspended": {"pid": _spid, "ok": False, "planned": bool(_spid > 4),
+                              "error": "", "resumed": None, "resume_msg": ""},
             },
             "log": [],
             "last_error": "",
@@ -474,6 +481,18 @@ def auto_respond(trigger: dict | None = None) -> dict:
             ",".join(trigger.get("rules") or [])))
         with _LOCK:
             _save_state(st)
+
+        # 0) 紧急挂起触发进程（冻结，不杀；恢复网络时一并恢复运行）——在断网/计划之前尽快执行
+        if not dry and _spid > 4:
+            ok_su, msg_su = guard.suspend_pid(_spid)
+
+            def _susp(s):
+                act = s["actions"]
+                act["suspended"] = {"pid": _spid, "ok": bool(ok_su), "planned": True,
+                                    "error": "" if ok_su else str(msg_su)[:160],
+                                    "resumed": None, "resume_msg": ""}
+                _log(s, "紧急挂起触发进程 PID %d：%s" % (_spid, msg_su))
+            _mutate(_susp)
 
         # 1) 只读计划：先拿到要断开的网卡/蓝牙/防火墙配置，落盘后再动它们
         plan = {} if dry else _plan()
@@ -507,6 +526,7 @@ def auto_respond(trigger: dict | None = None) -> dict:
 
             def _dry(s):
                 act = s["actions"]
+                act["suspended"].update({"ok": True, "planned": bool(_spid > 4), "dry_run": True})
                 act["adapters"].update({"ok": True, "disabled": adapters, "dry_run": True})
                 act["bluetooth"].update({"ok": True, "disabled": bts, "dry_run": True})
                 act["firewall"].update({"ok": True, "profiles": fw_profiles,
@@ -695,12 +715,27 @@ def restore() -> dict:
             if r is None:
                 return {"ok": False, "msg": "恢复脚本执行失败或超时"}
 
+        susp = act.get("suspended") or {}
+        try:
+            _spid = int(susp.get("pid") or 0)
+        except Exception:
+            _spid = 0
+        resume_ok = None
+        resume_msg = ""
+        if (not _dry_run()) and susp.get("ok") and _spid > 4:
+            resume_ok, resume_msg = guard.resume_pid(_spid)
+
         def _done(s):
             s["active"] = False
             s["restored_at"] = time.time()
             s["restore_result"] = r
             _log(s, "已恢复：蓝牙 %d、网卡 %d、移除防火墙规则 %d（防火墙保持开启）" % (
                 len(bts), len(adapters), len(rules)))
+            if resume_ok is not None:
+                su = s["actions"].setdefault("suspended", {})
+                su["resumed"] = bool(resume_ok)
+                su["resume_msg"] = str(resume_msg)[:160]
+                _log(s, "已恢复被挂起的进程 PID %d：%s" % (_spid, resume_msg))
         _mutate(_done)
         bad = []
         for sec in ("bluetooth", "adapters", "rules"):
