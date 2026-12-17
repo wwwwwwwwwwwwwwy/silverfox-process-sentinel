@@ -16,6 +16,11 @@
       "size": 19679
     },
     {
+      "path": "app/defguard.py",
+      "sha256": "fa6497b92b0f86feaad098707c6b3e3151b53222d803ec1c29d1f6fa6e3f983f",
+      "size": 22742
+    },
+    {
       "path": "app/devtrust.py",
       "sha256": "aadcef1766123d56474f259fdcb107b60e600cf3aa653f2000252c81d3d9a7e3",
       "size": 6099
@@ -67,8 +72,8 @@
     },
     {
       "path": "app/main.py",
-      "sha256": "b9f54888c36c0a242ff669e189ae730f1cbafb21b52b36949392e0701940a1de",
-      "size": 18947
+      "sha256": "0cbe167288fdaac063ebd5aaebde25923b3065cc9f0c45e000bf8e59467b94a2",
+      "size": 19208
     },
     {
       "path": "app/memscan.py",
@@ -132,8 +137,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "b4ef0747de50fccca9003357c4fd07acc434897870393ca0d333bf5333db450d",
-      "size": 204668
+      "sha256": "daf63aaef3aee2b27a2143b04aa22917335fa9aedf6c96761112f47ba8bc4362",
+      "size": 221704
     },
     {
       "path": "app/settings.py",
@@ -162,7 +167,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "a88a6374ffe4c47de6ddb7ee57fcd49ac8e25ff4fb93aa5337ea2d5797cea4ee",
+      "sha256": "56fe01c79dca106ce6ad8a52b3aca46f90e3f2c380df6b642070dc28c656926d",
       "size": 2415
     },
     {
@@ -207,13 +212,13 @@
     },
     {
       "path": "app/web/features.js",
-      "sha256": "ae4c01e91934da4b6806be2787e54d454f5e25ef654c37fcb0f85f4e1d609900",
-      "size": 62954
+      "sha256": "fe0e0cd5cf9ceb82bb4aea1a0650ed9f75613bcbb6005cb5b5a4f7fe9ff7ba1d",
+      "size": 65070
     },
     {
       "path": "app/web/index.html",
-      "sha256": "70c0f514620213a22a8f782705d8dc86f42415a7e4abcb5703955f5ada1c2fb9",
-      "size": 32085
+      "sha256": "f587d28dc5c9e2876bddb363a9ca33ded3880c24239a5c5e7d2692fa261f1e95",
+      "size": 32381
     },
     {
       "path": "app/web/style.css",
@@ -247,8 +252,8 @@
     },
     {
       "path": "watchdog.py",
-      "sha256": "6be5c9b5a5d62dc08837dc2015d4ac8e9351f2d95ebb04bf783a6eb1f079d8ae",
-      "size": 15175
+      "sha256": "f5c3d12fc78752fd3fad7afa285bfe940e3d7243741244e23ee25d3f1c9f95af",
+      "size": 15590
     },
     {
       "path": "启动银狐监视器.vbs",
@@ -258,10 +263,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "程序被删/被改到打不开的自恢复 + 快捷方式兜底 + 防删加固：数据目录常备 recovery 恢复副本，桌面/开机自启快捷方式指向恢复引导（recovery\\launcher.pyw），主目录被删坏自动还原后再启动；看门狗每约 4 秒体检互修，快捷方式失效自动重建；主程序与看门狗对关键文件持只读锁并收紧安装目录 ACL（普通用户只读执行）；更新/修复时短暂解锁并在结束后恢复。",
-  "published_at": "2026-12-17T17:25:50Z",
+  "notes": "Microsoft Defender 守护：独立保护进程 + 主程序守护线程，每 1~20 秒检查并强制开启 WinDefend 等服务、清除禁用策略、恢复实时保护/行为监控/IOAV；定期快速扫描被终止会自动重启；看门狗与守护进程互保，防护被关闭自动写时间线告警。",
+  "published_at": "2026-12-17T17:43:16Z",
   "schema": 1,
-  "sig_v2": "ktbNT22ltsC2c0lQQTsln1hnyzIyVHEXeCY6INRpTy8HDxMlzGGDks/2RcNkuo1J3vwK2pjiOW2AVimlzxq8DQ==",
-  "tag": "v2026.12.18.2",
-  "version": "2026.12.18.2"
+  "sig_v2": "fK7PTG3UHKlvGYSEaXV2gViy+l93ENymh7dC3GyT47Bo6kMA2aYy56w+/auDjy8jyvXmLzSlzCbnPhXx5LnuAA==",
+  "tag": "v2026.12.18.3",
+  "version": "2026.12.18.3"
 }

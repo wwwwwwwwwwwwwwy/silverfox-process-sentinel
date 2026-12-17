@@ -332,6 +332,7 @@ def main():
         pass
     log("看门狗启动 (pid=%d)" % os.getpid())
     _rec = None
+    _dg = None
     try:
         if APP_DIR not in sys.path:
             sys.path.insert(0, APP_DIR)
@@ -340,6 +341,13 @@ def main():
         _rec.startup_selfheal(BASE)
     except Exception as _e:
         log("恢复/自愈初始化异常：%r" % (_e,))
+    try:
+        if APP_DIR not in sys.path:
+            sys.path.insert(0, APP_DIR)
+        import defguard as _dg
+        _dg.ensure_agent_running()
+    except Exception as _e:
+        log("Defender 守护进程启动异常：%r" % (_e,))
     restarts: list[float] = []
     was_down = False
     run_now = "--run" in sys.argv
@@ -363,6 +371,11 @@ def main():
             if _rec is not None:
                 try:
                     _rec.health_tick()
+                except Exception:
+                    pass
+            if _dg is not None:
+                try:
+                    _dg.ensure_agent_running()
                 except Exception:
                     pass
             pend = _sd_pending()

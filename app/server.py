@@ -31,6 +31,7 @@ import psutil
 import auditlog
 import autostart
 import collector
+import defguard
 import devtrust
 import etw
 import fastwatch
@@ -246,6 +247,23 @@ class Monitor:
         self._sd_lock = threading.RLock()
         self._sd_cooldown_until = 0.0
 
+        # ---- Microsoft Defender 守护（强制开启 + 扫描看护 + 独立保护进程状态）----
+        self.defguard_state = {
+            "admin": False, "ok": False, "checked_at": 0.0, "status": "未检查",
+            "service": False, "antivirus": False, "realtime": False,
+            "behavior": False, "ioav": False, "tamper": False, "sig": "",
+            "exclusions": 0, "enforced": 0, "last_enforce": 0.0, "last_error": "",
+            "scan": {"state": "idle"}, "agent": {},
+        }
+        self._defguard_lock = threading.RLock()
+        self._defguard_last_query = 0.0
+        self._defguard_alerted = False
+        self._defguard_scan_proc = None
+        self._defguard_scan_loaded = False
+        self._defguard_scan_meta = {"last_finish": 0.0, "last_result": "", "attempts": 0,
+                                    "pid": 0, "started": 0.0}
+        self._defguard_started_at = time.time()
+
         # 恢复上次已校验过的签名结果（按 mtime+size 校验，文件变了自动失效）
         try:
             self._load_sig_cache()
@@ -268,6 +286,7 @@ class Monitor:
         threading.Thread(target=self._loop, daemon=True, name="scan-loop").start()
         threading.Thread(target=self._sig_worker, daemon=True, name="sig-worker").start()
         threading.Thread(target=self._selfdefense_loop, daemon=True, name="selfdefense").start()
+        threading.Thread(target=self._defguard_loop, daemon=True, name="defguard").start()
         # H-03：200ms 快速观察短命进程，补主循环 1 秒采样的空档。
         try:
             self.fast_watcher = fastwatch.FastWatcher(self._fast_finding,
@@ -645,6 +664,307 @@ class Monitor:
                 p.terminate()
             except Exception:
                 pass
+
+    # ------------------------------------------------------------ Microsoft Defender 守护
+    def _defguard_file(self) -> str:
+        return os.path.join(WORKSPACE, "defguard_state.json")
+
+    def _defguard_load(self):
+        if self._defguard_scan_loaded:
+            return
+        self._defguard_scan_loaded = True
+        d = selfdefense._read_json(self._defguard_file(), {})
+        if isinstance(d, dict):
+            self._defguard_scan_meta["last_finish"] = float(d.get("last_finish") or 0.0)
+            self._defguard_scan_meta["last_result"] = str(d.get("last_result") or "")
+            self.defguard_state["enforced"] = int(d.get("enforced") or 0)
+            self.defguard_state["last_enforce"] = float(d.get("last_enforce") or 0.0)
+
+    def _defguard_save(self):
+        try:
+            payload = {
+                "last_finish": float(self._defguard_scan_meta.get("last_finish") or 0.0),
+                "last_result": str(self._defguard_scan_meta.get("last_result") or ""),
+                "enforced": int(self.defguard_state.get("enforced") or 0),
+                "last_enforce": float(self.defguard_state.get("last_enforce") or 0.0),
+            }
+            tmp = self._defguard_file() + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(payload, f, ensure_ascii=False, indent=1)
+            os.replace(tmp, self._defguard_file())
+        except Exception:
+            pass
+
+    def _defguard_alert(self, level: str, name: str, evidence: str, advice: str):
+        try:
+            alert = {
+                "time": time.strftime("%H:%M:%S"), "ts": time.time(),
+                "level": level, "score": 90 if level in ("critical", "high") else 0,
+                "name": name, "pid": 0, "ppid": 0, "parent": "", "self_pid": os.getpid(), "exe": "",
+                "response": True, "defguard": True,
+                "rules": [{"id": "DFG", "title": name, "severity": level,
+                           "evidence": str(evidence)[:1200], "advice": advice}],
+                "text": "[Defender 守护] " + str(evidence)[:240],
+            }
+            with self.lock:
+                self.alerts.insert(0, alert)
+                del self.alerts[200:]
+        except Exception:
+            pass
+
+    def _defguard_alert_once(self, key: str, level: str, name: str, evidence: str, advice: str, cooldown: float = 300.0):
+        """同类守护告警节流，避免刷屏掩盖别的告警。"""
+        now = time.time()
+        seen = getattr(self, "_defguard_seen", None)
+        if seen is None:
+            seen = {}
+            self._defguard_seen = seen
+        if now - float(seen.get(key) or 0.0) < cooldown:
+            return
+        seen[key] = now
+        self._defguard_alert(level, name, evidence, advice)
+
+    def _defguard_loop(self):
+        try:
+            self._defguard_load()
+        except Exception:
+            pass
+        while self.running:
+            try:
+                self._defguard_tick()
+            except Exception:
+                traceback.print_exc()
+            time.sleep(2.0)
+
+    def _defguard_tick(self):
+        now = time.time()
+        admin = winapi.is_admin()
+        try:
+            ag = defguard.read_agent()
+        except Exception:
+            ag = None
+        with self._defguard_lock:
+            self.defguard_state["agent"] = ag or {}
+        if not admin:
+            with self._defguard_lock:
+                self.defguard_state.update({"admin": False, "ok": False, "checked_at": now,
+                                            "status": "需管理员权限（当前无法强制开启 Microsoft Defender）"})
+            return
+        with self._defguard_lock:
+            self.defguard_state["admin"] = True
+        if now - self._defguard_last_query >= 20.0:
+            self._defguard_last_query = now
+            st = defguard.ps_query()
+            self._defguard_apply_status(st, now)
+        self._defguard_scan_tick(now)
+
+    def _defguard_apply_status(self, st, now: float, manual: bool = False):
+        if not isinstance(st, dict):
+            with self._defguard_lock:
+                self.defguard_state.update({"checked_at": now, "ok": False,
+                                            "last_error": "查询 Microsoft Defender 状态失败（PowerShell 无输出或超时）",
+                                            "status": "查询失败"})
+            return
+        service = bool(st.get("service"))
+        antivirus = bool(st.get("antivirus"))
+        realtime = bool(st.get("realtime"))
+        behavior = bool(st.get("behavior"))
+        ioav = bool(st.get("ioav"))
+        ok = bool(st.get("ok")) and service and antivirus and realtime and behavior and ioav
+        with self._defguard_lock:
+            self.defguard_state.update({
+                "checked_at": now, "service": service, "antivirus": antivirus, "realtime": realtime,
+                "behavior": behavior, "ioav": ioav, "tamper": bool(st.get("tamper")),
+                "sig": str(st.get("sig") or ""), "exclusions": int(st.get("exclusions") or 0),
+                "services": st.get("services") or [], "last_error": str(st.get("error") or ""),
+            })
+        if ok and not manual:
+            with self._defguard_lock:
+                self.defguard_state["ok"] = True
+                self.defguard_state["status"] = "防护正常（实时保护/行为监控/IOAV 已开启）"
+            if self._defguard_alerted:
+                self._defguard_alerted = False
+            return
+        # 被关闭/降级/手动要求强制开启 → 执行强制开启脚本
+        res = defguard.ps_enforce()
+        now2 = time.time()
+        en_ok = bool(isinstance(res, dict) and res.get("ok"))
+        with self._defguard_lock:
+            self.defguard_state["enforced"] = int(self.defguard_state.get("enforced") or 0) + 1
+            self.defguard_state["last_enforce"] = now2
+            self.defguard_state["checked_at"] = now2
+            if isinstance(res, dict):
+                self.defguard_state.update({
+                    "ok": en_ok, "service": bool(res.get("service")), "antivirus": bool(res.get("antivirus")),
+                    "realtime": bool(res.get("realtime")), "behavior": bool(res.get("behavior")),
+                    "ioav": bool(res.get("ioav")), "tamper": bool(res.get("tamper")),
+                    "last_error": str(res.get("error") or ""),
+                    "last_enforce_result": {
+                        "ok": en_ok, "policy_removed": res.get("policy_removed") or [],
+                        "services": res.get("services") or [], "prefs": res.get("prefs") or [],
+                        "errors": res.get("errors") or [],
+                    },
+                })
+            self.defguard_state["status"] = ("已强制开启并恢复" if en_ok else "强制恢复失败") + (
+                "（原状态：防护被关闭）" if not ok else "（手动立即强制开启）")
+        self._defguard_save()
+        evidence = "检测到 Microsoft Defender 防护被关闭/降级，已执行强制开启：服务=%s 实时保护=%s 防病毒=%s；退出状态：%s" % (
+            self.defguard_state.get("service"), self.defguard_state.get("realtime"),
+            self.defguard_state.get("antivirus"), "成功" if en_ok else (self.defguard_state.get("last_error") or "失败"))
+        if not ok and not self._defguard_alerted:
+            self._defguard_alerted = True
+            self._defguard_alert("high", "Microsoft Defender 守护：防护被关闭，已强制恢复" if en_ok
+                                 else "Microsoft Defender 守护：防护被关闭，强制恢复失败", evidence,
+                                 "守护线程每 20 秒复查；抢修失败可能被篡改防护/第三方安全软件阻止，"
+                                 "请打开 Windows 安全中心手动确认。")
+        elif manual:
+            self._defguard_alert("info" if en_ok else "high",
+                                 "已手动强制开启 Microsoft Defender" if en_ok else "手动强制开启 Microsoft Defender 失败",
+                                 evidence, "可在 Windows 安全中心查看当前防护状态。")
+        try:
+            auditlog.write("defguard", "high" if not en_ok or not ok else "info",
+                           "Microsoft Defender 守护", evidence[:300])
+        except Exception:
+            pass
+
+    def _defguard_start_scan(self, exe: str, now: float):
+        try:
+            p = subprocess.Popen([exe, "-Scan", "-ScanType", "1"], creationflags=CREATE_NO_WINDOW,
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL)
+            try:
+                winapi._own_child_register(p.pid)
+            except Exception:
+                pass
+            self._defguard_scan_proc = p
+            meta = self._defguard_scan_meta
+            meta["pid"] = p.pid
+            meta["started"] = now
+            with self._defguard_lock:
+                self.defguard_state["scan"] = {
+                    "state": "running", "pid": p.pid, "started": now,
+                    "attempts": int(meta.get("attempts") or 0),
+                    "last_finish": float(meta.get("last_finish") or 0.0),
+                    "last_result": str(meta.get("last_result") or ""),
+                }
+            try:
+                auditlog.write("defguard", "info", "Microsoft Defender 定期快速扫描已启动",
+                               "MpCmdRun.exe -Scan -ScanType 1（守护线程看护，被终止会自动重启）")
+            except Exception:
+                pass
+        except Exception as e:
+            meta = self._defguard_scan_meta
+            meta["last_finish"] = now
+            meta["last_result"] = "启动失败：%s" % str(e)[:120]
+            self._defguard_save()
+            with self._defguard_lock:
+                self.defguard_state["scan"] = {"state": "failed", "last_result": meta["last_result"],
+                                               "last_finish": now}
+            self._defguard_alert_once("scan_start_fail", "medium", "Microsoft Defender 扫描启动失败",
+                                      meta["last_result"], "可能是 Defender 未就绪或被禁用；守护线程会继续尝试恢复。")
+
+    def _defguard_scan_tick(self, now: float):
+        proc = self._defguard_scan_proc
+        meta = self._defguard_scan_meta
+        if proc is not None:
+            rc = proc.poll()
+            if rc is None:
+                with self._defguard_lock:
+                    self.defguard_state["scan"] = {
+                        "state": "running", "pid": proc.pid, "started": meta.get("started", 0.0),
+                        "attempts": int(meta.get("attempts") or 0),
+                        "last_finish": float(meta.get("last_finish") or 0.0),
+                        "last_result": str(meta.get("last_result") or ""),
+                    }
+                return
+            self._defguard_scan_proc = None
+            if rc in (0, 2):
+                meta["last_finish"] = now
+                meta["last_result"] = "完成（发现威胁，见 Windows 安全中心记录）" if rc == 2 else "完成（未发现威胁）"
+                meta["attempts"] = 0
+                self._defguard_save()
+                with self._defguard_lock:
+                    self.defguard_state["scan"] = {
+                        "state": "done", "pid": 0, "last_finish": now, "attempts": 0,
+                        "last_result": meta["last_result"],
+                    }
+                if rc == 2:
+                    self._defguard_alert_once("scan_threat", "high", "Microsoft Defender 快速扫描发现威胁",
+                                              meta["last_result"], "请打开 Windows 安全中心查看并处理威胁。")
+                try:
+                    auditlog.write("defguard", "high" if rc == 2 else "info",
+                                   "Microsoft Defender 定期快速扫描", meta["last_result"])
+                except Exception:
+                    pass
+                return
+            # 被杀 / 异常退出：自动重试
+            meta["attempts"] = int(meta.get("attempts") or 0) + 1
+            if meta["attempts"] <= defguard.SCAN_RETRY_MAX:
+                self._defguard_alert_once(
+                    "scan_retry", "high", "Microsoft Defender 扫描被中断，已自动重启",
+                    "MpCmdRun 退出码 %s（疑似被终止/异常退出），第 %d 次自动重试" % (rc, meta["attempts"]),
+                    "守护线程会重新拉起快速扫描；若屡次被终止，说明有进程在针对安全扫描。")
+                try:
+                    auditlog.write("defguard", "high", "Defender 扫描被中断，自动重启",
+                                   "退出码 %s，第 %d 次" % (rc, meta["attempts"]))
+                except Exception:
+                    pass
+                exe = defguard.find_scan_exe()
+                if exe:
+                    self._defguard_start_scan(exe, now)
+                return
+            meta["last_finish"] = now
+            meta["last_result"] = "多次被中断（退出码 %s），已暂停本轮自动重试" % rc
+            self._defguard_save()
+            with self._defguard_lock:
+                self.defguard_state["scan"] = {"state": "failed", "last_result": meta["last_result"],
+                                               "last_finish": now, "attempts": meta["attempts"]}
+            return
+        # 没在扫描：按计划启动
+        if not self.defguard_state.get("ok"):
+            with self._defguard_lock:
+                self.defguard_state["scan"] = {"state": "waiting", "last_finish": float(meta.get("last_finish") or 0.0),
+                                               "last_result": str(meta.get("last_result") or "")}
+            return
+        exe = defguard.find_scan_exe()
+        last_finish = float(meta.get("last_finish") or 0.0)
+        due = (self._defguard_started_at + defguard.SCAN_FIRST_DELAY) if last_finish <= 0 \
+            else (last_finish + defguard.SCAN_INTERVAL)
+        if exe and now >= due:
+            self._defguard_start_scan(exe, now)
+        else:
+            with self._defguard_lock:
+                self.defguard_state["scan"] = {
+                    "state": "idle" if exe else "no-scanner", "next_due": due,
+                    "last_finish": last_finish, "last_result": str(meta.get("last_result") or ""),
+                    "attempts": int(meta.get("attempts") or 0),
+                }
+
+    def defguard_enforce_now(self) -> dict:
+        if not winapi.is_admin():
+            return {"ok": False, "msg": "需要管理员权限才能强制开启 Microsoft Defender"}
+        self._defguard_last_query = time.time()
+        st = defguard.ps_query()
+        if not isinstance(st, dict):
+            st = {"ok": False, "error": "查询 Defender 状态无输出，直接执行强制开启脚本"}
+        self._defguard_apply_status(st, time.time(), manual=True)
+        ok = bool(self.defguard_state.get("ok"))
+        return {
+            "ok": ok,
+            "msg": "已强制开启并恢复 Microsoft Defender 防护" if ok else
+                   ("强制开启失败：" + (self.defguard_state.get("last_error") or "见状态")),
+            "status": self.defguard_status(),
+        }
+
+    def defguard_status(self) -> dict:
+        with self._defguard_lock:
+            d = dict(self.defguard_state)
+        try:
+            d["agent"] = defguard.read_agent() or d.get("agent") or {}
+            d["agent_alive"] = defguard.agent_alive()
+        except Exception:
+            pass
+        return d
 
     def _restore_alerts_from_log(self):
         """把安全类历史事件还原成时间线条目（只还原"重要且低频"的那几类）。
@@ -1164,6 +1484,7 @@ class Monitor:
                 "facts": len(self.mem_facts),
                 "image_facts": len(self.image_facts),
             },
+            "defguard": self.defguard_status(),
         }
 
     # ------------------------------------------------------------ 受监控文件
@@ -2614,6 +2935,8 @@ class Handler(BaseHTTPRequestHandler):
                         "pending": selfdefense.get_pending(),
                         "done_count": len(getattr(m, "_sd_done", {}) or {}),
                         "prompt_running": bool(getattr(m, "_sd_prompt_proc", None) is not None)})
+        elif p == "/api/defguard/status":
+            self._json({"ok": True, "status": m.defguard_status()})
         elif p == "/api/history":
             self._json(history.summary())
         elif p == "/api/export":
@@ -2775,6 +3098,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": True, "config": guard.set_config(patch)})
         elif p == "/api/selfdefense/decision":
             r = m.selfdefense_decision(str(body.get("ticket") or ""), str(body.get("action") or ""))
+            self._json(r)
+        elif p == "/api/defguard/enforce":
+            r = m.defguard_enforce_now()
             self._json(r)
         elif p == "/api/mute":
             name = str(body.get("name") or "").strip()

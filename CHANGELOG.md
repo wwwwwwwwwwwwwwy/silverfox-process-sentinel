@@ -15,6 +15,25 @@
 
 ---
 
+## v2026.12.18.3（2026-12-18）
+
+### Microsoft Defender 守护：强制开启 + 被关自动拉回 + 扫描看护 + 保护进程互保
+- 新增独立保护进程 `app/defguard.py --run`（看门狗拉起并看护；它也反向看护看门狗）：
+  - 不 spawn 子进程（除补拉看门狗）；用 Win32 SCM API 每约 1.2 秒检查并拉起 WinDefend / WdNisSvc / Sense / SecurityHealthService（被停止/被禁用 → 改自动并 StartService），并检查 MsMpEng 等 Defender 核心进程；
+  - 每约 2 秒清理病毒写入 `HKLM\SOFTWARE\Policies\Microsoft\Windows Defender`（各子键）的禁用策略值（DisableAntiSpyware / DisableRealtimeMonitoring 等）；
+  - 看门狗不在且没有 watchdog.pause → 补拉 `watchdog.py --run`；状态写 `defguard_agent.json`、日志 `defguard.log`；出现 `watchdog.pause` 时正常退出。
+- 主程序内 Defender 守护线程：
+  - 每 20 秒用 `Get-MpComputerStatus` / `Get-MpPreference` 查询（PowerShell 统一走 `winapi.run_ps` 登记自家子进程，不会被自家规则误报）；服务/防病毒/实时保护/行为监控/IOAV 任一被关 → 立即执行强制开启脚本（清禁用策略、拉起服务、`Set-MpPreference` 全部打开）并写高危时间线告警；
+  - 扫描看护：启动后约 45 秒首次、之后每 12 小时启动 `MpCmdRun.exe -Scan -ScanType 1` 快速扫描；进程被终止/异常退出（退出码非 0/2）→ 自动重启（最多 3 次）并告警；退出码 2（发现威胁）写高危告警；绝不主动结束任何微软进程或扫描；
+  - 新接口：`GET /api/defguard/status`、`POST /api/defguard/enforce`；`/api/state.enhanced.defguard` 带守护状态。
+- 界面：设置 → 增强检测新增「Microsoft Defender 守护」行，显示实时保护/行为监控/IOAV/篡改防护、强制恢复次数、扫描状态、独立守护进程是否就绪，带「强制开启 / 立即检查」按钮。
+- 看门狗与主程序启动时确保 Defender 守护进程在跑；守护进程被结束后由看门狗/主程序补拉。
+- 测试：
+  - 单元（伪数据目录，不实际改系统 Defender）：降级状态触发强制开启+高危告警、恢复后不再告警、手动立即强制开启、扫描看护（运行中/被杀自动重启/完成/发现威胁/到期启动/未到期 idle）；
+  - 真实环境只读查询 `Get-MpComputerStatus` 正常解析（本机 Defender 实时保护/行为监控/IOAV/篡改防护均为开，签名 1.467.32.0）；
+  - live 部署后验证：守护进程运行、策略值清理、手动强制开启接口、杀掉守护进程自动补拉（见部署记录）。
+- 版本 v2026.12.18.3；更新清单 52 个文件（新增 app/defguard.py）。
+
 ## v2026.12.18.2（2026-12-18）
 
 ### 程序被删/被改到打不开的自恢复 + 快捷方式失效兜底 + 删不掉加固

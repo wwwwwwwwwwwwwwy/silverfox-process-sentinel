@@ -117,6 +117,30 @@
           '启用内核事件实时采集（短命进程、线程注入、镜像加载）+ 完整内存注入扫描，发现反射加载的内存 PE。';
       }
     }
+    const dg = (typeof STATE !== 'undefined' && STATE && STATE.enhanced && STATE.enhanced.defguard) ? STATE.enhanced.defguard : null;
+    const dgDesc = q('#defguardDesc'), dgBtn = q('#btnDefguardEnforce');
+    if (dgDesc) {
+      if (!dg) {
+        dgDesc.textContent = '等待 Defender 守护状态…';
+      } else if (dg.admin === false) {
+        dgDesc.textContent = '需要管理员权限：当前无法强制开启/守护 Microsoft Defender。' + (dg.status || '');
+      } else {
+        const parts = [];
+        parts.push(dg.ok ? '防护正常' : (dg.status || '状态未知'));
+        if (dg.realtime !== undefined) parts.push('实时保护 ' + (dg.realtime ? '开' : '关'));
+        if (dg.behavior !== undefined) parts.push('行为监控 ' + (dg.behavior ? '开' : '关'));
+        if (dg.ioav !== undefined) parts.push('IOAV ' + (dg.ioav ? '开' : '关'));
+        if (dg.tamper) parts.push('篡改防护开');
+        if (dg.enforced) parts.push('已强制恢复 ' + dg.enforced + ' 次');
+        const scan = dg.scan || {};
+        if (scan.state === 'running') parts.push('快速扫描进行中');
+        else if (scan.last_result) parts.push('上次扫描：' + scan.last_result);
+        const ag = dg.agent || {};
+        if (!ag || !Object.keys(ag).length) parts.push('独立守护进程未就绪');
+        dgDesc.textContent = parts.join(' · ') + '。每 20 秒复查并强制恢复；扫描被终止会自动重启。';
+      }
+    }
+    if (dgBtn) dgBtn.disabled = !!(dg && dg.admin === false);
   }
 
   async function enableEnhanced() {
@@ -1147,6 +1171,18 @@
     if (elv) elv.addEventListener('click', elevate);
     const enhBtn = q('#btnEnhanced');
     if (enhBtn) enhBtn.addEventListener('click', enableEnhanced);
+    const dgBtn = q('#btnDefguardEnforce');
+    if (dgBtn) dgBtn.addEventListener('click', async () => {
+      dgBtn.disabled = true;
+      try {
+        const r = await api('/api/defguard/enforce', {});
+        if (typeof toast === 'function') toast((r && r.msg) || (r && r.ok ? '已强制开启' : '操作失败'), r && r.ok ? 'ok' : 'err');
+        try { if (typeof poll === 'function') poll(); } catch (e) {}
+      } catch (e) {
+        if (typeof toast === 'function') toast('请求失败：' + (e && e.message ? e.message : e), 'err');
+      }
+      dgBtn.disabled = false;
+    });
     const restoreBtn = q('#btnRestoreNet');
     if (restoreBtn) restoreBtn.addEventListener('click', restoreNetwork);
     const pa = q('#pillAdmin');

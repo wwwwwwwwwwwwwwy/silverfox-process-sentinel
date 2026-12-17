@@ -235,6 +235,13 @@ def main():
         recovery.startup_selfheal(os.path.dirname(server.APP_DIR))
     except Exception:
         pass
+    # 拉起/补拉 Microsoft Defender 独立守护进程（与看门狗互保）
+    try:
+        import defguard
+        import winapi as _wa_dg
+        defguard.ensure_agent_running(register_pid=_wa_dg._own_child_register)
+    except Exception:
+        pass
 
     if args.host not in ("127.0.0.1", "localhost"):
         print(f"⚠️  警告：监听地址被改为 {args.host}。这会让局域网内其他机器访问本界面，"
