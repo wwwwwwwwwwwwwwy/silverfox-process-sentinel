@@ -24,6 +24,7 @@ Windows 服务 + 失败恢复，或 PPL/内核驱动（需 EV 签名）。本文
 from __future__ import annotations
 
 import ctypes
+import json
 import os
 import socket
 import subprocess
@@ -31,6 +32,7 @@ import sys
 import time
 
 BASE = os.path.dirname(os.path.abspath(__file__))
+APP_DIR = os.path.join(BASE, "app")
 DATA = (os.environ.get("YINHU_WATCHDOG_DATA")
         or os.path.join(os.environ.get("LOCALAPPDATA") or
                         os.path.join(os.path.expanduser("~"), "AppData", "Local"),
@@ -76,6 +78,32 @@ def log(msg: str):
             f.write(line)
     except Exception:
         pass
+
+
+def _sd_pending():
+    """确认窗口期（待处理的恶意进程确认）→ 返回 pending；否则 None。"""
+    try:
+        if APP_DIR not in sys.path:
+            sys.path.insert(0, APP_DIR)
+        import selfdefense as sd
+        p = sd.get_pending()
+        return p if sd.pending_active(p) else None
+    except Exception:
+        return None
+
+
+def _sd_retaliate(pend):
+    """确认窗口期内监视器被结束：反制本次确认的恶意进程并落盘事件。"""
+    try:
+        if APP_DIR not in sys.path:
+            sys.path.insert(0, APP_DIR)
+        import selfdefense as sd
+        ev = sd.retaliate(pend, by="watchdog", extra_own_pids=[os.getpid()])
+        log("自保护反制：%s" % json.dumps(ev.get("killed") or [], ensure_ascii=False)[:400])
+        return ev
+    except Exception as e:
+        log("自保护反制异常：%r" % (e,))
+        return None
 
 
 def read_port() -> int:
@@ -317,20 +345,28 @@ def main():
         first_check_at = time.time() + 6.0
         log("启动宽限期 6 秒，等待启动器拉起界面")
     down_since = None
+    sd_cooldown_until = 0.0
     try:
         while True:
             if os.path.isfile(PAUSE_FILE):
                 log("收到暂停/退出标记，看门狗退出")
                 break
+            pend = _sd_pending()
+            sd_active = pend is not None
+            if sd_active and time.time() < sd_cooldown_until:
+                # 刚刚反制并重新拉起主进程：给新实例留出启动时间，别重复拉起
+                time.sleep(0.35)
+                continue
+            iv = 0.35 if sd_active else CHECK_INTERVAL
             if time.time() < first_check_at:
-                time.sleep(CHECK_INTERVAL)
+                time.sleep(iv)
                 continue
             port = read_port()
             if http_ok(port):
                 was_down = False
                 down_since = None
                 restarts = [t for t in restarts if time.time() - t < RESTART_WINDOW]
-                time.sleep(CHECK_INTERVAL)
+                time.sleep(iv)
                 continue
             # 端口/HTTP 不通：可能正在启动，也可能半死
             if monitor_process_running():
@@ -343,9 +379,18 @@ def main():
                     start_monitor()
                     down_since = None
                     was_down = True
-                time.sleep(CHECK_INTERVAL)
+                time.sleep(iv)
                 continue
             down_since = None
+            if sd_active:
+                # 确认窗口期内监视器进程消失：立刻反制（结束本次确认的恶意进程）+ 重新拉起
+                log("自保护：确认窗口期内监视器被结束（pending=%s），执行反制并重新拉起" % str(pend.get("ticket")))
+                _sd_retaliate(pend)
+                sd_cooldown_until = time.time() + 6.0
+                restarts = []
+                start_monitor()
+                time.sleep(0.4)
+                continue
             if not was_down:
                 log("检测到监视器不在运行（端口 %s 不通）" % (port or "?"))
                 was_down = True

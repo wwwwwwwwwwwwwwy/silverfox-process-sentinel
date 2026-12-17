@@ -359,6 +359,10 @@ def main():
         print("\n已退出。")
     finally:
         try:
+            monitor.shutdown_selfdefense()
+        except Exception:
+            pass
+        try:
             monitor._stop_etw()
         except Exception:
             pass

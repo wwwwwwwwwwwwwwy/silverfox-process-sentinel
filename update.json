@@ -61,9 +61,14 @@
       "size": 15420
     },
     {
+      "path": "app/kill_prompt.py",
+      "sha256": "7ca7ddf943c964fc2d70441e072c3f74c7a6925e0f64ef70046c49261a1554fe",
+      "size": 18632
+    },
+    {
       "path": "app/main.py",
-      "sha256": "fe40b4b0daee2950331f44769e1b934ae60a78778735e10ad26d9168ce89b499",
-      "size": 18584
+      "sha256": "358453fd36c3a207fca613514cfde36ff2862a62613547232a8289d7f417607d",
+      "size": 18683
     },
     {
       "path": "app/memscan.py",
@@ -116,9 +121,14 @@
       "size": 157143
     },
     {
+      "path": "app/selfdefense.py",
+      "sha256": "06fe295a8078925640740991259d7fc6c80a69b3df1e51c475f4fe4cad5080ca",
+      "size": 21400
+    },
+    {
       "path": "app/server.py",
-      "sha256": "d5b7bc394877a4f6deb656c5473ff2b74f1f6852df702598fa06d134fd2aefb4",
-      "size": 185549
+      "sha256": "b4ef0747de50fccca9003357c4fd07acc434897870393ca0d333bf5333db450d",
+      "size": 204668
     },
     {
       "path": "app/settings.py",
@@ -147,7 +157,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "7d4c0e017a8b2a2c441230d3548d0d81dd846b98d97e10645998a10f8a890292",
+      "sha256": "6bc4039c89e5070c73166f4110c80768db29005fcafbe124fd5f2db3c24b983d",
       "size": 2415
     },
     {
@@ -197,8 +207,8 @@
     },
     {
       "path": "app/web/index.html",
-      "sha256": "32134ec61ffd759134e0e7b412418c85c96256f9bc38e0f1abef628c00b4a13e",
-      "size": 30467
+      "sha256": "a60d10e173a245c96b96c0d3b6929299e53ba4b018ba86cc6d2c958b6ffd8d2b",
+      "size": 31934
     },
     {
       "path": "app/web/style.css",
@@ -232,8 +242,8 @@
     },
     {
       "path": "watchdog.py",
-      "sha256": "39d5a7437016767518b8af18ec117545fd45e2c211ff7f5ba8b0a04711238a6b",
-      "size": 12840
+      "sha256": "6b48e2053d34ee9eb547d750f0e541c6189e45008894258d97d0ed0560661000",
+      "size": 14634
     },
     {
       "path": "启动银狐监视器.vbs",
@@ -243,10 +253,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "勒索防护增强：受控文件夹访问状态/一键开启、保险箱增量备份与备份点回滚（支持自动定时）、超级敏感模式应急隔离先挂起触发进程；能力边界写入勒索解密页说明。\n不装内核驱动、不做实时拦截与毫秒级回滚；防加密主力仍是 Windows 受控文件夹访问 + 定期备份 + 杀毒软件。",
-  "published_at": "2026-12-17T16:00:14Z",
+  "notes": "超级敏感模式 + 开机自启：检出严重级进程弹出 10 秒置顶确认窗，确认后强制关闭该进程及子进程；确认窗口期内工具被其他进程结束会自动拉起并反制该恶意进程。\n诚实边界：用户态拿不到“谁结束了我们”的记录，反制对象锁定本次确认的恶意进程、子进程与同期同目录严重嫌疑进程；超时/取消不结束任何进程。",
+  "published_at": "2026-12-17T17:05:38Z",
   "schema": 1,
-  "sig_v2": "5Tz5P9sEoxBrjY+dzN1ZlFdCJ1rMRcbmSWTU0A9lkEvRwQf2IAKpDwD/XYbnAERF46oqHu299trfYBicFBhdCw==",
-  "tag": "v2026.12.17.4",
-  "version": "2026.12.17.4"
+  "sig_v2": "+qsJ0NkU4+LYCUCVle6m1Gqqr3dCqj+NjxUIVGb2788Eh1z+7LmDHFFfino4bxgqm47Wg5SmKZVeS3G6oPqHCg==",
+  "tag": "v2026.12.18.1",
+  "version": "2026.12.18.1"
 }

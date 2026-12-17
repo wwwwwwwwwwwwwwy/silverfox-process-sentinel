@@ -26,6 +26,8 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
+import psutil
+
 import auditlog
 import autostart
 import collector
@@ -48,8 +50,11 @@ import watch
 import whitelist
 import response
 import rules
+import selfdefense
 import version
 import winapi
+
+CREATE_NO_WINDOW = 0x08000000
 
 # 兼容 PyInstaller 单文件打包后的资源路径
 if getattr(sys, "frozen", False):
@@ -234,6 +239,13 @@ class Monitor:
         self.watch_busy = False
         self._last_beep = 0.0
 
+        # ---- 超级敏感模式 · 恶意进程 10 秒确认窗 + 确认窗口期自保护 ----
+        self._sd_done: dict = {}
+        self._sd_prompt_proc = None
+        self._sd_prompt_ticket = ""
+        self._sd_lock = threading.RLock()
+        self._sd_cooldown_until = 0.0
+
         # 恢复上次已校验过的签名结果（按 mtime+size 校验，文件变了自动失效）
         try:
             self._load_sig_cache()
@@ -247,10 +259,15 @@ class Monitor:
         # 第一反应常常就是"重启一下看看"，那一下正好把唯一的证据擦掉。
         # 有了日志文件，重启后取证链是连续的（README 反面清单第 5 条）。
         self._restore_alerts_from_log()
+        try:
+            self._selfdefense_init()
+        except Exception:
+            traceback.print_exc()
         auditlog.write("startup", "info", "监视器启动",
                        f"版本 {version.VERSION}  数据目录 {paths.DATA_DIR}")
         threading.Thread(target=self._loop, daemon=True, name="scan-loop").start()
         threading.Thread(target=self._sig_worker, daemon=True, name="sig-worker").start()
+        threading.Thread(target=self._selfdefense_loop, daemon=True, name="selfdefense").start()
         # H-03：200ms 快速观察短命进程，补主循环 1 秒采样的空档。
         try:
             self.fast_watcher = fastwatch.FastWatcher(self._fast_finding,
@@ -269,6 +286,365 @@ class Monitor:
         # 网络监控改为懒启动：用户点“重新检查”/打开网络页时才采样。
         # 启动即采样 120 秒对“只是打开看看”的用户是白耗 CPU。
         # （netmon 的采样线程由 /api/net/start 首次触发）
+
+    # ------------------------------------------------------------ 超级敏感模式：恶意进程确认 + 自保护
+    def _selfdefense_init(self):
+        """启动时：载入已处理记录、认领清理、消费反制事件并清掉旧实例遗留的 pending。"""
+        self._sd_done = selfdefense.load_done()
+        selfdefense.prune_claims()
+        events = selfdefense.drain_events()
+        changed = False
+        for ev in events:
+            try:
+                tgt = ev.get("target") or {}
+                key = selfdefense.done_key(tgt.get("pid") or 0, tgt.get("create_time") or 0)
+                self._sd_done[key] = {"decision": "retaliated", "ts": time.time()}
+                changed = True
+            except Exception:
+                pass
+        try:
+            pend = selfdefense.get_pending()
+            if pend and int(pend.get("main_pid") or 0) != os.getpid():
+                tgt = pend.get("target") or {}
+                key = selfdefense.done_key(tgt.get("pid") or 0, tgt.get("create_time") or 0)
+                if key not in self._sd_done:
+                    self._sd_done[key] = {"decision": "interrupted", "ts": time.time()}
+                    changed = True
+                selfdefense.clear_pending()
+        except Exception:
+            pass
+        if changed:
+            selfdefense.save_done(self._sd_done)
+        for ev in events:
+            self._selfdefense_alert_from_event(ev)
+
+    def _selfdefense_alert_from_event(self, ev: dict):
+        try:
+            tgt = ev.get("target") or {}
+            killed = ev.get("killed") or []
+            desc = selfdefense.describe_killed(killed)
+            ok = bool(ev.get("ok"))
+            name = tgt.get("name") or "?"
+            ts = float(ev.get("ts") or time.time())
+            alert = {
+                "time": time.strftime("%H:%M:%S", time.localtime(ts)),
+                "ts": ts,
+                "level": "high",
+                "score": 90 if ok else 60,
+                "name": "自保护反制：" + (("已强制关闭 " + name) if ok else "确认窗口期内工具被结束，已重新拉起"),
+                "pid": int(tgt.get("pid") or 0),
+                "ppid": 0, "parent": "", "self_pid": os.getpid(),
+                "exe": tgt.get("exe") or "",
+                "response": True, "selfdefense": True,
+                "rules": [{
+                    "id": "SDF",
+                    "title": "确认窗口期内工具被结束后的自动反制",
+                    "severity": "high",
+                    "evidence": "触发进程：%s (PID %s)｜执行者：%s｜反制结果：%s" % (
+                        name, tgt.get("pid"), ev.get("by") or "?", desc or "无存活嫌疑进程"),
+                    "advice": ("说明有进程在 10 秒确认窗口期内强制结束了本工具。反制对象为本次确认的恶意进程"
+                               "及其子进程 / 同期同目录严重嫌疑进程；若其实是你在任务管理器等工具里手动结束了"
+                               "本工具，忽略本条即可。"),
+                }],
+                "text": "[自保护] 确认窗口期内工具被结束，已重新拉起" + ("并反制：" + desc if desc else "（嫌疑进程已不在）"),
+            }
+            with self.lock:
+                self.alerts.insert(0, alert)
+                del self.alerts[200:]
+            try:
+                auditlog.write("selfdefense", "high", "自保护反制（确认窗口期内被结束）",
+                               "执行者：%s｜目标：%s (PID %s)｜结果：%s" % (
+                                   ev.get("by") or "?", name, tgt.get("pid"), desc or "无存活嫌疑进程"))
+            except Exception:
+                pass
+        except Exception:
+            traceback.print_exc()
+
+    def _selfdefense_loop(self):
+        while self.running:
+            try:
+                self._selfdefense_tick()
+            except Exception:
+                traceback.print_exc()
+            try:
+                active = self._sd_prompt_proc is not None
+            except Exception:
+                active = False
+            time.sleep(0.25 if active else 0.8)
+
+    def _selfdefense_tick(self):
+        now = time.time()
+        with self._sd_lock:
+            proc = self._sd_prompt_proc
+            ticket = self._sd_prompt_ticket
+        if proc is not None:
+            try:
+                rc = proc.poll()
+            except Exception:
+                rc = None
+            if rc is not None:
+                with self._sd_lock:
+                    if self._sd_prompt_proc is proc:
+                        self._sd_prompt_proc = None
+                        self._sd_prompt_ticket = ""
+                pend = selfdefense.get_pending()
+                if (pend and ticket and str(pend.get("ticket")) == str(ticket)
+                        and pend.get("active") and now <= float(pend.get("deadline") or 0) + 5.0):
+                    self._selfdefense_abnormal_prompt_exit(pend)
+                    return
+        pend = selfdefense.get_pending()
+        if (pend and pend.get("active") and int(pend.get("main_pid") or 0) == os.getpid()
+                and now <= float(pend.get("deadline") or 0) + 5.0):
+            wpid = int(pend.get("watchdog_pid") or 0)
+            if wpid > 4 and not selfdefense.is_alive(wpid, float(pend.get("watchdog_ct") or 0)):
+                self._selfdefense_watchdog_dead(pend)
+
+    def _selfdefense_abnormal_prompt_exit(self, pend: dict):
+        """弹窗进程没走 decision 就退出（被其他进程结束/异常崩溃）：反制并记入时间线。"""
+        ticket = str(pend.get("ticket") or "")
+        tgt = pend.get("target") or {}
+        ev = selfdefense.retaliate(pend, by="main-prompt-closed", extra_own_pids=[os.getpid()])
+        key = selfdefense.done_key(tgt.get("pid") or 0, tgt.get("create_time") or 0)
+        self._sd_mark_done(key, "prompt_closed_retaliated" if ev.get("ok") else "prompt_closed")
+        selfdefense.clear_pending(ticket, main_pid=os.getpid())
+        self._sd_clear_prompt_refs(ticket)
+        if not ev.get("already"):
+            self._selfdefense_alert_from_event(ev)
+
+    def _selfdefense_watchdog_dead(self, pend: dict):
+        """确认窗口期内看门狗被结束：反制并补拉看门狗。"""
+        ticket = str(pend.get("ticket") or "")
+        tgt = pend.get("target") or {}
+        ev = selfdefense.retaliate(pend, by="main-watchdog-closed", extra_own_pids=[os.getpid()])
+        key = selfdefense.done_key(tgt.get("pid") or 0, tgt.get("create_time") or 0)
+        self._sd_mark_done(key, "watchdog_closed_retaliated" if ev.get("ok") else "watchdog_closed")
+        selfdefense.clear_pending(ticket, main_pid=os.getpid())
+        self._sd_clear_prompt_refs(ticket)
+        if not ev.get("already"):
+            self._selfdefense_alert_from_event(ev)
+        self._selfdefense_spawn_watchdog()
+
+    def _selfdefense_spawn_watchdog(self):
+        try:
+            pyw = _pythonw_exe()
+            wd = os.path.join(PROGRAM_DIR, "watchdog.py")
+            if pyw and os.path.isfile(wd):
+                subprocess.Popen([pyw, wd, "--run"], cwd=PROGRAM_DIR, creationflags=CREATE_NO_WINDOW,
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL)
+        except Exception:
+            traceback.print_exc()
+
+    def _sd_clear_prompt_refs(self, ticket: str):
+        with self._sd_lock:
+            if self._sd_prompt_ticket == str(ticket):
+                self._sd_prompt_proc = None
+                self._sd_prompt_ticket = ""
+
+    def _sd_mark_done(self, key: str, decision: str):
+        try:
+            self._sd_done[str(key)] = {"decision": str(decision), "ts": time.time()}
+            selfdefense.save_done(self._sd_done)
+        except Exception:
+            traceback.print_exc()
+
+    def _selfdefense_maybe_prompt(self, procs: list):
+        if self._sd_prompt_proc is not None:
+            return
+        now = time.time()
+        if now < self._sd_cooldown_until:
+            return
+        pend = selfdefense.get_pending()
+        if pend and pend.get("active") and now <= float(pend.get("deadline") or 0) + 2.0:
+            return
+        if not selfdefense.armed():
+            return
+        own = set(winapi.own_child_create_times().keys()) | {os.getpid()}
+        wd_pid, _wd_ct = selfdefense.watchdog_info()
+        if wd_pid > 4:
+            own.add(wd_pid)
+        cand = None
+        for p in sorted(procs or [], key=lambda x: -(float(x.get("score") or 0))):
+            if not selfdefense.eligible(p, own_pids=own):
+                continue
+            key = selfdefense.done_key(p.get("pid"), p.get("create_time"))
+            if key in self._sd_done:
+                continue
+            cand = p
+            break
+        if cand is None:
+            return
+        self._selfdefense_open_prompt(cand, procs, own)
+
+    def _selfdefense_open_prompt(self, cand: dict, procs: list, own: set):
+        target = selfdefense.target_from_proc(cand)
+        key = selfdefense.done_key(target["pid"], target["create_time"])
+        suspects = []
+        try:
+            tdir = os.path.normcase(str(target.get("dir") or os.path.dirname(target.get("exe") or ""))).rstrip("\\/")
+            # 目标进程现存子进程先记下来（确认窗口期内目标先退出/被顶替时，子进程仍可被追责）
+            try:
+                tp = psutil.Process(int(target["pid"]))
+                if abs(float(tp.create_time()) - float(target["create_time"])) <= 2.0:
+                    for ch in tp.children(recursive=True):
+                        try:
+                            cname = ch.name() or ""
+                            if cname.strip().lower() in selfdefense.PROTECTED_NAMES or ch.pid in own:
+                                continue
+                            cexe = ch.exe() or ""
+                            suspects.append({
+                                "pid": int(ch.pid), "create_time": float(ch.create_time()),
+                                "name": cname, "exe": cexe, "dir": os.path.dirname(cexe),
+                                "level": "child", "score": 0, "rules": [], "child_of": int(target["pid"]),
+                            })
+                        except Exception:
+                            continue
+            except Exception:
+                pass
+            if tdir:
+                for p in procs or []:
+                    try:
+                        if int(p.get("pid") or 0) == target["pid"]:
+                            continue
+                        if not selfdefense.eligible(p, own_pids=own):
+                            continue
+                        pdir = os.path.normcase(str(p.get("dir") or os.path.dirname(p.get("exe") or ""))).rstrip("\\/")
+                        if pdir == tdir:
+                            suspects.append(selfdefense.target_from_proc(p))
+                    except Exception:
+                        continue
+        except Exception:
+            suspects = []
+        wd_pid, wd_ct = selfdefense.watchdog_info()
+        pend = selfdefense.make_pending(target, suspects=suspects, main_pid=os.getpid(),
+                                        watchdog_pid=wd_pid, watchdog_ct=wd_ct)
+        ticket = pend["ticket"]
+        helper = os.path.join(APP_DIR, "kill_prompt.py")
+        py = selfdefense.helper_python_exe()
+        if not py or not os.path.isfile(helper):
+            selfdefense.clear_pending(ticket)
+            self._sd_mark_done(key, "prompt_failed")
+            try:
+                auditlog.write("selfdefense", "medium", "无法弹出恶意进程确认窗",
+                               "找不到 python.exe 或 app/kill_prompt.py")
+            except Exception:
+                pass
+            self._sd_cooldown_until = time.time() + 30.0
+            return
+        logf = None
+        try:
+            logf = open(selfdefense.PROMPT_LOG, "a", encoding="utf-8", errors="replace")
+            logf.write("\n===== %s  ticket=%s target=%s pid=%s =====\n" % (
+                time.strftime("%Y-%m-%d %H:%M:%S"), ticket, target.get("name"), target.get("pid")))
+            logf.flush()
+        except Exception:
+            logf = subprocess.DEVNULL
+        try:
+            p = subprocess.Popen([py, "-X", "utf8", helper, ticket], cwd=PROGRAM_DIR,
+                                 creationflags=CREATE_NO_WINDOW, stdin=subprocess.DEVNULL,
+                                 stdout=logf, stderr=logf)
+            if logf not in (None, subprocess.DEVNULL):
+                try:
+                    logf.close()
+                except Exception:
+                    pass
+            try:
+                winapi._own_child_register(p.pid)
+            except Exception:
+                pass
+            selfdefense.set_prompt_pid(ticket, p.pid)
+            with self._sd_lock:
+                self._sd_prompt_proc = p
+                self._sd_prompt_ticket = ticket
+            self._sd_cooldown_until = time.time() + 1.0
+            try:
+                auditlog.write("selfdefense", "high", "发现严重级进程，弹出 10 秒强制关闭确认窗",
+                               "%s (PID %s) 评分 %s；命中：%s" % (
+                                   target.get("name"), target.get("pid"), target.get("score"),
+                                   "、".join((str(r.get("id") or "") + " " + str(r.get("title") or "")).strip()
+                                            for r in (target.get("rules") or []))))
+            except Exception:
+                pass
+        except Exception:
+            traceback.print_exc()
+            selfdefense.clear_pending(ticket)
+            self._sd_mark_done(key, "prompt_failed")
+            self._sd_cooldown_until = time.time() + 15.0
+
+    def selfdefense_decision(self, ticket: str, action: str) -> dict:
+        """弹窗助手提交决定：kill（核对 PID+创建时间后结束进程树）/ cancel / timeout。"""
+        action = str(action or "").strip().lower()
+        pend = selfdefense.get_pending()
+        if not pend or str(pend.get("ticket") or "") != str(ticket or "") or not pend.get("active"):
+            return {"ok": False, "msg": "该确认已失效或已处理"}
+        now = time.time()
+        deadline = float(pend.get("deadline") or 0)
+        tgt = pend.get("target") or {}
+        key = selfdefense.done_key(tgt.get("pid") or 0, tgt.get("create_time") or 0)
+        if action == "kill":
+            if now > deadline + 3.0:
+                return {"ok": False, "msg": "确认已超时"}
+            own = {os.getpid(), int(pend.get("watchdog_pid") or 0), int(pend.get("prompt_pid") or 0)}
+            own |= set(winapi.own_child_create_times().keys())
+            res = selfdefense.kill_with_children(tgt.get("pid"), tgt.get("create_time"), own_pids=own)
+            k_ok = bool(res.get("ok"))
+            self._sd_mark_done(key, "killed" if k_ok else "kill_failed")
+            selfdefense.clear_pending(str(ticket), main_pid=os.getpid())
+            self._sd_clear_prompt_refs(str(ticket))
+            kids = res.get("children") or []
+            alert = {
+                "time": time.strftime("%H:%M:%S"), "ts": time.time(),
+                "level": "info" if k_ok else "medium", "score": 0,
+                "name": ("已强制关闭高危进程：" if k_ok else "强制关闭高危进程未成功：") + str(tgt.get("name") or "?"),
+                "pid": int(tgt.get("pid") or 0), "ppid": 0, "parent": "", "self_pid": os.getpid(),
+                "exe": tgt.get("exe") or "", "response": True, "selfdefense": True,
+                "rules": [{
+                    "id": "SDF", "title": "用户确认强制关闭恶意进程",
+                    "severity": "info" if k_ok else "medium",
+                    "evidence": "确认后执行：%s" % (res.get("msg") or ""),
+                    "advice": ("子进程一并结束 %d 个。" % len(kids)) if kids else "未发现/未结束子进程。",
+                }],
+                "text": "[自保护] " + (res.get("msg") or ""),
+            }
+            with self.lock:
+                self.alerts.insert(0, alert)
+                del self.alerts[200:]
+            try:
+                auditlog.write("selfdefense", "high" if k_ok else "medium",
+                               "确认强制关闭高危进程", res.get("msg") or "")
+            except Exception:
+                pass
+            return {"ok": True, "killed": k_ok, "msg": res.get("msg") or "",
+                    "pid": int(tgt.get("pid") or 0), "children": kids}
+        if action in ("cancel", "timeout"):
+            self._sd_mark_done(key, action)
+            selfdefense.clear_pending(str(ticket), main_pid=os.getpid())
+            self._sd_clear_prompt_refs(str(ticket))
+            try:
+                auditlog.write("selfdefense", "info",
+                               "已取消强制关闭确认" if action == "cancel" else "强制关闭确认超时自动取消",
+                               "%s (PID %s)" % (tgt.get("name"), tgt.get("pid")))
+            except Exception:
+                pass
+            return {"ok": True, "killed": False,
+                    "msg": "已取消，未结束进程" if action == "cancel" else "已超时，未结束进程"}
+        return {"ok": False, "msg": "未知动作"}
+
+    def shutdown_selfdefense(self):
+        """主进程正常退出时调用：清 pending（防止助手误判被攻击）并结束弹窗助手。"""
+        try:
+            selfdefense.clear_pending(main_pid=os.getpid())
+        except Exception:
+            pass
+        with self._sd_lock:
+            p = self._sd_prompt_proc
+            self._sd_prompt_proc = None
+            self._sd_prompt_ticket = ""
+        if p is not None:
+            try:
+                p.terminate()
+            except Exception:
+                pass
 
     def _restore_alerts_from_log(self):
         """把安全类历史事件还原成时间线条目（只还原"重要且低频"的那几类）。
@@ -1084,6 +1460,10 @@ class Monitor:
                 history.record(procs)
         except Exception:
             pass
+        try:
+            self._selfdefense_maybe_prompt(procs)
+        except Exception:
+            traceback.print_exc()
         self._spawn_once("deep", self._deep_scan_cycle)
 
     def scan_artifacts(self):
@@ -2229,6 +2609,11 @@ class Handler(BaseHTTPRequestHandler):
             cfg = guard.get_config()
             self._json({"ok": True, "config": cfg, "job": guard.job_status(),
                         "snapshots": guard.list_snapshots(cfg.get("vault") or cfg.get("default_vault") or "")})
+        elif p == "/api/selfdefense/status":
+            self._json({"ok": True, "armed": selfdefense.armed(),
+                        "pending": selfdefense.get_pending(),
+                        "done_count": len(getattr(m, "_sd_done", {}) or {}),
+                        "prompt_running": bool(getattr(m, "_sd_prompt_proc", None) is not None)})
         elif p == "/api/history":
             self._json(history.summary())
         elif p == "/api/export":
@@ -2388,6 +2773,9 @@ class Handler(BaseHTTPRequestHandler):
         elif p == "/api/guard/config":
             patch = {k: body.get(k) for k in ("source", "vault", "auto_enabled", "auto_hours") if k in body}
             self._json({"ok": True, "config": guard.set_config(patch)})
+        elif p == "/api/selfdefense/decision":
+            r = m.selfdefense_decision(str(body.get("ticket") or ""), str(body.get("action") or ""))
+            self._json(r)
         elif p == "/api/mute":
             name = str(body.get("name") or "").strip()
             if not name:
