@@ -2340,7 +2340,11 @@ class Handler(BaseHTTPRequestHandler):
                     size = int(body.get("size") or 0)
                 except Exception:
                     size = 0
-                self._json(ransom.identify(name, head, size))
+                try:
+                    tail = _b64.b64decode(str(body.get("tail_b64") or "")[:400])[:80]
+                except Exception:
+                    tail = b""
+                self._json(ransom.identify(name, head, size, tail=tail))
             except Exception as e:
                 self._json({"ok": False, "msg": f"识别失败：{type(e).__name__}: {e}"}, 500)
         elif p == "/api/ransom/open":

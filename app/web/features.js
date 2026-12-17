@@ -768,9 +768,11 @@
       if (st.current) html += '<div class="ransom-dec-cur">当前：' + esc(st.current) + '</div>';
       html += '<div class="ransom-dec-acts"><button class="btn mini" id="btnRansomCancel" type="button">取消任务</button></div>';
     } else if (st.phase === 'done') {
-      if (st.out_dir) {
+      if (st.out_dir && (st.ok || 0) > 0) {
         html += '<div class="ransom-dec-cur">输出目录：' + esc(st.out_dir) + '</div>' +
           '<div class="ransom-dec-acts"><button class="btn mini primary" data-open-path="' + esc(st.out_dir) + '">打开输出文件夹</button></div>';
+      } else if (!(st.ok || 0)) {
+        html += '<div class="ransom-dec-cur">没有解出文件，未写入输出目录（多为在线密钥/无离线密钥，见上方统计）。</div>';
       }
       if (st.failed_samples && st.failed_samples.length) {
         html += '<ul class="ransom-ev">' + st.failed_samples.map((f) => '<li>' + esc(f.file || '') + '：' + esc(f.why || '') + '</li>').join('') + '</ul>';
@@ -903,7 +905,17 @@
       for (let i = 0; i < bytes.length; i += 0x8000) {
         bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
       }
-      const r = await api('/api/ransom/identify', { name: file.name, size: file.size, head_b64: btoa(bin) });
+      let tail_b64 = '';
+      if ((file.size || 0) >= 78) {
+        try {
+          const tbuf = await file.slice(file.size - 78, file.size).arrayBuffer();
+          const tb = new Uint8Array(tbuf);
+          let tbin = '';
+          for (let i = 0; i < tb.length; i++) tbin += String.fromCharCode(tb[i]);
+          tail_b64 = btoa(tbin);
+        } catch (e) {}
+      }
+      const r = await api('/api/ransom/identify', { name: file.name, size: file.size, head_b64: btoa(bin), tail_b64: tail_b64 });
       ransomRenderResult(r);
     } catch (e) {
       ransomRenderResult({ ok: false, msg: '读取或识别失败：' + (e && e.message ? e.message : e) });

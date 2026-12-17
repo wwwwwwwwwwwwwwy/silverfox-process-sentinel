@@ -169,8 +169,24 @@ def _fmt_size(n: int) -> str:
     return f"{n / 1024 ** 3:.2f} GB"
 
 
-def identify(name: str, head: bytes, size: int = 0) -> dict:
-    """根据文件名 + 文件头（前 4KB 左右）做本地特征识别。"""
+STOP_MARKER = b"{36A698B9-D67C-4E07-BE82-0EC5B14B4DF5}"
+
+
+def _stop_marker_pid(tail: bytes) -> str:
+    """从文件尾部 78 字节判断 STOP/Djvu 标记并取出 40 字符 Personal ID；不是则返回空串。"""
+    if not tail or len(tail) < 78:
+        return ""
+    if tail[-38:] != STOP_MARKER:
+        return ""
+    try:
+        pid = tail[:40].decode("ascii")
+    except Exception:
+        return ""
+    return pid if re.fullmatch(r"[A-Za-z0-9]{40}", pid or "") else ""
+
+
+def identify(name: str, head: bytes, size: int = 0, tail: bytes = b"") -> dict:
+    """根据文件名 + 文件头（前 4KB 左右）+ 可选文件尾（后 78 字节）做本地特征识别。"""
     cat, rules = _load()
     base = _basename(name or "")
     low = base.lower()
@@ -296,6 +312,45 @@ def identify(name: str, head: bytes, size: int = 0) -> dict:
                 "links": f.get("links") or [],
             } for f in fams],
         })
+
+    # 文件尾 78 字节 STOP/Djvu 标记：不依赖扩展名，任意随机后缀的加密文件也能认出 STOP/Djvu
+    _pid = _stop_marker_pid(tail or b"")
+    if _pid:
+        mr = next((r for r in rules if r.get("id") == "stop_djvu"), None)
+        if mr:
+            ev = ["文件尾部带有 STOP/Djvu 标记（38 字节）",
+                  ("Personal ID 以 t1 结尾：离线密钥变体，可用下方「一键批量解密」"
+                   if _pid.endswith("t1") else
+                   "Personal ID 不是 t1 结尾：在线密钥，目前无公开解密方法（会统计为跳过）")]
+            mrec = mr.get("recovery") or {}
+            m_old = next((x for x in matches if x.get("id") == "stop_djvu"), None)
+            for e in (m_old.get("evidence") if m_old else []) or []:
+                if e not in ev:
+                    ev.append(e)
+            m_nmr = [x for x in (mr.get("nmr_ids") or []) if x in fam_by_id]
+            marker_match = {
+                "id": "stop_djvu",
+                "name": mr.get("name") or "STOP / Djvu",
+                "aliases": mr.get("aliases") or [],
+                "score": 96,
+                "confidence": "high",
+                "evidence": ev,
+                "recovery": {
+                    "status": str(mrec.get("status") or "partial"),
+                    "status_zh": STATUS_ZH.get(str(mrec.get("status") or "partial"), STATUS_ZH["unknown"]),
+                    "notes": mrec.get("notes") or "",
+                    "official_tool": mrec.get("official_tool") or "",
+                    "official_tool_url": mrec.get("official_tool_url") or "",
+                },
+                "catalog": [{
+                    "id": f.get("id") or "", "name": f.get("name") or "",
+                    "short": f.get("short") or f.get("name") or "",
+                    "notes": f.get("notes") or "", "tools": f.get("tools") or [],
+                    "links": f.get("links") or [],
+                } for f in [fam_by_id[x] for x in m_nmr]],
+            }
+            matches = [x for x in matches if x.get("id") != "stop_djvu"]
+            matches.insert(0, marker_match)
 
     # 有官方目录收录的排前面；分数降序
     matches.sort(key=lambda m: (-m["score"], 0 if m["catalog"] else 1, m["name"].lower()))

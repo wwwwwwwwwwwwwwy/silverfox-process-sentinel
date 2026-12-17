@@ -82,8 +82,8 @@
     },
     {
       "path": "app/ransom.py",
-      "sha256": "99970f247c2bc04b982c67f07f381f30069cf0c2a9f5423cb7fbcf79fab2c666",
-      "size": 10373
+      "sha256": "ab07e7a49e691775e1dc7a9b8475dcb1ec37f5d634133bb6dee25381c006751b",
+      "size": 13056
     },
     {
       "path": "app/ransom_NOTICE.txt",
@@ -112,8 +112,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "8b102c2335b17ff1284693d783816c76efd9a2b517d0b2a2e09ec48e675af338",
-      "size": 183711
+      "sha256": "db9440fdab62032a9197e0baef3afc6895eb1da9084750c9612c5fec35219451",
+      "size": 183894
     },
     {
       "path": "app/settings.py",
@@ -142,7 +142,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "adc2dbc6b3f3a81c559e51a5237f9542e8d504718dbe0c3270fe595aff955bdd",
+      "sha256": "96222dace394569aedf55dfa436a41ceccab6c669359ec68c88d6ef1d6695095",
       "size": 2415
     },
     {
@@ -187,8 +187,8 @@
     },
     {
       "path": "app/web/features.js",
-      "sha256": "9e9b79ddd87da517a55368b608366a1bf643879dc98fc4f224b05c3f23b6a71f",
-      "size": 51833
+      "sha256": "e4f8fc8962fe07d4ae17802b3a166b6f131249015573b24b881025a94d4f4bd6",
+      "size": 52435
     },
     {
       "path": "app/web/index.html",
@@ -238,10 +238,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "勒索解密升级：STOP/Djvu 离线密钥变体「一键批量解密」。\n1. 识别到 STOP/Djvu 后可直接填被加密文件夹路径，一键扫描并批量解密，输出到新文件夹（不改原文件），带进度/取消/打开输出文件夹。\n2. 纯标准库实现（RSA-OAEP-SHA1 + Salsa20 + 旧版 Djvu 对称密钥），需要联网向 Emsisoft 官方接口查询离线密钥（只发送 Personal ID，不上传文件）。\n3. 在线密钥（ID 不是 t1 结尾）无法解密，会统计为跳过。\n4. 识别规则补充 100+ 个 STOP/Djvu 扩展名，只丢加密文件也能识别。",
-  "published_at": "2026-12-17T01:39:51Z",
+  "notes": "勒索解密补强：\n1. 丢任意扩展名的 STOP/Djvu 加密文件（读文件尾 78 字节标记）也能识别，提示离线密钥(t1)可一键解密 / 在线密钥无解。\n2. 一键解密 0 成功时不显示打开目录、明确提示未解出；密钥提示合并显示。\n3. 强化测试通过（Salsa20/RSA-OAEP 与 PyCryptodome 交叉校验；150 文件 2.13s 全量 SHA-256 一致）。",
+  "published_at": "2026-12-17T12:03:26Z",
   "schema": 1,
-  "sig_v2": "DcAmb6QTDy5b8j7W8b85FGgd0+BDBs4FsI67IQC9eUoS0Br3R7khmsnUeJIjbpcjKvjAOcRgqjH3nQrq46+PAQ==",
-  "tag": "v2026.12.17.2",
-  "version": "2026.12.17.2"
+  "sig_v2": "kImdqgl35UkNz+X+KDJExbwHCC/pK7zKE821q9IdTtUyxvnaPQdLXQnfSxPKlWT5ULybHs0747u8TTMf4zJVCg==",
+  "tag": "v2026.12.17.3",
+  "version": "2026.12.17.3"
 }
