@@ -229,6 +229,13 @@ def main():
         print("\n注意：同权限的攻击者可同时改代码与基线，本自检无法发现那种情况。")
         sys.exit(0 if r["status"] in ("ok", "first_run") else 2)
 
+    # 启动自愈：补齐恢复副本、修复失效快捷方式、管理员时收紧安装目录 ACL、开启文件只读锁
+    try:
+        import recovery
+        recovery.startup_selfheal(os.path.dirname(server.APP_DIR))
+    except Exception:
+        pass
+
     if args.host not in ("127.0.0.1", "localhost"):
         print(f"⚠️  警告：监听地址被改为 {args.host}。这会让局域网内其他机器访问本界面，"
               f"强烈建议保持 127.0.0.1。")

@@ -565,6 +565,7 @@ class UpdateManager:
                 return {"ok": False, "msg": "正在更新中，请稍候"}
             self._applying = True
         staging = ""
+        upd_win = False
         try:
             changed = self._changed_files(m)
             if not changed:
@@ -591,6 +592,13 @@ class UpdateManager:
             backup_root = os.path.join(self.workspace, "update_backup",
                                        f"v{version.VERSION}-{stamp}")
             replaced = []
+            # 锁协作：更新期间短暂释放只读锁（看门狗/主程序），否则 Windows 上无法替换文件
+            try:
+                import recovery
+                recovery.begin_update_window()
+                upd_win = True
+            except Exception:
+                pass
             try:
                 for ent, sp, target in staged:
                     rel = ent["path"]
@@ -617,6 +625,13 @@ class UpdateManager:
                 integrity.save_baseline(self.workspace, man, app_dir=self.app_dir,
                                         note="签名自动更新到 v" + new_v)
                 integrity.save_sentinel(self.workspace, man, self.app_dir)
+                # 同步刷新恢复副本，避免看门狗把旧版本从 recovery 又盖回来
+                if upd_win:
+                    try:
+                        import recovery
+                        recovery.refresh_backup_locked(self.program_dir)
+                    except Exception:
+                        pass
             except Exception:
                 # 回滚已替换文件
                 for ent, target, bp in reversed(replaced):
@@ -672,6 +687,12 @@ class UpdateManager:
                 self._save_state_locked()
             return {"ok": False, "msg": msg}
         finally:
+            if upd_win:
+                try:
+                    import recovery
+                    recovery.end_update_window()
+                except Exception:
+                    pass
             if staging:
                 try:
                     shutil.rmtree(staging, ignore_errors=True)

@@ -331,6 +331,15 @@ def main():
     except Exception:
         pass
     log("看门狗启动 (pid=%d)" % os.getpid())
+    _rec = None
+    try:
+        if APP_DIR not in sys.path:
+            sys.path.insert(0, APP_DIR)
+        import recovery as _rec
+        # 启动自愈：补齐恢复副本 / 修复快捷方式 / 收紧 ACL / 开启文件只读锁（都在拉起主程序之前）
+        _rec.startup_selfheal(BASE)
+    except Exception as _e:
+        log("恢复/自愈初始化异常：%r" % (_e,))
     restarts: list[float] = []
     was_down = False
     run_now = "--run" in sys.argv
@@ -351,6 +360,11 @@ def main():
             if os.path.isfile(PAUSE_FILE):
                 log("收到暂停/退出标记，看门狗退出")
                 break
+            if _rec is not None:
+                try:
+                    _rec.health_tick()
+                except Exception:
+                    pass
             pend = _sd_pending()
             sd_active = pend is not None
             if sd_active and time.time() < sd_cooldown_until:

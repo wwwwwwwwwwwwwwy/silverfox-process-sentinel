@@ -358,6 +358,17 @@ def open_window(port: int) -> bool:
 
 
 def main() -> int:
+    # 恢复引导：快捷方式统一指向 recovery\launcher.pyw；从恢复副本启动时先还原主目录再转交。
+    # 主目录直接启动时顺手刷新恢复副本、修复失效/缺失的快捷方式并开启文件只读锁。
+    try:
+        _app = os.path.join(BASE, "app")
+        if _app not in sys.path:
+            sys.path.insert(0, _app)
+        import recovery
+        if recovery.bootstrap_launcher(BASE):
+            return 0
+    except Exception:
+        pass
     # 上次“退出监视器”会留下 pause 标记；双击即视为恢复监控
     try:
         os.remove(os.path.join(DATA, "watchdog.pause"))

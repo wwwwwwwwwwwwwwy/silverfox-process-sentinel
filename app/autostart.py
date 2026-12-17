@@ -66,6 +66,13 @@ def enable() -> tuple[bool, str]:
     if not os.path.isfile(LAUNCHER):
         return False, "找不到启动入口：" + LAUNCHER
     os.makedirs(STARTUP, exist_ok=True)
+    # 优先使用恢复引导快捷方式（指向 recovery\launcher.pyw）：主目录被删也能从恢复副本还原
+    try:
+        import recovery
+        if recovery.copy_startup_shortcut():
+            return True, "已加入开机启动"
+    except Exception:
+        pass
     q = lambda s: "'" + str(s).replace("'", "''") + "'"
     script = (
         "$s=(New-Object -ComObject WScript.Shell).CreateShortcut(" + q(LNK) + ");"

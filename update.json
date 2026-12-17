@@ -7,8 +7,8 @@
     },
     {
       "path": "app/autostart.py",
-      "sha256": "79eccb11e7a0bba191a1f2e5a53b47ca7cd1b1fce7e30052973d0631f3fb7915",
-      "size": 2901
+      "sha256": "8e089c9573a771ecb6908125b63be632c733136537127ca786b36a538e00c891",
+      "size": 3185
     },
     {
       "path": "app/collector.py",
@@ -67,8 +67,8 @@
     },
     {
       "path": "app/main.py",
-      "sha256": "358453fd36c3a207fca613514cfde36ff2862a62613547232a8289d7f417607d",
-      "size": 18683
+      "sha256": "b9f54888c36c0a242ff669e189ae730f1cbafb21b52b36949392e0701940a1de",
+      "size": 18947
     },
     {
       "path": "app/memscan.py",
@@ -109,6 +109,11 @@
       "path": "app/ransom_rules.json",
       "sha256": "ae9a5fe801cf7efbd7f16f744c0fdc70829330c105afdd651de61d6fe529cea9",
       "size": 49009
+    },
+    {
+      "path": "app/recovery.py",
+      "sha256": "47e1244396599ed1eae4cf0aaff853797ae6fd2594baad835cadd4f5e3892d18",
+      "size": 28306
     },
     {
       "path": "app/response.py",
@@ -152,12 +157,12 @@
     },
     {
       "path": "app/updater.py",
-      "sha256": "67ed3b4fece62009e0937435a4b7303fe4e481c96a75af51dffc989269c9332a",
-      "size": 28324
+      "sha256": "84f2dbe0a17da3ca636af9c9269acf1c92985f4c32c2de597444967b2c03083e",
+      "size": 29170
     },
     {
       "path": "app/version.py",
-      "sha256": "6bc4039c89e5070c73166f4110c80768db29005fcafbe124fd5f2db3c24b983d",
+      "sha256": "a88a6374ffe4c47de6ddb7ee57fcd49ac8e25ff4fb93aa5337ea2d5797cea4ee",
       "size": 2415
     },
     {
@@ -207,8 +212,8 @@
     },
     {
       "path": "app/web/index.html",
-      "sha256": "a60d10e173a245c96b96c0d3b6929299e53ba4b018ba86cc6d2c958b6ffd8d2b",
-      "size": 31934
+      "sha256": "70c0f514620213a22a8f782705d8dc86f42415a7e4abcb5703955f5ada1c2fb9",
+      "size": 32085
     },
     {
       "path": "app/web/style.css",
@@ -232,8 +237,8 @@
     },
     {
       "path": "launcher.pyw",
-      "sha256": "bb6cd57e77a6c7e749736c99f366654d1199f2243e14c180c4b713ff95325a9d",
-      "size": 13280
+      "sha256": "84bfbe5ad7a627240ed7494f479efc09060cecc3e712e3f54cf73f013c0b2bfc",
+      "size": 13770
     },
     {
       "path": "native_host.ps1",
@@ -242,8 +247,8 @@
     },
     {
       "path": "watchdog.py",
-      "sha256": "6b48e2053d34ee9eb547d750f0e541c6189e45008894258d97d0ed0560661000",
-      "size": 14634
+      "sha256": "6be5c9b5a5d62dc08837dc2015d4ac8e9351f2d95ebb04bf783a6eb1f079d8ae",
+      "size": 15175
     },
     {
       "path": "启动银狐监视器.vbs",
@@ -253,10 +258,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "超级敏感模式 + 开机自启：检出严重级进程弹出 10 秒置顶确认窗，确认后强制关闭该进程及子进程；确认窗口期内工具被其他进程结束会自动拉起并反制该恶意进程。\n诚实边界：用户态拿不到“谁结束了我们”的记录，反制对象锁定本次确认的恶意进程、子进程与同期同目录严重嫌疑进程；超时/取消不结束任何进程。",
-  "published_at": "2026-12-17T17:05:38Z",
+  "notes": "程序被删/被改到打不开的自恢复 + 快捷方式兜底 + 防删加固：数据目录常备 recovery 恢复副本，桌面/开机自启快捷方式指向恢复引导（recovery\\launcher.pyw），主目录被删坏自动还原后再启动；看门狗每约 4 秒体检互修，快捷方式失效自动重建；主程序与看门狗对关键文件持只读锁并收紧安装目录 ACL（普通用户只读执行）；更新/修复时短暂解锁并在结束后恢复。",
+  "published_at": "2026-12-17T17:25:50Z",
   "schema": 1,
-  "sig_v2": "+qsJ0NkU4+LYCUCVle6m1Gqqr3dCqj+NjxUIVGb2788Eh1z+7LmDHFFfino4bxgqm47Wg5SmKZVeS3G6oPqHCg==",
-  "tag": "v2026.12.18.1",
-  "version": "2026.12.18.1"
+  "sig_v2": "ktbNT22ltsC2c0lQQTsln1hnyzIyVHEXeCY6INRpTy8HDxMlzGGDks/2RcNkuo1J3vwK2pjiOW2AVimlzxq8DQ==",
+  "tag": "v2026.12.18.2",
+  "version": "2026.12.18.2"
 }
