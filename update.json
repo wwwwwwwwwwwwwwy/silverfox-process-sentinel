@@ -137,8 +137,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "2170ec25ef00f2c43afa0167965ecfe4afd015aaba2891712f91fdb4dec91951",
-      "size": 224784
+      "sha256": "3a1f88f2f568a860fc7eb2435f45cf40ef6118bd7a8e86ce9391703825278426",
+      "size": 225225
     },
     {
       "path": "app/settings.py",
@@ -167,7 +167,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "f58377cabe601c56bb9175577a4ba0e37cfe1f0536e8140ee584c559452b5ef2",
+      "sha256": "6515a0990537f73fa035dc2205113ce8e193788ca54525969c8d17e844350ad0",
       "size": 2415
     },
     {
@@ -263,10 +263,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "修复 Defender 扫描看护：启动前检测已有 MpCmdRun 扫描，不重复启动不打断；扫描输出落盘并按退出码+输出分类，修复并发扫描退出码 2 被误报为发现威胁的问题；被杀/异常仍自动重启。",
-  "published_at": "2026-12-17T17:53:08Z",
+  "notes": "三重互保：主程序 Defender 守护线程也看护看门狗与 Defender 守护进程，缺失即补拉；看门狗 ↔ Defender 守护进程 ↔ 主程序 三方互为守护。",
+  "published_at": "2026-12-17T18:04:39Z",
   "schema": 1,
-  "sig_v2": "KImEqKxsb/Q4X9M/pD3PJPlBTlg3O/wKfBtk0l6+0sjrJE8IwmJak1yclGE1/P6U2TZrMcNgxqaRDoldHWUPDA==",
-  "tag": "v2026.12.18.5",
-  "version": "2026.12.18.5"
+  "sig_v2": "ViMe61el6GLP58c5G7sypA//rA7jHkOit3VXiNDdNk4H2znXWd3gdAmMzJTjMbz6UAAss8y8pUUdUogVx+THBg==",
+  "tag": "v2026.12.18.6",
+  "version": "2026.12.18.6"
 }
