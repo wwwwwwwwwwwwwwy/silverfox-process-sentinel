@@ -52,8 +52,8 @@
     },
     {
       "path": "app/fileguard.py",
-      "sha256": "e75c27bbcaf12cc74ba40e785e0a16937486670753d483ac28ee555505047a5d",
-      "size": 28496
+      "sha256": "5045640d61ecccf6ee465da9e3843534baa101e33943ee54848e07cf531f79a4",
+      "size": 31971
     },
     {
       "path": "app/guard.py",
@@ -177,8 +177,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "1d4da0fe3d04beb5628558c556e85234186e0af1602fb4c937690cec48f0d8c7",
-      "size": 239138
+      "sha256": "81b2497c95d956dd89271aaede39244c5e36db92ffc8dcd346c47c7338674090",
+      "size": 239327
     },
     {
       "path": "app/settings.py",
@@ -217,7 +217,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "3da063b841763bb849daf1bf27bdc24995844e590342caa88dbe4fdb880e1ec4",
+      "sha256": "aa85833c9604cf1b0672a858963c55dfdcb41739d65900698ee3fd7012ea12d6",
       "size": 2415
     },
     {
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "红队100轮第一批修复：受保护Python运行时+venv重建、计划任务-E -s、清PYTHON环境、绝对系统路径、隔离API路径白名单、BITS误报收敛、要求Python 3.13+（3.12 native crash）。",
-  "published_at": "2026-12-18T18:32:32Z",
+  "notes": "红队100轮第二批：分析接口路径限制、fileguard 目录配置移入安全目录并拒绝系统根目录、洪泛限流/队列上限与告警兜底、回归套件增补。",
+  "published_at": "2026-12-18T18:39:35Z",
   "schema": 1,
-  "sig_v2": "VMmd1RXO3lyNxherGZhzNc7S4l8CSxg02FQK0iN4x0/UITj6z4eiWRPmi9c9LLmAMcFD76A9wD9uDyR5l5LACQ==",
-  "tag": "v2026.12.19.6",
-  "version": "2026.12.19.6"
+  "sig_v2": "DUZLeYAc/suUSv28Vyoq1WAhp3cPH/Aew1PtF4eZHhfmz/dfEwHwn2CuRg8OO9M1uiXriZIEsL5w7QRBF/ztDA==",
+  "tag": "v2026.12.19.7",
+  "version": "2026.12.19.7"
 }

@@ -391,12 +391,17 @@ def _default_roots() -> list[str]:
         if x.strip():
             roots.append(os.path.abspath(os.path.expandvars(x.strip())))
     try:
-        cfg = os.path.join(paths.DATA_DIR, "fileguard_dirs.json")
+        # 仅读取管理员保护的安全状态目录下的额外监控目录配置（红队 R13：旧版用户数据目录配置可被改成 C:\ 造成扫描 DoS）
+        cfg = os.path.join(paths.SECURE_DIR, "fileguard_dirs.json")
         import json
         with open(cfg, "r", encoding="utf-8") as f:
             for x in json.load(f):
                 if isinstance(x, str) and x.strip():
-                    roots.append(os.path.abspath(os.path.expandvars(x.strip())))
+                    p = os.path.abspath(os.path.expandvars(x.strip()))
+                    low = p.lower().rstrip("\\")
+                    if low in ("c:", "d:", "e:", "c:\\windows", "c:\\program files", "c:\\program files (x86)"):
+                        continue
+                    roots.append(p)
     except Exception:
         pass
     home = os.environ.get("USERPROFILE") or os.path.expanduser("~")
@@ -457,6 +462,38 @@ def check_path(path: str, run_defender: bool = False, sig_result: dict | None = 
     return _static_analyze(path, sig_result=sig_result, run_defender=run_defender)
 
 
+def path_allowed_for_analysis(path: str) -> bool:
+    """R10：接口只允许分析用户目录/TEMP 下的普通文件，避免令牌泄露后被用作系统文件哈希探针。"""
+    try:
+        p = os.path.abspath(str(path or ""))
+        if not os.path.isfile(p):
+            return False
+        for prot in (paths.PROGRAM_DIR, paths.SECURE_DIR, paths.DATA_DIR):
+            a = os.path.normcase(p); b = os.path.normcase(os.path.abspath(prot))
+            if os.path.commonpath([a, b]) == b:
+                return False
+        home = os.environ.get("USERPROFILE") or os.path.expanduser("~")
+        tmp = os.environ.get("TEMP") or os.environ.get("TMP") or ""
+        low = os.path.normcase(p)
+        allowed = False
+        for root in (home, tmp):
+            if root:
+                r = os.path.normcase(os.path.abspath(root))
+                try:
+                    if os.path.commonpath([low, r]) == r:
+                        allowed = True
+                        break
+                except Exception:
+                    pass
+        if not allowed:
+            return False
+        if os.path.getsize(p) > MAX_ANALYZE_BYTES:
+            return False
+        return True
+    except Exception:
+        return False
+
+
 class FileGuard:
     """后台落盘监控：基线只登记已有文件，之后新增/变化的风险类型文件才进入分析队列。"""
 
@@ -467,7 +504,11 @@ class FileGuard:
         self.roots: list[str] = []
         self.known: dict[str, tuple[int, int]] = {}
         self.pending: dict[str, tuple[tuple[int, int], float]] = {}
-        self.queue: "queue.Queue[str]" = queue.Queue()
+        self.queue: "queue.Queue[str]" = queue.Queue(maxsize=128)
+        self.dropped = 0
+        self.rate_limited = 0
+        self._sig_times: list[float] = []
+        self._def_times: list[float] = []
         self.results: list[dict] = []
         self.findings: list[dict] = []
         self.alerted: set[str] = set()
@@ -552,46 +593,73 @@ class FileGuard:
                 continue
             if now - pend[1] < 0.6:
                 continue
+            if len(queued) >= 24:
+                self.dropped += 1
+                continue
             self.known[p] = key
             self.pending.pop(p, None)
             queued.append(p)
-            self.queue.put(p)
+            try:
+                self.queue.put_nowait(p)
+            except queue.Full:
+                self.dropped += 1
+                self.known.pop(p, None)
         self.last_scan = now
         return queued
 
     def _process_path(self, p: str):
         try:
-            res = _static_analyze(p, run_defender=self.run_defender)
-            if res.get("defender_scan") and res["defender_scan"].get("ran"):
-                self.defender_scans += 1
-            if res.get("ok"):
-                dedupe = "%s|%s|%s" % (os.path.normcase(p), res.get("sha256", ""), res.get("level"))
-                with self._lock:
-                    self.results.insert(0, res)
-                    del self.results[120:]
-                if res.get("level") in ("medium", "high", "critical"):
-                    ds = res.get("defender_scan") or {}
-                    if ds.get("result") == "threat":
-                        res["level"] = "critical"
-                        res["score"] = max(100, int(res.get("score") or 0))
-                        res["reasons"].insert(0, {
-                            "rule_id": "FG030", "title": "Microsoft Defender 定向扫描发现威胁",
-                            "evidence": f"MpCmdRun 返回码 {ds.get('rc')}，Defender 已报告威胁"})
-                    elif ds.get("result") == "clean":
-                        res["reasons"].append({
-                            "rule_id": "FG031", "title": "Defender 定向扫描未发现威胁",
-                            "evidence": "MpCmdRun -Scan -ScanType 3 -File 返回 0"})
-                    if dedupe not in self.alerted:
-                        self.alerted.add(dedupe)
-                        with self._lock:
-                            self.findings.insert(0, self._public(res))
-                            del self.findings[120:]
-                            self.total_findings += 1
-                        if callable(self.on_finding):
-                            try:
-                                self.on_finding(res)
-                            except Exception:
-                                pass
+            now = time.time()
+            # 限流（红队 R14）：短时间大量文件涌入时限制昂贵的签名校验/Defender 扫描次数；
+            # 超限的文件仍按静态+“批量涌入”告警，不会静默放过。
+            self._sig_times = [t for t in self._sig_times if now - t < 60.0]
+            self._def_times = [t for t in self._def_times if now - t < 60.0]
+            do_sig = len(self._sig_times) < 40
+            if do_sig:
+                self._sig_times.append(now)
+            res = _static_analyze(p, sig_result=(None if do_sig else {"kind": "unknown", "status_zh": "签名校验已限流"}),
+                                  run_defender=False)
+            if not res.get("ok"):
+                return
+            if not do_sig:
+                self.rate_limited += 1
+                res["reasons"].append({"rule_id": "FG040", "title": "短时间大量文件涌现（签名校验已限流）",
+                                       "weight": 30, "evidence": "60 秒内超过 40 个新文件，签名校验进入限流",
+                                       "force_level": ""})
+                res["score"] = min(100, int(res.get("score") or 0) + 30)
+                if res.get("level") in ("clean", "low"):
+                    res["level"] = "medium" if res["score"] >= 35 else "low"
+            if self.run_defender and res.get("level") in ("medium", "high", "critical") and len(self._def_times) < 6:
+                self._def_times.append(now)
+                res["defender_scan"] = _defender_scan(p)
+                if (res.get("defender_scan") or {}).get("ran"):
+                    self.defender_scans += 1
+                if (res.get("defender_scan") or {}).get("result") == "threat":
+                    res["level"] = "critical"
+                    res["score"] = max(100, int(res.get("score") or 0))
+                    res["reasons"].insert(0, {
+                        "rule_id": "FG030", "title": "Microsoft Defender 定向扫描发现威胁",
+                        "evidence": f"MpCmdRun 返回码 {(res.get('defender_scan') or {}).get('rc')}，Defender 已报告威胁"})
+                elif (res.get("defender_scan") or {}).get("result") == "clean":
+                    res["reasons"].append({
+                        "rule_id": "FG031", "title": "Defender 定向扫描未发现威胁",
+                        "evidence": "MpCmdRun -Scan -ScanType 3 -File 返回 0"})
+            dedupe = "%s|%s|%s" % (os.path.normcase(p), res.get("sha256", ""), res.get("level"))
+            with self._lock:
+                self.results.insert(0, res)
+                del self.results[120:]
+            if res.get("level") in ("medium", "high", "critical"):
+                if dedupe not in self.alerted:
+                    self.alerted.add(dedupe)
+                    with self._lock:
+                        self.findings.insert(0, self._public(res))
+                        del self.findings[120:]
+                        self.total_findings += 1
+                    if callable(self.on_finding):
+                        try:
+                            self.on_finding(res)
+                        except Exception:
+                            pass
         except Exception as e:
             self.last_error = f"analyze {p}: {e}"[:200]
 
@@ -671,6 +739,8 @@ class FileGuard:
                 "last_error": self.last_error,
                 "total_findings": self.total_findings,
                 "defender_scans": self.defender_scans,
+                "dropped": self.dropped,
+                "rate_limited": self.rate_limited,
                 "findings": list(self.findings[:40]),
                 "recent": [self._public(x) for x in self.results[:20]],
             }

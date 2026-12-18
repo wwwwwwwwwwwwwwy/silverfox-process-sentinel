@@ -3325,6 +3325,8 @@ class Handler(BaseHTTPRequestHandler):
             path = str(body.get("path") or "")
             if not path or m.fileguard is None:
                 self._json({"ok": False, "msg": "文件落盘防护尚未就绪或路径为空"}, 400)
+            elif not fileguard.path_allowed_for_analysis(path):
+                self._json({"ok": False, "msg": "拒绝：只允许分析用户目录/临时目录下的普通文件"}, 400)
             else:
                 res = m.fileguard.analyze_now(path, run_defender=True)
                 self._json({"ok": bool(res.get("ok")), "result": res,

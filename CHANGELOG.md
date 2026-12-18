@@ -15,6 +15,16 @@
 
 ---
 
+## v2026.12.19.7（2026-12-19）
+
+### 红队 100 轮 · 第二批修复（R08–R14）
+- **R08（回归验证）**：v19.6 上旧数据目录 `watchdog.pause` + 杀光工具进程 → 写恢复副本/ProgramData 暂停标记仍被 ACL 拒绝；计划任务触发后 44.2 秒全量复活（新运行时启动稍慢但成功），旧 pause 被忽略；记录后清理。
+- **R10（API 信息面收窄）**：`/api/fileguard/analyze` 仅允许分析用户目录/当前用户 TEMP 下、且不属于本工具程序/数据/安全目录的普通文件（≤256MB）；系统文件（如 win.ini）被拒，避免泄露的本地令牌被当作管理员文件哈希探针。
+- **R13（配置 DoS）**：fileguard 额外监控目录配置从用户可写数据目录 `%LOCALAPPDATA%\SilverFoxSentinel\fileguard_dirs.json` 迁到管理员保护的安全状态目录 `ProgramData\SilverFoxSentinel\fileguard_dirs.json`，并拒绝盘符根目录 / Windows / Program Files 等大目录，防止普通权限改写配置让监控线程全盘扫描造成资源消耗。
+- **R14（落盘洪泛 DoS）**：FileGuard 队列限制 128、单轮最多入队 24 个；签名校验 60 秒最多 40 次、Defender 定向扫描 60 秒最多 6 次；超限文件仍生成静态 + “短时间大量文件涌现（FG040）” 告警，不静默放过。
+- 回归套件 `tools/test_free_enhancements.py` 增补：`safe_python_env` 清除 PYTHONPATH、`system_exe` 绝对路径、`path_allowed_for_analysis` 用户文件放行/系统文件拒绝、隔离区系统路径/非风险扩展名拒绝、任务 XML 含 `-E -s -X utf8`。
+- 版本 v2026.12.19.7；更新清单 62 个文件。
+
 ## v2026.12.19.6（2026-12-19）
 
 ### 红队 100 轮 · 第一批修复（R01–R07）

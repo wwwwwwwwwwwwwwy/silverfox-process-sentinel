@@ -255,6 +255,20 @@ try:
 except Exception as e:
     check("system task XML well-formed", False, e)
 
+# ---------------- R01/R10 安全回归 ----------------
+print("== R01/R10 ==")
+import paths
+os.environ["PYTHONPATH"] = r"C:\Users\Public\evil"
+e = paths.safe_python_env()
+check("safe_python_env removes PYTHONPATH", "PYTHONPATH" not in e and e.get("PYTHONNOUSERSITE") == "1")
+check("system_exe absolute", os.path.isabs(paths.system_exe("icacls.exe")) and "system32" in paths.system_exe("icacls.exe").lower())
+ok_scan = os.path.join(ROOT, "scan_ok.exe"); open(ok_scan, "wb").write(b"MZ")
+check("analysis allows user/temp file", fileguard.path_allowed_for_analysis(ok_scan))
+wini = os.path.join(os.environ.get("WINDIR") or r"C:\Windows", "win.ini")
+if os.path.isfile(wini):
+    check("analysis rejects system file", not fileguard.path_allowed_for_analysis(wini))
+check("system task XML has -E -s", "-E -s -X utf8" in x)
+
 print("\nRESULT:", "ALL PASS" if not fails else ("FAILURES: " + ", ".join(fails)))
 shutil.rmtree(ROOT, ignore_errors=True)
 sys.exit(1 if fails else 0)
