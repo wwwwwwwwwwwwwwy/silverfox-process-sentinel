@@ -449,9 +449,14 @@ def spawn_watchdog() -> bool:
         pyw = helper_python_exe(prefer_windowless=True)
         if not pyw:
             return False
-        subprocess.Popen([pyw, wd, "--run"], cwd=paths.PROGRAM_DIR, env=paths.safe_python_env(),
+        _sp = subprocess.Popen([pyw, wd, "--run"], cwd=paths.PROGRAM_DIR, env=paths.safe_python_env(),
                          creationflags=CREATE_NO_WINDOW,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            import winapi as _wa
+            _wa.harden_process_acl(_sp.pid)
+        except Exception:
+            pass
         return True
     except Exception:
         return False

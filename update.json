@@ -67,8 +67,8 @@
     },
     {
       "path": "app/heal_task.py",
-      "sha256": "3353b205b6851c015251f077fa1c893cb9635eb89c537252a6ce45f023948b30",
-      "size": 11019
+      "sha256": "7b455fcec88873cd2a7c4d687c0d6a3fe320fbae4fff702add5da9d70ccae9ac",
+      "size": 11138
     },
     {
       "path": "app/history.py",
@@ -172,13 +172,13 @@
     },
     {
       "path": "app/selfdefense.py",
-      "sha256": "6183f5d44248fe4402c8858cb4f7fbb53315b620963c68c6206fea983348ce0a",
-      "size": 21674
+      "sha256": "96202c46c16826c9027d8878641f8a36d22869fb68bcdbaa06a000c9daaa56c4",
+      "size": 21813
     },
     {
       "path": "app/server.py",
-      "sha256": "8f4385673d20983e9506bc504b631aeab418c1d4e7c34e7fa872b0aee4c3adf1",
-      "size": 244106
+      "sha256": "4eafee9350757e8120b02ca4d129161d00bf97961c5e2697f7f3989995df95af",
+      "size": 244251
     },
     {
       "path": "app/settings.py",
@@ -217,7 +217,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "c12d37938c1a6c1b4021f03cb19cfda58279fcc7b3998f74ab9348e17ecd0156",
+      "sha256": "55c3bb7a235467e0e05b497c9d8ca58b91472666dbf5f0102c8acb9a1434ebb1",
       "size": 2416
     },
     {
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "红队100轮：R97 DACL加固补强（周期自加固+父进程拉起子进程即加固），v19.19",
-  "published_at": "2026-12-18T20:42:15Z",
+  "notes": "红队100轮：R97 DACL加固最终补强（heal_task/selfdefense/server spawn 后 hardened 子进程），v19.20",
+  "published_at": "2026-12-18T20:49:10Z",
   "schema": 1,
-  "sig_v2": "ayVN58vaLii4ii5tJjriHvNxY8wrzhHpZT5zKBpnOT4cLbNHPP3EG5Zrn6fYtsI4LBuZZoq0hwL0phbiRE1hBw==",
-  "tag": "v2026.12.19.19",
-  "version": "2026.12.19.19"
+  "sig_v2": "TdEZFWbxdP6ANs+O/aw6BWzvbleg392N7fKc7gxV6sdUuG/6tsjhzlCWSmwQUHS9gfHV0fsO3HstQ82L5leWBg==",
+  "tag": "v2026.12.19.20",
+  "version": "2026.12.19.20"
 }

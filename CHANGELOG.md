@@ -15,6 +15,13 @@
 
 ---
 
+## v2026.12.19.20（2026-12-19）
+
+### 红队 100 轮 · R97 进程 DACL 加固最终补强
+- 诊断发现：由自愈脚本 `heal_task.py`（计划任务每 60 秒运行）或其补拉逻辑直接 `Popen` 出来的 watchdog/defguard 实例 DACL 仍为默认值（含登录 SID ACE），medium 仍可结束；而由它们再拉起的子进程能正确加固。
+- 修复：`heal_task._spawn()`、`selfdefense.spawn_watchdog()`、`server._selfdefense_spawn_watchdog()` 在 `Popen` 后立即调用 `winapi.harden_process_acl(child_pid)`（父进程以管理员权限直接给子进程设置 `D:P(A;;GA;;;SY)(A;;GA;;;BA)`），配合 v19.19 的周期自加固，消除所有启动路径上的未加固窗口。
+- 版本 v2026.12.19.20；更新清单 62 个文件。
+
 ## v2026.12.19.19（2026-12-19）
 
 ### 红队 100 轮 · R97 进程 DACL 加固补强

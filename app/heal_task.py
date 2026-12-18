@@ -98,8 +98,13 @@ def _pythonw(base: str) -> str:
 
 def _spawn(pyw: str, script: str, cwd: str, extra_args: list[str] | None = None):
     args = [pyw, script] + list(extra_args or [])
-    subprocess.Popen(args, cwd=cwd, env=paths.safe_python_env(), creationflags=CREATE_NO_WINDOW,
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    p = subprocess.Popen(args, cwd=cwd, env=paths.safe_python_env(), creationflags=CREATE_NO_WINDOW,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        import winapi as _wa
+        _wa.harden_process_acl(p.pid)
+    except Exception:
+        pass
 
 
 def run_heal() -> dict:

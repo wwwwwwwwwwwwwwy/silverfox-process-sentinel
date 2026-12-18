@@ -482,10 +482,14 @@ class Monitor:
             pyw = _pythonw_exe()
             wd = os.path.join(PROGRAM_DIR, "watchdog.py")
             if pyw and os.path.isfile(wd):
-                subprocess.Popen([pyw, wd, "--run"], cwd=PROGRAM_DIR, env=paths.safe_python_env(),
+                _wd_p = subprocess.Popen([pyw, wd, "--run"], cwd=PROGRAM_DIR, env=paths.safe_python_env(),
                                  creationflags=CREATE_NO_WINDOW,
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                  stderr=subprocess.DEVNULL)
+                try:
+                    winapi.harden_process_acl(_wd_p.pid)
+                except Exception:
+                    pass
         except Exception:
             traceback.print_exc()
 
