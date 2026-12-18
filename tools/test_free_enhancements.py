@@ -3,12 +3,16 @@
 import io, json, os, shutil, struct, sys, tempfile, time, zipfile, xml.etree.ElementTree as ET
 
 DEV = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(DEV, "app"))
-import fileguard, quarantine, persist, dnsmon, sysaudit, sysmon_guard, heal_system
-
 ROOT = tempfile.mkdtemp(prefix="sf-free-test-")
 shutil.rmtree(ROOT, ignore_errors=True)
 os.makedirs(ROOT)
+# 测试隔离：不读写真实用户数据目录 / ProgramData 安全状态目录
+os.environ["LOCALAPPDATA"] = os.path.join(ROOT, "_localappdata")
+os.environ["SILVERFOX_SECURE_DIR"] = os.path.join(ROOT, "_secure")
+os.makedirs(os.environ["LOCALAPPDATA"], exist_ok=True)
+os.makedirs(os.environ["SILVERFOX_SECURE_DIR"], exist_ok=True)
+sys.path.insert(0, os.path.join(DEV, "app"))
+import fileguard, quarantine, persist, dnsmon, sysaudit, sysmon_guard, heal_system
 fails = []
 
 
@@ -268,6 +272,52 @@ wini = os.path.join(os.environ.get("WINDIR") or r"C:\Windows", "win.ini")
 if os.path.isfile(wini):
     check("analysis rejects system file", not fileguard.path_allowed_for_analysis(wini))
 check("system task XML has -E -s", "-E -s -X utf8" in x)
+
+# ---------------- R15-R22 安全回归 ----------------
+print("== R15-R22 ==")
+import settings, devtrust, whitelist, watch, auditlog, guard, winapi
+check("state dir under secure dir", paths.SECURE_STATE_DIR.lower().startswith(os.environ["SILVERFOX_SECURE_DIR"].lower()), paths.SECURE_STATE_DIR)
+check("devtrust file in state dir", devtrust.FILE.lower().startswith(paths.SECURE_STATE_DIR.lower()), devtrust.FILE)
+check("settings file in state dir", settings.FILE.lower().startswith(paths.SECURE_STATE_DIR.lower()), settings.FILE)
+check("whitelist file in state dir", whitelist.WHITELIST_FILE.lower().startswith(paths.SECURE_STATE_DIR.lower()), whitelist.WHITELIST_FILE)
+check("watch files in state dir", watch.WATCH_FILE.lower().startswith(paths.SECURE_STATE_DIR.lower()) and watch.BASELINE_FILE.lower().startswith(paths.SECURE_STATE_DIR.lower()))
+check("audit log in state dir", auditlog.LOG_FILE.lower().startswith(paths.SECURE_STATE_DIR.lower()), auditlog.LOG_FILE)
+check("persist baseline default in state dir", persist.PersistScanner(collector=lambda: {}).baseline_file.lower().startswith(paths.SECURE_STATE_DIR.lower()))
+check("guard config in state dir", guard.CONFIG_FILE.lower().startswith(paths.SECURE_STATE_DIR.lower()))
+# devtrust 直接写文件也要过滤不合格条目
+os.makedirs(os.path.dirname(devtrust.FILE), exist_ok=True)
+open(devtrust.FILE, "w", encoding="utf-8").write(json.dumps({"version": 1, "entries": [
+    {"id": "bad", "match": {"type": "exe_prefix", "value": "C:\\"}},
+    {"id": "bad2", "match": {"type": "proc_name", "value": "a"}},
+    {"id": "ok", "match": {"type": "exe_prefix", "value": "D:\\Tools\\App"}}]}))
+check("devtrust filters invalid entries on load", [e.get("id") for e in devtrust.load().get("entries", [])] == ["ok"])
+try: os.remove(devtrust.FILE)
+except Exception: pass
+# guard 备份/恢复路径限制
+check("guard rejects system backup source", not guard.start_backup(r"C:\Windows\System32\config", os.path.join(ROOT, "gv")).get("ok"))
+gv = os.path.join(ROOT, "gvault"); snaps = os.path.join(gv, "snapshots", "s1"); os.makedirs(snaps, exist_ok=True)
+open(os.path.join(snaps, "a.txt"), "w", encoding="utf-8").write("x")
+open(os.path.join(gv, "guard_manifest.json"), "w", encoding="utf-8").write(json.dumps({"version": 1, "snapshots": [{"id": "s1", "time": time.time(), "source": "D:\\x"}]}))
+pd = os.environ.get("ProgramData") or r"C:\ProgramData"
+check("guard rejects system restore dest", not guard.start_restore(gv, "s1", os.path.join(pd, "SilverFoxSentinel", "zz_probe")).get("ok"))
+check("guard rejects snapshot id traversal", not guard.start_restore(gv, "..\\..\\x", os.path.join(ROOT, "rd")).get("ok"))
+check("guard rejects vault in system dir", not guard.start_restore(os.path.join(pd, "SilverFoxSentinel"), "s1", os.path.join(ROOT, "rd2")).get("ok"))
+r_ok = guard.start_restore(gv, "s1", os.path.join(ROOT, "restore_ok"))
+check("guard allows user-space restore", bool(r_ok.get("ok")), r_ok.get("msg"))
+time.sleep(1.2)
+check("guard restore wrote file in user space", os.path.isfile(os.path.join(ROOT, "restore_ok", "a.txt")))
+# watch 路径限制
+check("watch rejects Windows dir", not watch.add(r"C:\Windows\System32\config")[0])
+check("watch rejects ProgramData", not watch.add(pd)[0])
+check("watch rejects drive root", not watch.add("C:\\")[0])
+wp = os.path.join(ROOT, "watchme"); os.makedirs(wp, exist_ok=True); open(os.path.join(wp, "f.txt"), "w").write("1")
+ok_w, msg_w, t_w = watch.add(wp)
+check("watch allows user dir", ok_w, msg_w)
+if ok_w:
+    watch.remove(t_w.get("id"))
+# kill 目标校验
+check("kill_allowed rejects self pid", not winapi.kill_allowed(os.getpid())[0])
+check("kill_allowed rejects missing pid", not winapi.kill_allowed(999999)[0])
 
 print("\nRESULT:", "ALL PASS" if not fails else ("FAILURES: " + ", ".join(fails)))
 shutil.rmtree(ROOT, ignore_errors=True)

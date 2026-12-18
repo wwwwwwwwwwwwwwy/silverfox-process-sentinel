@@ -88,15 +88,7 @@ def data_dir() -> str:
 
 
 DATA_DIR = data_dir()
-
-# 运行期数据（用户可写）
-WHITELIST_FILE = os.path.join(DATA_DIR, "whitelist.json")
 REPORT_DIR = os.path.join(DATA_DIR, "reports")
-BASELINE_FILE = os.path.join(DATA_DIR, "integrity.baseline.json")
-INSTANCE_SECRET_FILE = os.path.join(DATA_DIR, "instance.secret")
-PORT_FILE = os.path.join(DATA_DIR, "runtime_port.txt")
-TOKEN_FILE = os.path.join(DATA_DIR, "runtime_token.txt")
-WINDOW_PROFILE_DIR = os.path.join(DATA_DIR, ".app-window")
 
 # 自保护关键状态（暂停标记 / 更新解锁标记）：放在管理员保护的 ProgramData 目录，
 # 普通权限进程只能读、不能写/删。数据目录仍可由普通用户写，只放非关键运行数据。
@@ -105,6 +97,54 @@ SECURE_DIR = (os.environ.get("SILVERFOX_SECURE_DIR")
                               "SilverFoxSentinel"))
 PAUSE_FILE = os.path.join(SECURE_DIR, "watchdog.pause")
 UNLOCK_FILE = os.path.join(SECURE_DIR, "recovery_unlock.flag")
+
+
+def _secure_state_usable() -> bool:
+    """安全状态目录是否可用：仅当当前进程（管理员服务）能写入 ProgramData 安全目录时启用。
+
+    红队 R18–R22：旧版把白名单/开发者信任/设置/备份配置/监控基线/持久化基线/签名缓存/
+    审计日志放在用户目录，普通权限可直接改文件绕过 API 校验（伪造可信签名、整程序信任、
+    篡改基线压掉启动项告警、截断审计日志）。管理员服务下统一迁到 ProgramData 安全状态目录；
+    非管理员便携运行（无法写安全目录）自动回退到 DATA_DIR，保持可用。
+    """
+    try:
+        root = os.path.join(SECURE_DIR, "state")
+        os.makedirs(root, exist_ok=True)
+        probe = os.path.join(root, ".probe.%d" % os.getpid())
+        with open(probe, "w", encoding="ascii") as f:
+            f.write("1")
+        os.remove(probe)
+        return True
+    except Exception:
+        return False
+
+
+SECURE_STATE_DIR = os.path.join(SECURE_DIR, "state") if _secure_state_usable() else DATA_DIR
+
+
+def secure_state_file(name: str, migrate: bool = True) -> str:
+    """敏感状态文件路径：优先安全状态目录；首次启用时把旧用户目录文件复制过去（保留旧文件不删）。"""
+    if SECURE_STATE_DIR == DATA_DIR:
+        return os.path.join(DATA_DIR, name)
+    dst = os.path.join(SECURE_STATE_DIR, name)
+    if migrate and not os.path.exists(dst):
+        src = os.path.join(DATA_DIR, name)
+        try:
+            if os.path.isfile(src):
+                import shutil
+                shutil.copy2(src, dst)
+        except Exception:
+            pass
+    return dst
+
+
+# 运行期数据（非敏感；敏感状态走 secure_state_file）
+WHITELIST_FILE = secure_state_file("whitelist.json")
+BASELINE_FILE = os.path.join(DATA_DIR, "integrity.baseline.json")
+INSTANCE_SECRET_FILE = os.path.join(DATA_DIR, "instance.secret")
+PORT_FILE = os.path.join(DATA_DIR, "runtime_port.txt")
+TOKEN_FILE = os.path.join(DATA_DIR, "runtime_token.txt")
+WINDOW_PROFILE_DIR = os.path.join(DATA_DIR, ".app-window")
 
 # 程序目录里的配置（收紧后普通用户不可写，因此只读使用）
 PYTHON_PATH_FILE = os.path.join(PROGRAM_DIR, "python_path.txt")

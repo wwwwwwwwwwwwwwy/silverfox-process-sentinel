@@ -405,7 +405,7 @@ def diff_snapshots(prev: dict | None, cur: dict) -> list[dict]:
 
 class PersistScanner:
     def __init__(self, baseline_file: str | None = None, collector=None):
-        self.baseline_file = baseline_file or os.path.join(paths.DATA_DIR, "persist_baseline.json")
+        self.baseline_file = baseline_file or paths.secure_state_file("persist_baseline.json")
         self._collector = collector or collect_snapshot
         self.prev: dict | None = None
         self.initialized = False

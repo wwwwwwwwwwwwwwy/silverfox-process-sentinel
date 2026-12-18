@@ -1175,6 +1175,82 @@ def kill_process(pid: int) -> tuple[bool, str]:
         return False, f"终止失败：{e}"
 
 
+def _token_integrity_rid(pid: int) -> int:
+    """返回进程令牌完整性级别 RID（0x2000 中 / 0x3000 高 / 0x4000 System）；失败 -1。"""
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.windll.kernel32
+    adv = ctypes.windll.advapi32
+    k32.OpenProcess.restype = wintypes.HANDLE
+    h = k32.OpenProcess(0x1000, False, int(pid))  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return -1
+    try:
+        tok = wintypes.HANDLE()
+        if not adv.OpenProcessToken(h, 0x0008, ctypes.byref(tok)):  # TOKEN_QUERY
+            return -1
+        try:
+            size = wintypes.DWORD(0)
+            adv.GetTokenInformation(tok, 25, None, 0, ctypes.byref(size))  # TokenIntegrityLevel
+            if not size.value:
+                return -1
+            buf = ctypes.create_string_buffer(size.value)
+            if not adv.GetTokenInformation(tok, 25, buf, size, ctypes.byref(size)):
+                return -1
+            sid = ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0]
+            adv.GetSidSubAuthorityCount.restype = ctypes.POINTER(ctypes.c_ubyte)
+            adv.GetSidSubAuthority.restype = ctypes.POINTER(wintypes.DWORD)
+            cnt = adv.GetSidSubAuthorityCount(sid)[0]
+            if not cnt:
+                return -1
+            rid = adv.GetSidSubAuthority(sid, cnt - 1)[0]
+            return int(rid)
+        finally:
+            k32.CloseHandle(tok)
+    finally:
+        k32.CloseHandle(h)
+
+
+def kill_allowed(pid: int) -> tuple[bool, str]:
+    """红队 R16：本地 API 只能结束当前用户会话内的普通/中低完整性进程。
+
+    阻止拿到本地令牌的普通权限进程借管理员服务之手结束高完整性进程（管理员应用、Defender）
+    或服务会话（session 0）里的系统进程。
+    """
+    try:
+        p = psutil.Process(int(pid))
+        name = (p.name() or "").lower()
+        if p.pid == os.getpid():
+            return False, "拒绝：不能结束监视器自身进程"
+        try:
+            import ctypes
+            k32 = ctypes.windll.kernel32
+            sid, cur = ctypes.c_ulong(0), ctypes.c_ulong(0)
+            if k32.ProcessIdToSessionId(int(pid), ctypes.byref(sid)) and \
+                    k32.ProcessIdToSessionId(os.getpid(), ctypes.byref(cur)):
+                if sid.value == 0 or sid.value != cur.value:
+                    return False, "拒绝：不能通过接口结束服务会话或其他会话的进程"
+        except Exception:
+            pass
+        rid = _token_integrity_rid(pid)
+        if rid >= 0x3000:
+            return False, "拒绝：不能通过接口结束高完整性（管理员/SYSTEM）进程"
+        try:
+            owner = (p.username() or "").split("\\")[-1].lower()
+            cur_user = (os.environ.get("USERNAME") or "").lower()
+            if owner and cur_user and owner != cur_user:
+                return False, "拒绝：只能结束当前登录用户的进程"
+        except Exception:
+            pass
+        if name in ("lsass.exe", "winlogon.exe", "csrss.exe", "smss.exe", "services.exe",
+                    "wininit.exe", "svchost.exe", "dwm.exe", "explorer.exe", "msmpeng.exe",
+                    "securityhealthservice.exe", "securityhealthsystray.exe"):
+            return False, "拒绝：系统/安全关键进程不允许通过接口结束"
+        return True, ""
+    except Exception as e:
+        return False, f"拒绝：目标进程不存在或无法校验（{type(e).__name__}）"
+
+
 def open_in_explorer(path: str) -> tuple[bool, str]:
     """在资源管理器中定位文件。"""
     try:

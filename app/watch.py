@@ -53,8 +53,8 @@ import time
 
 import paths
 
-WATCH_FILE = os.path.join(paths.DATA_DIR, "watchlist.json")
-BASELINE_FILE = os.path.join(paths.DATA_DIR, "watch.baseline.json")
+WATCH_FILE = paths.secure_state_file("watchlist.json")
+BASELINE_FILE = paths.secure_state_file("watch.baseline.json")
 
 # 单目标文件数上限。到顶之后不再收录，但会在结果里报出被跳过的数量。
 MAX_FILES_PER_TARGET = 20000
@@ -143,6 +143,7 @@ def save(d: dict) -> None:
     直接用 "w" 覆写时读方可能拿到半截 JSON；一旦它再把半截内容写回来，
     用户的监控目标就全丢了（whitelist 踩过同一个坑，见 F-017）。
     """
+    os.makedirs(os.path.dirname(WATCH_FILE), exist_ok=True)
     tmp = WATCH_FILE + ".tmp"
     with _LOCK:
         with open(tmp, "w", encoding="utf-8") as f:
@@ -226,6 +227,7 @@ def load_baseline() -> dict:
 
 
 def save_baseline(d: dict) -> None:
+    os.makedirs(os.path.dirname(BASELINE_FILE), exist_ok=True)
     tmp = BASELINE_FILE + ".tmp"
     with _LOCK:
         with open(tmp, "w", encoding="utf-8") as f:
@@ -377,6 +379,43 @@ def signature(f: dict) -> str:
 
 # ---------------------------------------------------------------- 增删
 
+def _path_under(p: str, root: str) -> bool:
+    try:
+        if not root:
+            return False
+        a = os.path.normcase(os.path.abspath(p))
+        b = os.path.normcase(os.path.abspath(root))
+        return os.path.commonpath([a, b]) == b
+    except Exception:
+        return False
+
+
+def validate_target_path(path: str) -> tuple[bool, str]:
+    """红队 R17/R19：受监控路径只允许用户可访问的数据目录，拒绝系统/程序/安全目录与磁盘根。"""
+    try:
+        s = str(path or "").strip().strip('"')
+        if not s:
+            return False, "路径不能为空"
+        p = os.path.abspath(os.path.expandvars(os.path.expanduser(s)))
+        drive, tail = os.path.splitdrive(p)
+        if tail.strip("\\/") == "":
+            return False, "不能监控整个磁盘根目录"
+        blocked = []
+        for v in (os.environ.get("SystemRoot") or r"C:\Windows",
+                  os.environ.get("ProgramFiles") or r"C:\Program Files",
+                  os.environ.get("ProgramFiles(x86)") or r"C:\Program Files (x86)",
+                  os.environ.get("ProgramData") or r"C:\ProgramData",
+                  paths.PROGRAM_DIR, paths.SECURE_DIR, paths.DATA_DIR):
+            if v:
+                blocked.append(v)
+        for b in blocked:
+            if _path_under(p, b):
+                return False, "拒绝：不能监控系统/程序/ProgramData/本工具数据目录，只能监控用户数据目录"
+        return True, ""
+    except Exception as e:
+        return False, "路径校验失败：%s" % e
+
+
 def add(path: str, recursive: bool = True, label: str = "") -> tuple[bool, str, dict | None]:
     """添加监控目标。返回 (成功, 说明, 目标)。"""
     p = os.path.abspath(os.path.expandvars((path or "").strip().strip('"')))
@@ -384,6 +423,9 @@ def add(path: str, recursive: bool = True, label: str = "") -> tuple[bool, str, 
         return False, "路径为空", None
     if "\x00" in p or any(ord(c) < 32 for c in p):
         return False, "路径含控制字符，已拒绝", None
+    okp, why = validate_target_path(p)
+    if not okp:
+        return False, why, None
     if not os.path.exists(p):
         return False, f"路径不存在：{p}", None
     if os.path.isdir(p) and _is_reparse_point(p):

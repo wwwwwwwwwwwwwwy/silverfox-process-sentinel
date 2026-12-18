@@ -269,6 +269,7 @@ def save(d: dict) -> None:
     一旦它再把这份半截内容写回去，已知项就整份丢了。
     os.replace 在同一卷上是原子的，读方永远只会看到"旧的全份"或"新的全份"。
     """
+    os.makedirs(os.path.dirname(WHITELIST_FILE), exist_ok=True)
     tmp = WHITELIST_FILE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=1)

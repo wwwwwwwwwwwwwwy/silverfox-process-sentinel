@@ -16,7 +16,7 @@ import time
 
 import paths
 
-FILE = os.path.join(paths.DATA_DIR, "settings.json")
+FILE = paths.secure_state_file("settings.json")
 _lock = threading.RLock()
 
 DEFAULTS = {

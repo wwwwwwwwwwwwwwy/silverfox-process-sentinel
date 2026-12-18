@@ -15,6 +15,20 @@
 
 ---
 
+## v2026.12.19.9（2026-12-19）
+
+### 红队 100 轮 · 第三批修复（R15–R22：敏感状态保护 + 管理员服务接口越权）
+- **R15（严重，guard 备份/恢复管理员任意读写成写入）**：`/api/guard/backup` 可用 `source=C:\Windows\System32\config`、`vault` 指向用户可写目录，由管理员服务把普通用户无权访问的注册表配置目录/系统文件（实测 1086+ 个文件被复制，含 COMPONENTS/DRIVERS/systemprofile 等）复制到用户可读目录；`/api/guard/restore` 用伪造 vault+manifest 可让管理员服务在 `C:\ProgramData\SilverFoxSentinel\rt_restore_probe` 新建目录并写入文件（实测 medium 无法写该目录）。修复：`guard._user_space()` 限定 source/vault/dest 只能是当前用户目录或临时目录，排除 Windows/Program Files/ProgramData/本工具程序与安全目录；快照 ID 仅允许 `[A-Za-z0-9][A-Za-z0-9._-]{0,63}` 并校验 snapshot_dir 在 vault 内；`set_config` 同步拒绝系统路径。
+- **R16（严重，/api/kill 越权结束高权限进程）**：普通权限持有本地令牌调用 `/api/kill`，可让管理员服务结束由管理员权限启动的进程（实测结束 elevated 占位进程 PID 26040）；PROTECTED_PIDS 只有 {0,4}。修复：新增 `winapi.kill_allowed()`，只允许结束当前登录用户、当前交互会话内、中/低完整性（令牌完整性 RID < 0x3000）的非系统关键进程；拒绝 session 0/其他会话、管理员高完整性进程、其他用户、系统与安全关键进程。`/api/kill` 返回 403。
+- **R17（/api/watch/add 管理员扫描系统目录）**：旧版接受 `C:\Windows\System32\config`（medium 无法列目录），管理员服务建立基线并回报文件/哈希。修复：`watch.add()` 走 `validate_target_path()`，拒绝磁盘根、Windows、Program Files、ProgramData、本工具程序/数据/安全目录。
+- **R18（严重，开发者信任文件可直接写入绕过全部检测）**：medium 直接写 `dev_trust.json`（`exe_prefix=C:\` 宽匹配）+ `settings.json dev_mode=true` 后，v19.8 实测 319/371 进程 `dev_trusted=True`、findings 被清零。修复：敏感状态统一迁入管理员保护的 `ProgramData\SilverFoxSentinel\state`（新增 `paths.secure_state_file()`，管理员服务自动启用并迁移旧文件，非管理员便携运行回退用户目录）：`dev_trust.json`、`settings.json`、`whitelist.json`；`devtrust.load()` 对每个条目执行与 API 相同校验（`exe_prefix=C:\` 魔数、过短 proc_name 等无效条目绝不生效）。
+- **R19（监控清单/基线可被直接改写）**：medium 直接写 `watchlist.json` 注入 `C:\Windows\System32\config\systemprofile\AppData\Local\CrashDumps`（medium 无权列目录）后管理员服务扫描并回报 10 个文件；`watch.baseline.json` 同样可写。修复：`watchlist.json`/`watch.baseline.json` 迁入安全状态目录；`watch.add` 路径白名单。
+- **R20（持久化基线投毒压掉启动项告警）**：medium 写 HKCU Run `SfR20Probe` 后直接改 `persist_baseline.json` 把该值写进基线，diff 结果 PS001 high 告警从 1 变 0。修复：`persist_baseline.json` 迁入安全状态目录。
+- **R21（审计日志可截断）**：medium 直接截断 `logs\security.log`（实测 112242 字节 → 0）。修复：审计日志迁入安全状态目录 `state\logs\security.log`。
+- **R22（签名缓存投毒伪造可信签名）**：`sigcache.json` 位于用户目录可写（1511 条，包含 kind/signer），注入伪造 `kind=ok, cn=Microsoft Corporation` 条目被文件接受。修复：`sigcache.json`、`guard_config.json`、`response.json` 迁入安全状态目录。
+- 回归套件 `tools/test_free_enhancements.py`：测试进程改用隔离的 LOCALAPPDATA + SILVERFOX_SECURE_DIR；新增 R15–R22 断言（状态文件均在安全目录、devtrust 过滤无效条目、guard 拒绝系统备份源/恢复目标/快照 ID 穿越/系统 vault、watch 拒绝系统目录与盘根、kill_allowed 拒绝自身与不存在 PID）。
+- 版本 v2026.12.19.9；更新清单 62 个文件。
+
 ## v2026.12.19.8（2026-12-19）
 
 ### 回归测试抓到的修复：跨盘符路径判断

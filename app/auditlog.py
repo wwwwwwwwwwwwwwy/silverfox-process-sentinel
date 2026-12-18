@@ -33,7 +33,7 @@ import time
 
 import paths
 
-LOG_DIR = os.path.join(paths.DATA_DIR, "logs")
+LOG_DIR = os.path.join(paths.SECURE_STATE_DIR, "logs")
 LOG_FILE = os.path.join(LOG_DIR, "security.log")
 # 单文件上限，超过就滚成 .1（只保留一代，安全日志不该无限膨胀）
 MAX_BYTES = 2 * 1024 * 1024

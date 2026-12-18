@@ -14,6 +14,7 @@ from __future__ import annotations
 import ctypes
 import json
 import os
+import re
 import shutil
 import stat
 import threading
@@ -24,7 +25,7 @@ import psutil
 import paths
 import winapi
 
-CONFIG_FILE = os.path.join(paths.DATA_DIR, "guard_config.json")
+CONFIG_FILE = paths.secure_state_file("guard_config.json")
 DEFAULT_VAULT = os.path.join(paths.DATA_DIR, "vault")
 _CFG_LOCK = threading.Lock()
 _JOB_LOCK = threading.Lock()
@@ -74,10 +75,13 @@ def set_config(patch: dict) -> dict:
     with _CFG_LOCK:
         c = _load_cfg()
         if "source" in patch:
-            c["source"] = os.path.abspath(os.path.expandvars(os.path.expanduser(str(patch.get("source") or "").strip().strip('"')))) if str(patch.get("source") or "").strip() else ""
+            sv = str(patch.get("source") or "").strip().strip('"')
+            sp = os.path.abspath(os.path.expandvars(os.path.expanduser(sv))) if sv else ""
+            c["source"] = sp if (sp and _user_space(sp)) else ""
         if "vault" in patch:
             v = str(patch.get("vault") or "").strip().strip('"')
-            c["vault"] = os.path.abspath(os.path.expandvars(os.path.expanduser(v))) if v else ""
+            vp = os.path.abspath(os.path.expandvars(os.path.expanduser(v))) if v else ""
+            c["vault"] = vp if (vp and _user_space(vp)) else ""
         if "auto_enabled" in patch:
             c["auto_enabled"] = bool(patch.get("auto_enabled"))
         if "auto_hours" in patch:
@@ -308,13 +312,49 @@ def _clean_partial(path: str):
         pass
 
 
+def _protected_roots() -> list[str]:
+    """红队 R15：管理员服务执行备份/恢复时绝对不允许触碰的目录（系统/程序/安全状态）。"""
+    out = []
+    for v in (os.environ.get("SystemRoot") or r"C:\Windows",
+              os.environ.get("ProgramFiles") or r"C:\Program Files",
+              os.environ.get("ProgramFiles(x86)") or r"C:\Program Files (x86)",
+              os.environ.get("ProgramData") or r"C:\ProgramData",
+              paths.PROGRAM_DIR, paths.SECURE_DIR):
+        if v:
+            out.append(os.path.abspath(v))
+    return out
+
+
+def _user_space(p: str) -> bool:
+    """只允许用户目录 / 临时目录下的路径（不含任何系统、程序或安全状态目录）。"""
+    try:
+        ap = os.path.abspath(str(p or ""))
+        for prot in _protected_roots():
+            if _is_inside(ap, prot):
+                return False
+        for root in (os.environ.get("USERPROFILE") or os.path.expanduser("~"),
+                     os.environ.get("TEMP") or "", os.environ.get("TMP") or ""):
+            if root and _is_inside(ap, root):
+                return True
+        return False
+    except Exception:
+        return False
+
+
+_SNAP_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
 def start_backup(source: str, vault: str = "", reason: str = "manual") -> dict:
     global _JOB
     source = os.path.abspath(os.path.expandvars(os.path.expanduser(str(source or "").strip().strip('"'))))
     if not os.path.isdir(source):
         return {"ok": False, "msg": "要备份的文件夹不存在：" + source}
+    if not _user_space(source):
+        return {"ok": False, "msg": "拒绝：只允许备份用户目录或临时目录下的文件夹（不能备份系统/程序/ProgramData/本工具安全目录）"}
     v = str(vault or "").strip().strip('"')
     vault = os.path.abspath(os.path.expandvars(os.path.expanduser(v))) if v else DEFAULT_VAULT
+    if not _user_space(vault):
+        return {"ok": False, "msg": "拒绝：保险箱位置只允许用户目录或临时目录（不能指向系统/程序/ProgramData 目录）"}
     if _is_inside(vault, source):
         return {"ok": False, "msg": "保险箱不能放在被备份的文件夹里面（否则勒索会一起加密），请换一个位置（建议移动硬盘或网盘同步目录）"}
     with _JOB_LOCK:
@@ -458,17 +498,24 @@ def start_restore(vault: str, snapshot_id: str, dest: str = "") -> dict:
     global _JOB
     v = str(vault or "").strip().strip('"')
     vault = os.path.abspath(os.path.expandvars(os.path.expanduser(v))) if v else DEFAULT_VAULT
+    if not _user_space(vault):
+        return {"ok": False, "msg": "拒绝：保险箱位置只允许用户目录或临时目录"}
+    sid = str(snapshot_id or "")
+    if not _SNAP_ID_RE.match(sid):
+        return {"ok": False, "msg": "快照 ID 不合法"}
     man = _read_manifest(vault)
-    snap = next((s for s in (man.get("snapshots") or []) if isinstance(s, dict) and str(s.get("id")) == str(snapshot_id)), None)
+    snap = next((s for s in (man.get("snapshots") or []) if isinstance(s, dict) and str(s.get("id")) == sid), None)
     if not snap:
-        return {"ok": False, "msg": "找不到这个快照：" + str(snapshot_id)}
-    snap_dir = os.path.join(vault, "snapshots", str(snapshot_id))
-    if not os.path.isdir(snap_dir):
+        return {"ok": False, "msg": "找不到这个快照：" + sid}
+    snap_dir = os.path.join(vault, "snapshots", sid)
+    if not os.path.isdir(snap_dir) or not _is_inside(snap_dir, vault):
         return {"ok": False, "msg": "快照目录不存在（可能被删除）：" + snap_dir}
     source = str(snap.get("source") or "")
     d = str(dest or "").strip().strip('"')
     if d:
         dest_path = os.path.abspath(os.path.expandvars(os.path.expanduser(d)))
+        if not _user_space(dest_path):
+            return {"ok": False, "msg": "拒绝：恢复目标只允许用户目录或临时目录（不能写入系统/程序/ProgramData/本工具安全目录）"}
     else:
         src_clean = source.rstrip("\\/")
         # 盘符根目录（如 D:\）没有父路径，不能拼成 "D:_restored_…"，改用保险箱下的 restored 目录

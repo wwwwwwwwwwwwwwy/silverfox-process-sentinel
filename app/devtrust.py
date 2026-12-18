@@ -18,7 +18,7 @@ import uuid
 
 import paths
 
-FILE = os.path.join(paths.DATA_DIR, "dev_trust.json")
+FILE = paths.secure_state_file("dev_trust.json")
 MATCH_TYPES = {
     "exe_path": "完整路径（精确匹配）",
     "exe_prefix": "路径前缀（文件夹）",
@@ -36,12 +36,28 @@ def _norm_val(v: str) -> str:
     return (v or "").strip()
 
 
+def _filter_valid(entries) -> list:
+    """R18：直接写文件也要过与 API 相同的校验；不合格条目绝不生效。"""
+    out = []
+    for e in entries or []:
+        if not isinstance(e, dict):
+            continue
+        m = e.get("match") or {}
+        if not isinstance(m, dict):
+            continue
+        ok, _ = validate(str(m.get("type") or ""), str(m.get("value") or ""))
+        if ok:
+            out.append(e)
+    return out[:500]
+
+
 def load() -> dict:
     with _lock:
         try:
             with open(FILE, "r", encoding="utf-8") as f:
                 d = json.load(f)
             if isinstance(d, dict) and isinstance(d.get("entries"), list):
+                d["entries"] = _filter_valid(d.get("entries"))
                 return d
         except FileNotFoundError:
             pass
@@ -51,7 +67,7 @@ def load() -> dict:
 
 
 def _save(d: dict) -> None:
-    os.makedirs(paths.DATA_DIR, exist_ok=True)
+    os.makedirs(os.path.dirname(FILE), exist_ok=True)
     tmp = FILE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=1)

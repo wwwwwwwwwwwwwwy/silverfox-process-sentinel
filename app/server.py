@@ -161,7 +161,7 @@ class Monitor:
         self.artifact_findings: list[dict] = []
         self.sig_cache: dict[str, dict] = {}
         # 签名结果持久化：重启后只校验新增/变化的文件，不再把几百个文件重验一遍
-        self._sig_file = os.path.join(WORKSPACE, "sigcache.json")
+        self._sig_file = paths.secure_state_file("sigcache.json")
         # F-006：签名校验的连续失败次数（path -> 次数）。
         # 失败结果**不进 sig_cache**（否则本会话永不重试），改用这个可恢复的计数：
         # 3 次以内下一轮自动重试，超过后不再重试但会在界面上显示出来。
@@ -3356,7 +3356,11 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 pid = 0
             if pid in PROTECTED_PIDS or pid <= 4 or pid == os.getpid():
-                self._json({"ok": False, "msg": f"拒绝：PID {pid} 属受保护的系统进程或监视器自身"})
+                self._json({"ok": False, "msg": f"拒绝：PID {pid} 属受保护的系统进程或监视器自身"}, 400)
+                return
+            ok_allow, why_not = winapi.kill_allowed(pid)
+            if not ok_allow:
+                self._json({"ok": False, "msg": why_not}, 403)
                 return
             ok, msg = winapi.kill_process(pid) if pid else (False, "无效 PID")
             self._json({"ok": ok, "msg": msg})

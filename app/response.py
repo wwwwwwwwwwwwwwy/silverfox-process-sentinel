@@ -42,7 +42,7 @@ import winapi
 
 _LOCK = threading.RLock()
 _BUSY = False
-_STATE_FILE = os.path.join(paths.DATA_DIR, "response.json")
+_STATE_FILE = paths.secure_state_file("response.json")
 
 # 触发自动处置的网络规则（纯网络行为规则；N005 只是"高风险进程持有外联"，
 # 可能仅由进程侧的弱特征叠加造成，为避免误断网不作为唯一触发依据）

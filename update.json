@@ -2,8 +2,8 @@
   "files": [
     {
       "path": "app/auditlog.py",
-      "sha256": "2adab0d494dd694edeab89034137c98e5e4c23d856903940036e8c0eb917c41a",
-      "size": 4423
+      "sha256": "e954ff695a1103410b087d5d6aa71264130ada90073dda31fc71eb953beb0d79",
+      "size": 4431
     },
     {
       "path": "app/autostart.py",
@@ -22,8 +22,8 @@
     },
     {
       "path": "app/devtrust.py",
-      "sha256": "aadcef1766123d56474f259fdcb107b60e600cf3aa653f2000252c81d3d9a7e3",
-      "size": 6099
+      "sha256": "56c4624e5c0ee66cfb9a5c12e1c9e70cb939d8b54762e233ce61477a36b90857",
+      "size": 6627
     },
     {
       "path": "app/dnsmon.py",
@@ -57,8 +57,8 @@
     },
     {
       "path": "app/guard.py",
-      "sha256": "4b6b531b0a81aff44ba83e68b210ff8d1d8464d865e58c69ea76d0418d85e9d9",
-      "size": 26834
+      "sha256": "94f2e64b4327b5feabdb855004fe9ef4ef6c5f1255fb900899e3217e137a49e2",
+      "size": 29028
     },
     {
       "path": "app/heal_system.py",
@@ -112,13 +112,13 @@
     },
     {
       "path": "app/paths.py",
-      "sha256": "b440adcc9eabb8dceccf78fc8f27c78e76dedd6b8834c6ffc09d19cd76574477",
-      "size": 6074
+      "sha256": "30ad9af0fc62dcf1dfcf56a10ee6660f9d6e62fbdb91dfbcf6095fd87ad07ed6",
+      "size": 7776
     },
     {
       "path": "app/persist.py",
-      "sha256": "1cc402d53fca48738435deae738742c5cd9e0ab56ace71a9431ffbc959ae897b",
-      "size": 22781
+      "sha256": "bc5ef14ab2f2c38eafed18a38d6fd66bd00e87994a3e572287059eef174a77a9",
+      "size": 22776
     },
     {
       "path": "app/quarantine.py",
@@ -152,8 +152,8 @@
     },
     {
       "path": "app/response.py",
-      "sha256": "33e5bfe439a1aae83070710d8260d05835d5203259d0f457ee088d58b706606a",
-      "size": 34043
+      "sha256": "050af85bd65a43e18c6aa4800e628a6842f5fbe076d15cf573876611d734ef79",
+      "size": 34038
     },
     {
       "path": "app/rules.py",
@@ -177,13 +177,13 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "81b2497c95d956dd89271aaede39244c5e36db92ffc8dcd346c47c7338674090",
-      "size": 239327
+      "sha256": "77ca6540e89c944ba157e77d424e8e12370bdbf385035ffef4a6997a48f9afa4",
+      "size": 239504
     },
     {
       "path": "app/settings.py",
-      "sha256": "81d92bcd42b07513bc23db1c740a3a907abf9411e6997ea11477255e2a08fea8",
-      "size": 4569
+      "sha256": "ff856014e68f8f3dbfa406c1b8f972bcd2a533029ee3c7826f13c2da516ec4ec",
+      "size": 4564
     },
     {
       "path": "app/stopdjvu.py",
@@ -217,13 +217,13 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "747e0c93ca06c7cc8802d683e93ace067d1166b03c70187d75bcb76e84a67999",
+      "sha256": "6673d25d28b56fa47f001fb2ffa2e574eb41edeee5b652dab740f56129105198",
       "size": 2415
     },
     {
       "path": "app/watch.py",
-      "sha256": "e6ca2d1cb9c3378b53cab58730c865fd136c4c80d25d0d51505994e1abe9d390",
-      "size": 18352
+      "sha256": "43c29c1e0a34765387880c9bdabc7e8070a0821d190e926e0f7048f6bcf67eb1",
+      "size": 20103
     },
     {
       "path": "app/web/app.js",
@@ -282,13 +282,13 @@
     },
     {
       "path": "app/whitelist.py",
-      "sha256": "b57f2887f340472fc0343d5313ac81d8f504e076722a1132ebc570c516eda630",
-      "size": 24989
+      "sha256": "982896a4ec296178ed57c7bd289b3f73f30eb35be32c12fd0ac20aa2afc6441e",
+      "size": 25053
     },
     {
       "path": "app/winapi.py",
-      "sha256": "b1df832444ad6c813a4e7beef7ab72f666bad84d539fa7685aa000a4f4aa514c",
-      "size": 51811
+      "sha256": "92c17987ff1eea12b1d1d64738ba5cc3646ac2255f49e87a99b91423b5aeacad",
+      "size": 55296
     },
     {
       "path": "launcher.pyw",
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "修复跨盘符路径判断：fileguard 分析路径限制不再误拒用户目录/TEMP 文件；回归套件全通过。",
-  "published_at": "2026-12-18T18:41:12Z",
+  "notes": "红队100轮第三批：敏感状态迁入ProgramData安全目录(防devtrust/设置/白名单/监控/持久化/审计/签名缓存篡改)、guard备份恢复路径白名单、/api/kill仅允许当前用户会话中低完整性进程、watch路径白名单",
+  "published_at": "2026-12-18T19:08:21Z",
   "schema": 1,
-  "sig_v2": "cmqO56ph8qZhOrh8l4zkZuQnLEicJaYCemrNisRADZKB/a6BOqGIg7gjeDolaDayjaqeH6hYY9JGEKckp7n1Dw==",
-  "tag": "v2026.12.19.8",
-  "version": "2026.12.19.8"
+  "sig_v2": "cDEISqRLmXeRy5HmbfmI/BQCktRIxKcNTTTw5jMSC6lCkktk0Bxi5Jo0DiuikbzREqrkKU/GHfiHNDd+TtmqCg==",
+  "tag": "v2026.12.19.9",
+  "version": "2026.12.19.9"
 }
