@@ -15,6 +15,13 @@
 
 ---
 
+## v2026.12.19.19（2026-12-19）
+
+### 红队 100 轮 · R97 进程 DACL 加固补强
+- v19.18 上线后抓包发现：工具进程树中出现未加固的重复实例（部分进程 DACL 仍是默认值含登录 SID ACE，medium 仍可结束），且自愈竞争会反复拉起多套 watchdog/main/defguard。
+- 补强：`winapi.start_self_harden()` 后台线程每 8 秒重新加固自身 DACL（main/watchdog/defguard 启动时调用）；同时父进程在 `Popen` 拉起子进程后立即调用 `harden_process_acl(child_pid)`（watchdog.start_monitor → main；defguard.ensure_agent_running → defguard；defguard.ensure_watchdog → watchdog），确保子进程在自加固前也不存在可杀窗口。
+- 版本 v2026.12.19.19；更新清单 62 个文件。
+
 ## v2026.12.19.18（2026-12-19）
 
 ### 红队 100 轮 · 第十批修复（R96：进程 DACL 加固，阻止同用户 medium 结束管理员进程）

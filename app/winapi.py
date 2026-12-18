@@ -1264,6 +1264,27 @@ def harden_process_acl(pid: int | None = None) -> bool:
         return False
 
 
+def start_self_harden(interval: float = 8.0) -> None:
+    """R97 补强：后台周期性重新加固自身进程 DACL（防止启动早期单次加固失败/被重置）。"""
+    try:
+        import threading
+        if getattr(start_self_harden, "_started", False):
+            return
+        start_self_harden._started = True
+
+        def _loop():
+            while True:
+                try:
+                    harden_process_acl()
+                except Exception:
+                    pass
+                time.sleep(float(interval))
+        t = threading.Thread(target=_loop, daemon=True, name="acl-harden")
+        t.start()
+    except Exception:
+        pass
+
+
 def kill_allowed(pid: int) -> tuple[bool, str]:
     """红队 R16：本地 API 只能结束当前用户会话内的普通/中低完整性进程。
 

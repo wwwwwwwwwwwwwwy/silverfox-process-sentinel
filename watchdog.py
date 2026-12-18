@@ -306,11 +306,16 @@ def start_monitor():
                 if _k.upper().startswith("PYTHON"):
                     env.pop(_k, None)
             env["PYTHONNOUSERSITE"] = "1"
-            subprocess.Popen([pyw, main_py, "--no-window"], cwd=BASE, env=env,
+            _mp = subprocess.Popen([pyw, main_py, "--no-window"], cwd=BASE, env=env,
                              creationflags=CREATE_NO_WINDOW,
                              stdin=subprocess.DEVNULL,
                              stdout=lf,
                              stderr=lf)
+            try:
+                import winapi as _wa2
+                _wa2.harden_process_acl(_mp.pid)
+            except Exception:
+                pass
         log("已拉起监视器（无窗口）")
     except Exception as e:
         log("拉起监视器失败：" + repr(e))
@@ -336,6 +341,7 @@ def main():
             sys.path.insert(0, APP_DIR)
         import winapi
         winapi.harden_process_acl()
+        winapi.start_self_harden()
     except Exception:
         pass
     os.makedirs(DATA, exist_ok=True)

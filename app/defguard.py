@@ -277,6 +277,11 @@ def ensure_agent_running(register_pid=None) -> bool:
                              env=paths.safe_python_env(),
                              creationflags=CREATE_NO_WINDOW, stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            import winapi as _wa2
+            _wa2.harden_process_acl(p.pid)
+        except Exception:
+            pass
         if callable(register_pid):
             try:
                 register_pid(p.pid)
@@ -439,9 +444,14 @@ def ensure_watchdog() -> bool:
         pyw = _pythonw_exe()
         if not os.path.isfile(wd) or not pyw or not os.path.isfile(pyw):
             return False
-        subprocess.Popen([pyw, wd, "--run"], cwd=base, env=paths.safe_python_env(),
+        _wp = subprocess.Popen([pyw, wd, "--run"], cwd=base, env=paths.safe_python_env(),
                          creationflags=CREATE_NO_WINDOW,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            import winapi as _wa3
+            _wa3.harden_process_acl(_wp.pid)
+        except Exception:
+            pass
         _log("看门狗不在运行，已由 Defender 守护进程补拉")
         return True
     except Exception:
@@ -682,6 +692,7 @@ def agent_main() -> int:
     try:
         import winapi as _wa
         _wa.harden_process_acl()
+        _wa.start_self_harden()
     except Exception:
         pass
     kernel32 = ctypes.windll.kernel32

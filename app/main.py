@@ -148,6 +148,7 @@ def main():
     try:
         import winapi as _wa
         _wa.harden_process_acl()
+        _wa.start_self_harden()
     except Exception:
         pass
     # 卡死诊断：每 15 秒把线程栈写进 service-stack.log（不依赖控制台）

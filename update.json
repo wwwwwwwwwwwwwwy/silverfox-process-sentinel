@@ -17,8 +17,8 @@
     },
     {
       "path": "app/defguard.py",
-      "sha256": "97f60ba9db9166f5e22a17a1d015241d17c2dea13666fd1cf2bd96521ebe7be0",
-      "size": 31380
+      "sha256": "884c9a1d63becf539f207e4d8c33e9cf4b8f76dade8a9c60843cfc1e1026622d",
+      "size": 31686
     },
     {
       "path": "app/devtrust.py",
@@ -92,8 +92,8 @@
     },
     {
       "path": "app/main.py",
-      "sha256": "1681c45f079820ad53d9160b3d662798a2d90902ffc5fe4db4205af77d2198f1",
-      "size": 19828
+      "sha256": "47d6691be68132bc2b102a319cd8c13cebfd0305acd45e97b47d2d43d72b6dbc",
+      "size": 19860
     },
     {
       "path": "app/memscan.py",
@@ -217,7 +217,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "08fb44b3320ef64ceb220d4b5c9ef933a83368526dbe93b7d22e92532d9eea0d",
+      "sha256": "c12d37938c1a6c1b4021f03cb19cfda58279fcc7b3998f74ab9348e17ecd0156",
       "size": 2416
     },
     {
@@ -287,8 +287,8 @@
     },
     {
       "path": "app/winapi.py",
-      "sha256": "652a35a79564bcc86a936171e91ebb8e18df2c1def69523e08d389c9e353295b",
-      "size": 59552
+      "sha256": "aa0c5c4a71f1c730b7fc36ba6ee2ead112a303d2e338b2346e4a1cf04d830626",
+      "size": 60223
     },
     {
       "path": "launcher.pyw",
@@ -302,8 +302,8 @@
     },
     {
       "path": "watchdog.py",
-      "sha256": "4dc2b14a97c2bb63ce735588e935f585f2e87f24e9bc76e2370132b3c51d8fea",
-      "size": 16136
+      "sha256": "4883d404707cec455c097ea19894f4f6a34ad1d02f21f835114d4df98323c85a",
+      "size": 16332
     },
     {
       "path": "启动银狐监视器.vbs",
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "红队100轮第十批：进程DACL加固(SYSTEM/Administrators only)阻止medium结束main/watchdog/defguard/kill_prompt",
-  "published_at": "2026-12-18T20:29:00Z",
+  "notes": "红队100轮：R97 DACL加固补强（周期自加固+父进程拉起子进程即加固），v19.19",
+  "published_at": "2026-12-18T20:42:15Z",
   "schema": 1,
-  "sig_v2": "WvLKbcbJtfkLn0ELz+nFGqqnC4D+rECnhrlq6TAdhL2MB2fIGJES6q3NV34vH7dgzYlb6dQwR79qyp5r0dF2Dw==",
-  "tag": "v2026.12.19.18",
-  "version": "2026.12.19.18"
+  "sig_v2": "ayVN58vaLii4ii5tJjriHvNxY8wrzhHpZT5zKBpnOT4cLbNHPP3EG5Zrn6fYtsI4LBuZZoq0hwL0phbiRE1hBw==",
+  "tag": "v2026.12.19.19",
+  "version": "2026.12.19.19"
 }
