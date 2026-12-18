@@ -15,6 +15,14 @@
 
 ---
 
+## v2026.12.18.8（2026-12-18）
+
+### 免费兜底：12 条内核 ASR + Windows 计划任务自愈（SilverFoxSentinelHeal）
+- ASR 从 10 条扩到 12 条：新增「拦截从 USB 运行不受信任或未签名的程序」（b2b3f03d…）、「拦截来自电子邮件客户端和 Webmail 的可执行内容」（be9ba2d9…）；修正 7674ba52… 的说明为「拦截 Adobe Reader 创建子进程」。守护线程把任一条未处于阻断(1)视为降级并重装；界面动态显示 ASR 12/12。
+- 新增 `app/heal_task.py`：由 Windows 任务计划程序以当前用户交互式最高权限运行（登录时 + 每 5 分钟），不常驻；检测到用户主动停止标记 `watchdog.pause` 直接跳过；否则校验/修复安装目录与 recovery 副本、重建失效快捷方式，并补拉 Defender 守护进程与看门狗（主程序由看门狗拉起）；主目录损坏时直接从 recovery 副本拉起。`--install` 注册计划任务 `SilverFoxSentinelHeal`（InteractiveToken / HighestAvailable，不隐藏，运行 `recovery\app\heal_task.py`）。
+- 本机实测：ASR 12 条全部启用并成为守护基线；计划任务注册成功、触发器（登录 + 每 5 分钟）正常；杀光 Defender 守护 + 看门狗 + 主程序后手动触发计划任务成功全量拉起（见部署记录）。
+- 版本 v2026.12.18.8；更新清单 53 个文件（新增 app/heal_task.py）。
+
 ## v2026.12.18.7（2026-12-18）
 
 ### 借力 Windows 内核 ASR：守护线程维持 10 条内核级攻击面缩减规则

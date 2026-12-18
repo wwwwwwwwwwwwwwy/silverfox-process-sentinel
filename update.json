@@ -17,8 +17,8 @@
     },
     {
       "path": "app/defguard.py",
-      "sha256": "56b3a14506b7ac9c10f1ddde2b17851433aaf3a75f72925dded0ef1ee7fb03ea",
-      "size": 28037
+      "sha256": "6cfb02899b2b1d7ace258b35ffb0a472ff443c8ed7e0f8aad14f799f1ac3ad33",
+      "size": 28414
     },
     {
       "path": "app/devtrust.py",
@@ -49,6 +49,11 @@
       "path": "app/guard.py",
       "sha256": "4b6b531b0a81aff44ba83e68b210ff8d1d8464d865e58c69ea76d0418d85e9d9",
       "size": 26834
+    },
+    {
+      "path": "app/heal_task.py",
+      "sha256": "e5804c32de9a5493482a5f338f7918ddfcde09acca1b276208dee97f20ea2bce",
+      "size": 10032
     },
     {
       "path": "app/history.py",
@@ -167,7 +172,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "235c3af24c7188becec9a207214248b77e382323e5718846625a2f0a40b7d8fc",
+      "sha256": "ad3157de20e57dbac437858cf0f666667e7f62dee34effb417b31140de00c2ec",
       "size": 2415
     },
     {
@@ -263,10 +268,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "借力 Windows 内核：Defender 守护线程维持 10 条 ASR 内核级攻击面缩减规则（BYOVD/凭据窃取/WMI 持久化/Office/脚本/安全模式重启），被关自动重装并告警；状态显示 ASR 10/10。",
-  "published_at": "2026-12-18T13:44:47Z",
+  "notes": "ASR 扩到 12 条（新增 USB 未签名程序、邮件/Webmail 可执行内容拦截）；新增计划任务自愈 SilverFoxSentinelHeal（登录+每5分钟）：校验/修复主目录与恢复副本、重建快捷方式、补拉 Defender守护/看门狗/主程序；杀光工具进程也能被任务拉起。",
+  "published_at": "2026-12-18T15:14:25Z",
   "schema": 1,
-  "sig_v2": "Z4xhDGYnRLVd+dGhV4Z7DFPR8KCoMAoXry2kODg3A8KQlMOGX/HF7A6Z6gq+rcGPznFHNm9kaHnTaWZRjBvXCQ==",
-  "tag": "v2026.12.18.7",
-  "version": "2026.12.18.7"
+  "sig_v2": "YgC7Sgr2Ozs1JHZ8Di6aWJUJNMB3kiFc/PmAEtF1WQ440py6T9xRSJqP1H8tBCG98uNwZo1bsE6UANuPqLQwAA==",
+  "tag": "v2026.12.18.8",
+  "version": "2026.12.18.8"
 }

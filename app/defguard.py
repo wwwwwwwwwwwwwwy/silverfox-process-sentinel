@@ -53,6 +53,7 @@ AGENT_INTERVAL = 1.2
 
 # Microsoft Defender ASR（Attack Surface Reduction）规则 —— 由 Windows 内核 WdFilter 执行。
 # 全部经本机实测 Add-MpPreference 可启用；守护线程检测到被关闭会重新启用。
+# 共 12 条（10 条核心 + USB 未签名程序 + 邮件/Webmail 可执行内容）。
 ASR_RULES = (
     ("56a863a9-875e-4185-98a7-b882c64b5ce5", "拦截滥用易受攻击的已签名驱动（BYOVD）"),
     ("9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2", "拦截从 LSASS 窃取凭据"),
@@ -61,9 +62,11 @@ ASR_RULES = (
     ("3b576869-a4ec-4529-8536-b80a7769e899", "拦截 Office 应用创建可执行内容"),
     ("75668c1f-73b5-4cf0-bb93-3ecf5cb7cc84", "拦截 Office 应用向其他进程注入代码"),
     ("92e97fa1-2edf-4476-bdd6-9dd0b4dddc7b", "拦截 Office 宏调用 Win32 API"),
-    ("7674ba52-37eb-4a4f-a9a1-f0f9a1619a2c", "拦截 Office 通信应用创建子进程"),
+    ("7674ba52-37eb-4a4f-a9a1-f0f9a1619a2c", "拦截 Adobe Reader 创建子进程"),
     ("d3e037e1-3eb8-44c8-a917-57927947596d", "拦截 JS/VBS 脚本启动下载的可执行内容"),
     ("33ddedf1-c6e0-47cb-833e-de6133960387", "拦截将机器重启进安全模式"),
+    ("b2b3f03d-6a65-4f7b-a9c7-1c7ef74a9ba4", "拦截从 USB 运行不受信任或未签名的程序"),
+    ("be9ba2d9-53ea-4cdc-84e5-9b1eeee46550", "拦截来自电子邮件客户端和 Webmail 的可执行内容"),
 )
 ASR_IDS = tuple(x[0] for x in ASR_RULES)
 
@@ -484,7 +487,7 @@ foreach ($key in @($prefs.Keys)) {
   $o.prefs += [pscustomobject]$r
 }
 # 3b) 重新启用 ASR 内核规则（防 BYOVD / LSASS 窃取 / WMI 持久化 / Office / 脚本 / 安全模式重启）
-$asrRules = @('56a863a9-875e-4185-98a7-b882c64b5ce5','9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2','e6db77e5-3df2-4cf1-b95a-636979351e5b','d4f940ab-401b-4efc-aadc-ad5f3c50688a','3b576869-a4ec-4529-8536-b80a7769e899','75668c1f-73b5-4cf0-bb93-3ecf5cb7cc84','92e97fa1-2edf-4476-bdd6-9dd0b4dddc7b','7674ba52-37eb-4a4f-a9a1-f0f9a1619a2c','d3e037e1-3eb8-44c8-a917-57927947596d','33ddedf1-c6e0-47cb-833e-de6133960387')
+$asrRules = @('56a863a9-875e-4185-98a7-b882c64b5ce5','9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2','e6db77e5-3df2-4cf1-b95a-636979351e5b','d4f940ab-401b-4efc-aadc-ad5f3c50688a','3b576869-a4ec-4529-8536-b80a7769e899','75668c1f-73b5-4cf0-bb93-3ecf5cb7cc84','92e97fa1-2edf-4476-bdd6-9dd0b4dddc7b','7674ba52-37eb-4a4f-a9a1-f0f9a1619a2c','d3e037e1-3eb8-44c8-a917-57927947596d','33ddedf1-c6e0-47cb-833e-de6133960387','b2b3f03d-6a65-4f7b-a9c7-1c7ef74a9ba4','be9ba2d9-53ea-4cdc-84e5-9b1eeee46550')
 foreach ($id in $asrRules) {
   try {
     Add-MpPreference -AttackSurfaceReductionRules_Ids $id -AttackSurfaceReductionRules_Actions Enabled -ErrorAction Stop
