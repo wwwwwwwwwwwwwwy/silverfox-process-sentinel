@@ -145,6 +145,11 @@ def find_running_instance() -> str | None:
 
 
 def main():
+    try:
+        import winapi as _wa
+        _wa.harden_process_acl()
+    except Exception:
+        pass
     # 卡死诊断：每 15 秒把线程栈写进 service-stack.log（不依赖控制台）
     # ⚠️ 2026-12-15：原来只追加不封顶 —— 挂机 10 小时涨到 9.4MB（约 20MB/天），
     #    磁盘一直在被白白写入。现在文件超过 512KB 就 ftruncate(0)（O_APPEND 下从头写），

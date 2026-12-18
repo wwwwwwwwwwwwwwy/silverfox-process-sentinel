@@ -219,6 +219,11 @@ def _emergency(pend: dict, by: str):
 def main() -> int:
     if len(sys.argv) < 2:
         return 2
+    try:
+        import winapi as _wa
+        _wa.harden_process_acl()
+    except Exception:
+        pass
     ticket = str(sys.argv[1] or "")
     pend = selfdefense.get_pending()
     if not pend or str(pend.get("ticket") or "") != ticket:

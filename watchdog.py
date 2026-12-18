@@ -331,6 +331,13 @@ def main():
     if not acquire_single_instance():
         print("watchdog already running")
         return
+    try:
+        if APP_DIR not in sys.path:
+            sys.path.insert(0, APP_DIR)
+        import winapi
+        winapi.harden_process_acl()
+    except Exception:
+        pass
     os.makedirs(DATA, exist_ok=True)
     try:
         with open(PID_FILE, "w", encoding="ascii") as f:

@@ -1219,6 +1219,51 @@ def _token_integrity_rid(pid: int) -> int:
         k32.CloseHandle(h)
 
 
+def harden_process_acl(pid: int | None = None) -> bool:
+    """红队 R96：把进程 DACL 收紧为仅 SYSTEM/Administrators 完全控制。
+
+    实测同用户 medium 进程（同一账户 SID + medium 完整性）可以直接 TerminateProcess 结束
+    高完整性的 main/watchdog/defguard；收紧进程 DACL 后 medium 结束操作返回 AccessDenied，
+    管理员（高完整性令牌含 Administrators 组）与 SYSTEM 仍可管理/自愈该进程。
+    """
+    try:
+        import ctypes
+        from ctypes import wintypes
+        adv = ctypes.windll.advapi32
+        k32 = ctypes.windll.kernel32
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        h = k32.OpenProcess(0x00040000, False, int(pid or os.getpid()))  # WRITE_DAC
+        if not h:
+            return False
+        try:
+            pSD = ctypes.c_void_p()
+            adv.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
+                wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.ULONG)]
+            adv.ConvertStringSecurityDescriptorToSecurityDescriptorW.restype = wintypes.BOOL
+            if not adv.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                    "D:P(A;;GA;;;SY)(A;;GA;;;BA)", 1, ctypes.byref(pSD), None):
+                return False
+            try:
+                present = wintypes.BOOL(); defaulted = wintypes.BOOL(); pDacl = ctypes.c_void_p()
+                adv.GetSecurityDescriptorDacl.argtypes = [
+                    ctypes.c_void_p, ctypes.POINTER(wintypes.BOOL), ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.BOOL)]
+                adv.GetSecurityDescriptorDacl.restype = wintypes.BOOL
+                if not adv.GetSecurityDescriptorDacl(pSD, ctypes.byref(present), ctypes.byref(pDacl), ctypes.byref(defaulted)):
+                    return False
+                adv.SetSecurityInfo.argtypes = [
+                    wintypes.HANDLE, ctypes.c_int, wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+                adv.SetSecurityInfo.restype = wintypes.DWORD
+                rc = adv.SetSecurityInfo(h, 6, 0x00000004, None, None, pDacl, None)  # SE_KERNEL_OBJECT / DACL
+                return rc == 0
+            finally:
+                k32.LocalFree(pSD)
+        finally:
+            k32.CloseHandle(h)
+    except Exception:
+        return False
+
+
 def kill_allowed(pid: int) -> tuple[bool, str]:
     """红队 R16：本地 API 只能结束当前用户会话内的普通/中低完整性进程。
 

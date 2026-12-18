@@ -15,6 +15,14 @@
 
 ---
 
+## v2026.12.19.18（2026-12-19）
+
+### 红队 100 轮 · 第十批修复（R96：进程 DACL 加固，阻止同用户 medium 结束管理员进程）
+- 实测：同用户普通权限进程用 `psutil.Process(pid).kill()` 可直接结束高完整性的 `main.py`、`watchdog.py`、`defguard.py` 乃至管理员启动的 elevated 占位进程（同一用户 SID 在默认进程 DACL 中拥有终止权限；先前假设 medium 杀不掉管理员进程不成立）。这会造成检测/自愈窗口被反复打断。
+- 修复：新增 `winapi.harden_process_acl(pid)`，用 SDDL `D:P(A;;GA;;;SY)(A;;GA;;;BA)` 收紧进程 DACL（仅 SYSTEM 与 Administrators 完全控制）；`main.py`、`watchdog.py`、`defguard.agent_main()`、`kill_prompt.py` 启动即加固自身。原型实测：加固后的子进程被 medium `kill()` 抛 `AccessDenied`，管理员/SYSTEM 仍可管理（自愈链不受影响）。
+- 回归套件新增：对子进程 `harden_process_acl` 后 medium kill 必须 AccessDenied。
+- 版本 v2026.12.19.18；更新清单 62 个文件。
+
 ## v2026.12.19.17（2026-12-19）
 
 ### 红队 100 轮 · 第九批修复（R72–R73）

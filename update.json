@@ -17,8 +17,8 @@
     },
     {
       "path": "app/defguard.py",
-      "sha256": "08f5f775a2fe66a40433585e40f1d66ef06cd37528da762ec6044acfbe1502a6",
-      "size": 31274
+      "sha256": "97f60ba9db9166f5e22a17a1d015241d17c2dea13666fd1cf2bd96521ebe7be0",
+      "size": 31380
     },
     {
       "path": "app/devtrust.py",
@@ -87,13 +87,13 @@
     },
     {
       "path": "app/kill_prompt.py",
-      "sha256": "7ca7ddf943c964fc2d70441e072c3f74c7a6925e0f64ef70046c49261a1554fe",
-      "size": 18632
+      "sha256": "00e090eed1287d28489a52b1d3bd04e4681f3f56b8b056717785026c63ac3d38",
+      "size": 18738
     },
     {
       "path": "app/main.py",
-      "sha256": "70838bc261f509a28ffdc2a4ba4abf116b800a672344e74bbd94f9966860fc2e",
-      "size": 19722
+      "sha256": "1681c45f079820ad53d9160b3d662798a2d90902ffc5fe4db4205af77d2198f1",
+      "size": 19828
     },
     {
       "path": "app/memscan.py",
@@ -217,7 +217,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "f941ea02409aaba7648ecb1e2c705f8a645b47572512d5fa816a0a246b0357fb",
+      "sha256": "08fb44b3320ef64ceb220d4b5c9ef933a83368526dbe93b7d22e92532d9eea0d",
       "size": 2416
     },
     {
@@ -287,8 +287,8 @@
     },
     {
       "path": "app/winapi.py",
-      "sha256": "1bff9cf3c72242da9dd1abf59b0043f48cd7c209113b8f8257d8f7709ee4ee1e",
-      "size": 57079
+      "sha256": "652a35a79564bcc86a936171e91ebb8e18df2c1def69523e08d389c9e353295b",
+      "size": 59552
     },
     {
       "path": "launcher.pyw",
@@ -302,8 +302,8 @@
     },
     {
       "path": "watchdog.py",
-      "sha256": "1767034c7644d0ce4fe56927d281f8a4245cb2d42bfd8258249ed7738d5ffb37",
-      "size": 15958
+      "sha256": "4dc2b14a97c2bb63ce735588e935f585f2e87f24e9bc76e2370132b3c51d8fea",
+      "size": 16136
     },
     {
       "path": "启动银狐监视器.vbs",
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "红队100轮第九批：export接口冷却+毫秒文件名+报告保留50份、net/start拒绝NaN时长",
-  "published_at": "2026-12-18T20:21:57Z",
+  "notes": "红队100轮第十批：进程DACL加固(SYSTEM/Administrators only)阻止medium结束main/watchdog/defguard/kill_prompt",
+  "published_at": "2026-12-18T20:29:00Z",
   "schema": 1,
-  "sig_v2": "SZIyLLdmeuhDUZkSlF6TliJKm+Pk/7Cs4mku6Mkmlb7/3y4w21qNbG8wYBOqyUhkD9ewZOPRRvRN+2YFG4YQDw==",
-  "tag": "v2026.12.19.17",
-  "version": "2026.12.19.17"
+  "sig_v2": "WvLKbcbJtfkLn0ELz+nFGqqnC4D+rECnhrlq6TAdhL2MB2fIGJES6q3NV34vH7dgzYlb6dQwR79qyp5r0dF2Dw==",
+  "tag": "v2026.12.19.18",
+  "version": "2026.12.19.18"
 }

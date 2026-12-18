@@ -416,6 +416,21 @@ for _i in range(60):
     os.utime(_rp, (time.time() - (60 - _i), time.time() - (60 - _i)))
 server._prune_reports(50)
 check("prune_reports keeps at most 50", len([x for x in os.listdir(server.REPORT_DIR) if x.startswith("r72-")]) <= 50)
+# R96 进程 DACL 加固：medium 无法结束加固后的进程
+import psutil as _ps
+_ch = _sp.Popen([os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "cmd.exe"), "/c", "ping -n 2 127.0.0.1 >nul"],
+                creationflags=0x08000000)
+time.sleep(0.3)
+_okh = winapi.harden_process_acl(_ch.pid)
+_denied = False
+if _okh:
+    try:
+        _ps.Process(_ch.pid).kill()
+    except Exception as _e:
+        _denied = type(_e).__name__ == "AccessDenied"
+check("harden_process_acl blocks medium kill", _okh and _denied, (_okh, _denied))
+try: _ch.wait(timeout=8)
+except Exception: pass
 
 print("\nRESULT:", "ALL PASS" if not fails else ("FAILURES: " + ", ".join(fails)))
 shutil.rmtree(ROOT, ignore_errors=True)

@@ -679,6 +679,11 @@ def classify_scan_result(rc, out: str) -> str:
 
 # ============================================================ 独立保护进程
 def agent_main() -> int:
+    try:
+        import winapi as _wa
+        _wa.harden_process_acl()
+    except Exception:
+        pass
     kernel32 = ctypes.windll.kernel32
     kernel32.CreateMutexW.restype = ctypes.c_void_p
     handle = kernel32.CreateMutexW(None, False, AGENT_MUTEX)
