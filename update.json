@@ -26,6 +26,11 @@
       "size": 6099
     },
     {
+      "path": "app/dnsmon.py",
+      "sha256": "e4baf4942e0b5f5be2fbcb9aa6253380519d305085c8a9da397116cbd70ab11b",
+      "size": 5347
+    },
+    {
       "path": "app/ed25519.py",
       "sha256": "fd53fe53294bba5185f45c8e9a13e3aa7d9a4e37ee34654a46166787fdafed0f",
       "size": 3305
@@ -46,14 +51,24 @@
       "size": 5324
     },
     {
+      "path": "app/fileguard.py",
+      "sha256": "e75c27bbcaf12cc74ba40e785e0a16937486670753d483ac28ee555505047a5d",
+      "size": 28496
+    },
+    {
       "path": "app/guard.py",
       "sha256": "4b6b531b0a81aff44ba83e68b210ff8d1d8464d865e58c69ea76d0418d85e9d9",
       "size": 26834
     },
     {
+      "path": "app/heal_system.py",
+      "sha256": "38c6e6700ed601d1cbb97d8609e9a50830e19e34ccea8bae99c073035a61b6ef",
+      "size": 10099
+    },
+    {
       "path": "app/heal_task.py",
-      "sha256": "73397b427ba3817696d910c713c4b113abaad11a1826dfefbe87ff7556f15a58",
-      "size": 10299
+      "sha256": "c55685c2b1637d814282461c390aee85f91c82d4deb62f6399266ed3b5f10921",
+      "size": 10932
     },
     {
       "path": "app/history.py",
@@ -99,6 +114,16 @@
       "path": "app/paths.py",
       "sha256": "4f9978371eabd73afa8bb1a475d3265244226ff0a8c8e3ab0afebff34e1dd764",
       "size": 5303
+    },
+    {
+      "path": "app/persist.py",
+      "sha256": "f6d64ebca8fca739ed5b91c9f21e35e15cd133cf114b82f571dac46d6c1262a1",
+      "size": 22559
+    },
+    {
+      "path": "app/quarantine.py",
+      "sha256": "8601b052dd36ca0b3867071a9b575eb25dd496e401867fc3ee3682c8e2b55fcc",
+      "size": 7707
     },
     {
       "path": "app/ransom.py",
@@ -147,8 +172,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "717600c77a53f9fde57ea91525fcbe0eae8982bfbbee906f5a085c5c1398a054",
-      "size": 226747
+      "sha256": "aa5f9a0612730bcae73b1ff37403e54d5cc08ed963684f581705364f0d0ab9c8",
+      "size": 238867
     },
     {
       "path": "app/settings.py",
@@ -159,6 +184,16 @@
       "path": "app/stopdjvu.py",
       "sha256": "f8e91753f1ceaf5faa8a33128e7206d910f0d1fe3fddf4414c3fd23970ac35ce",
       "size": 23502
+    },
+    {
+      "path": "app/sysaudit.py",
+      "sha256": "04fe846cbbcf1955e0638fa65d4b1fd2d602b3446021f2ecd3049cc43f1029ee",
+      "size": 15784
+    },
+    {
+      "path": "app/sysmon_guard.py",
+      "sha256": "391bb6fbbc5a9b6b528228b8ada71137e7dd6d9e741139319d172c5d601a52cc",
+      "size": 20144
     },
     {
       "path": "app/tray.py",
@@ -177,7 +212,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "8d87a91b8c97361aec62c36c4787beebea886e0e0fc94736bdc9fd0cc354022f",
+      "sha256": "b04a017663680010d2a05dd06513f6c35b1eadaf7c88a3f8d7fd26ff43bee5e8",
       "size": 2415
     },
     {
@@ -222,13 +257,13 @@
     },
     {
       "path": "app/web/features.js",
-      "sha256": "a2f4ec6fd9f68e99138c63d740bcb3f3b7e8ed41a4fd292cda87386485eab639",
-      "size": 65186
+      "sha256": "dc1e000ffafaf312892a5167fb7cd39e2fcb2345619f13a2b514635e4bdb560a",
+      "size": 77306
     },
     {
       "path": "app/web/index.html",
-      "sha256": "f587d28dc5c9e2876bddb363a9ca33ded3880c24239a5c5e7d2692fa261f1e95",
-      "size": 32381
+      "sha256": "b0b7db4fbe97f1f8f03067511e2fa4a2e4ce1f27184117b948e1aed41149b275",
+      "size": 32892
     },
     {
       "path": "app/web/style.css",
@@ -273,10 +308,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "红队实测修复：暂停标记迁至 ProgramData 管理员保护目录并收紧 recovery/安全状态目录 ACL；严格校验 PID 防伪造；自愈计划任务 1 分钟；堵住普通权限停摆与 recovery 提权链。",
-  "published_at": "2026-12-18T16:23:08Z",
+  "notes": "免费增强全套：落盘/下载防护与静态预检、隔离区、持久化面扩展、DNS 域名观测、可选微软签名 Sysmon、SYSTEM 兜底任务、一键安全体检与修复、误报回归测试。",
+  "published_at": "2026-12-18T17:38:10Z",
   "schema": 1,
-  "sig_v2": "6AWfbjQcDjvYnPDH/l9hce0qaHVv5osdeOSEtB43+DknlK+tsFYDjej6NCAWi26bhyBh/aKpfVJE1+wBiJEZCA==",
-  "tag": "v2026.12.19.1",
-  "version": "2026.12.19.1"
+  "sig_v2": "toEw2u/xrVraFzafbHBxZDFHTg+fiH/gf7PL6sHKN5vGpLS05wT4Fib+BtLrb7g3K0vO7slek7f5qMk1NvMJBg==",
+  "tag": "v2026.12.19.3",
+  "version": "2026.12.19.3"
 }

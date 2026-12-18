@@ -31,6 +31,7 @@ if APP_DIR not in sys.path:
     sys.path.insert(0, APP_DIR)
 
 import defguard  # noqa: E402
+import heal_system  # noqa: E402
 import paths  # noqa: E402
 import recovery  # noqa: E402
 
@@ -252,7 +253,16 @@ def install_task() -> int:
                            capture_output=True, timeout=30, creationflags=CREATE_NO_WINDOW)
         out = (r.stdout + r.stderr).decode("mbcs", "replace").strip()
         print("schtasks rc=%d: %s" % (r.returncode, out[:400]))
-        return 0 if r.returncode == 0 else 4
+        if r.returncode != 0:
+            return 4
+        # 额外注册 SYSTEM 兜底任务：开机 + 每分钟检查/重建/启用/触发上面这个用户级自愈任务
+        try:
+            r2 = heal_system.install(recovery.RECOVERY_DIR, TASK_NAME, xml, heal_system.current_sid())
+            print("SYSTEM 兜底任务（%s）：%s %s" % (
+                "成功" if r2.get("ok") else "失败", heal_system.SYSTEM_TASK, str(r2.get("msg") or "")[:240]))
+        except Exception as e:
+            print("SYSTEM 兜底任务安装异常：%r" % (e,))
+        return 0
     finally:
         try:
             os.remove(xml_path)
@@ -266,7 +276,8 @@ if __name__ == "__main__":
     if "--status" in sys.argv:
         try:
             print({"manifest_primary": recovery.primary_dir(), "agent_alive": defguard.agent_alive(),
-                   "watchdog_running": defguard._watchdog_running(), "paused": os.path.isfile(PAUSE_FILE)})
+                   "watchdog_running": defguard._watchdog_running(), "paused": os.path.isfile(PAUSE_FILE),
+                   "system_guard": heal_system.status(force=True)})
         except Exception as e:
             print("status error: %r" % (e,))
         sys.exit(0)

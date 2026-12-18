@@ -15,6 +15,21 @@
 
 ---
 
+## v2026.12.19.3（2026-12-19）
+
+### 免费增强全套：落盘防护 / 隔离区 / 持久化面 / DNS / Sysmon / SYSTEM 兜底 / 安全体检 / 回归
+- 新增 `app/fileguard.py`：监控下载目录、桌面、微信/QQ 接收目录（及 `SILVERFOX_FILEGUARD_DIRS`），新落盘的可执行/脚本/压缩包先做 SHA-256、PE 头、双扩展名、伪装扩展名、MOTW、Authenticode 签名、银狐文件名 IOC、LNK 目标/命令、脚本高危命令、ZIP 成员静态预检；中危以上可调用 `MpCmdRun.exe -Scan -ScanType 3 -File` 定向扫描；在时间线和「文件落盘 / 下载防护」面板展示。
+- 新增 `app/quarantine.py`：`%ProgramData%\SilverFoxSentinel\quarantine` 隔离区，文件与索引 ACL 收紧为仅 Administrators/SYSTEM；记录原路径、SHA-256、原因，支持还原（先校验哈希）与删除；API：`/api/fileguard/quarantine`、`/api/quarantine/list|restore|delete`。只告警不自动删除文件。
+- 新增 `app/persist.py`：持久化面快照+变更告警，覆盖 Run/RunOnce、Winlogon Shell/Userinit、AppInit_DLLs、IFEO Debugger、HKCU COM 劫持、启动文件夹、Chrome/Edge/Brave 扩展（nativeMessaging/debugger/proxy 等高危权限）、WMI 事件订阅（忽略系统自带 SCM Event Log）、BITS 传输任务。首次运行只报本身即高危的异常（修改过的 Winlogon、WMI 命令消费者等），其余入基线；之后只报新增/变化。
+- 新增 `app/dnsmon.py`：周期解析 `ipconfig /displaydns` 本机缓存，建立 IP→域名映射，命中公开银狐 C2 域名产生 DNS001 高危告警，为网络告警附域名；不抓包、不发网络请求、不解析 DoH 内容。
+- 新增 `app/sysmon_guard.py` + UI/API：可选从 Microsoft Sysinternals 官方下载 Sysmon.zip，必须通过 Microsoft 签名校验才安装；精简配置覆盖 ProcessCreate/CreateRemoteThread/lsass ProcessAccess/ProcessTampering/WmiEvent/DriverLoad/DnsQuery。读取 `Microsoft-Windows-Sysmon/Operational`：25 仅对可写目录进程或 hollow/herpaderping 报高危（pwsh Image is replaced 降为计数观察），WMI 写入 19/20/21 高危、无效签名驱动 6 高危、跨进程远程线程 8 中危（需源/目标位于可写目录或命中 lsass）、DNS 22 命中 IOC 高危。处理卸载后旧 evtx 导致重装 wevtutil 4201 的问题（自动改名备份旧日志重试）。API：`/api/sysmon/status|install|uninstall`。
+- 新增 `app/heal_system.py`：注册 SYSTEM 级计划任务 `SilverFoxSentinelHealSystem`（开机 + 每分钟，Run As SYSTEM）；检查用户任务 `SilverFoxSentinelHeal`，缺失时用 ProgramData 备份 XML 重建、被禁用时 ENABLE，并 `/Run` 触发用户任务。用户任务被禁用/删除或工具进程全灭时，SYSTEM 兜底自动恢复；普通权限杀不掉 SYSTEM 进程。`heal_task --install` 自动安装。
+- 新增 `app/sysaudit.py` + 面板：一键只读体检 Defender/ASR/SmartScreen/防火墙/RDP/445/UAC/Office 宏/WSH/HVCI/安全启动/最近 Windows 更新/Defender 排除项；可修复白名单：`smartscreen_on`、`firewall_on`、`rdp_off`、`office_macro`、`wsh_off`，Defender 复用 `defguard_enforce_now`；API：`/api/sysaudit/run|fix`。
+- `server.py` 新增 aux-guard 线程统一调度；`state.enhanced` 增加 fileguard/persist/dnsmon/sysmon/sysaudit/system_guard/quarantine；`_net_alert` 附加 DNS 域名；新增 `fileguard/status|analyze|quarantine`、`persist/scan`、`quarantine/list`、`sysaudit/run|fix`、`sysmon/install|uninstall|status`。界面 `pane-rules` 新增「文件落盘 / 下载防护」「安全体检与系统增强」面板（隔离/还原/删除、体检+修复、Sysmon 安装卸载、持久化重扫、SYSTEM 兜底状态）。
+- 新增 `tools/test_free_enhancements.py` 误报回放回归套件：覆盖良性 PDF/TXT/已签名 PE/ZIP 不告警、双扩展名+MOTW+未签名、PE 伪装图片、LNK 调 PowerShell -enc、脚本下载执行、ZIP 内 LNK/EXE、银狐文件名、Run/Winlogon/WMI/浏览器高危权限/COM 可写路径等合成攻击样本，及隔离区往返、DNS 解析、Sysmon 事件解析、XML 校验。
+- 实测（中间构建 v19.2 及最终 v19.3 复验）：落盘新文件约 17.7s 检出（含 Defender 定向扫描）→ 隔离 → 还原哈希一致；Sysmon 安装/卸载/重装全部成功（27s 内），事件计数正常、pwsh ProcessTampering 假警报已收敛为 0；管理员禁用用户任务并杀光进程后，SYSTEM 兜底任务 35.7s 自动恢复服务与 ASR 12/12；最终 live 状态复验通过。
+- 版本 v2026.12.19.3；更新清单 61 个文件（新增 7 个 Python 模块）。
+
 ## v2026.12.19.1（2026-12-19）
 
 ### 红队最暴力实测后的修复：堵住普通权限的三条绕过（v18.8 → v19.1）

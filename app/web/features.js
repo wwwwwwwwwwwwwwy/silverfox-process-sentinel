@@ -1365,6 +1365,115 @@
     });
 
     // 每次轮询后刷新健康分（包装 poll，不侵入原逻辑）
+    const fgBoxEl = q('#fgBox');
+    if (fgBoxEl) fgBoxEl.addEventListener('click', async (e) => {
+      const qb = e.target.closest('[data-fgq]');
+      if (qb) {
+        e.preventDefault();
+        const p = qb.getAttribute('data-fgq') || '';
+        if (!confirm('把该可疑文件移入管理员保护隔离区？\n\n' + p + '\n\n（不会删除，可在隔离区还原）')) return;
+        qb.disabled = true;
+        try {
+          const r = await api('/api/fileguard/quarantine', { path: p });
+          _fgToast((r && r.msg) || (r && r.ok ? '已隔离' : '隔离失败'), r && r.ok ? 'ok' : 'err');
+        } catch (err) { _fgToast('隔离请求失败', 'err'); }
+        try { await poll(); } catch (err) {}
+        return;
+      }
+      const qr = e.target.closest('[data-qrestore]');
+      if (qr) {
+        e.preventDefault();
+        if (!confirm('把隔离文件还原到原位置？还原前请确认它确实安全。')) return;
+        try {
+          const r = await api('/api/quarantine/restore', { id: qr.getAttribute('data-qrestore') || '' });
+          _fgToast((r && r.msg) || (r && r.ok ? '已还原' : '还原失败'), r && r.ok ? 'ok' : 'err');
+        } catch (err) { _fgToast('还原请求失败', 'err'); }
+        try { await poll(); } catch (err) {}
+        return;
+      }
+      const qd = e.target.closest('[data-qdelete]');
+      if (qd) {
+        e.preventDefault();
+        if (!confirm('从隔离区彻底删除该文件？此操作不可恢复。')) return;
+        try {
+          const r = await api('/api/quarantine/delete', { id: qd.getAttribute('data-qdelete') || '' });
+          _fgToast((r && r.msg) || (r && r.ok ? '已删除' : '删除失败'), r && r.ok ? 'ok' : 'err');
+        } catch (err) { _fgToast('删除请求失败', 'err'); }
+        try { await poll(); } catch (err) {}
+        return;
+      }
+    });
+    const saBoxEl = q('#saBox');
+    if (saBoxEl) saBoxEl.addEventListener('click', async (e) => {
+      if (e.target.closest('#btnSysAuditRun')) {
+        e.preventDefault();
+        if (_fgBusy) return;
+        _fgBusy = true;
+        _fgToast('正在安全体检...', 'ok');
+        try {
+          const r = await api('/api/sysaudit/run', {});
+          _fgToast((r && r.msg) || '体检完成', r && r.ok ? 'ok' : 'err');
+        } catch (err) { _fgToast('体检请求失败', 'err'); }
+        _fgBusy = false;
+        try { await poll(); } catch (err) {}
+        return;
+      }
+      const fx = e.target.closest('[data-fix]');
+      if (fx) {
+        e.preventDefault();
+        if (_fgBusy) return;
+        const fid = fx.getAttribute('data-fix') || '';
+        if (!confirm('执行安全修复项：' + fid + '？\n（仅修改白名单内的安全设置；可撤销项见提示）')) return;
+        _fgBusy = true;
+        try {
+          const r = await api('/api/sysaudit/fix', { fix_id: fid });
+          _fgToast((r && r.msg) || (r && r.ok ? '已修复' : '修复失败'), r && r.ok ? 'ok' : 'err');
+        } catch (err) { _fgToast('修复请求失败', 'err'); }
+        _fgBusy = false;
+        try { await poll(); } catch (err) {}
+        return;
+      }
+      if (e.target.closest('#btnSysmonInstall')) {
+        e.preventDefault();
+        if (_fgBusy) return;
+        if (!confirm('将从 Microsoft Sysinternals 官方下载并安装 Sysmon（会校验 Microsoft 数字签名），用于深度遥测。是否继续？')) return;
+        _fgBusy = true;
+        _fgToast('正在下载、校验并安装 Sysmon（可能需要十几秒）...', 'ok');
+        try {
+          const r = await api('/api/sysmon/install', {});
+          _fgToast((r && r.msg) || 'Sysmon 安装结果未知', r && r.ok ? 'ok' : 'err');
+        } catch (err) { _fgToast('Sysmon 安装请求失败', 'err'); }
+        _fgBusy = false;
+        try { await poll(); } catch (err) {}
+        return;
+      }
+      if (e.target.closest('#btnSysmonUninstall')) {
+        e.preventDefault();
+        if (_fgBusy) return;
+        if (!confirm('卸载 Sysmon 服务？')) return;
+        _fgBusy = true;
+        try {
+          const r = await api('/api/sysmon/uninstall', {});
+          _fgToast((r && r.msg) || 'Sysmon 卸载结果未知', r && r.ok ? 'ok' : 'err');
+        } catch (err) { _fgToast('Sysmon 卸载请求失败', 'err'); }
+        _fgBusy = false;
+        try { await poll(); } catch (err) {}
+        return;
+      }
+      if (e.target.closest('#btnPersistScan')) {
+        e.preventDefault();
+        if (_fgBusy) return;
+        _fgBusy = true;
+        try {
+          const r = await api('/api/persist/scan', {});
+          _fgToast('持久化面已重扫', r && r.ok ? 'ok' : 'err');
+        } catch (err) { _fgToast('持久化重扫失败', 'err'); }
+        _fgBusy = false;
+        try { await poll(); } catch (err) {}
+        return;
+      }
+    });
+
     if (typeof poll === 'function') {
       const orig = poll;
       poll = async function () {
@@ -1374,8 +1483,78 @@
         try { syncEnhanced(); } catch (e) {}
         try { syncResponse(); } catch (e) {}
         try { syncUpdate(); } catch (e) {}
+        try { syncFreeGuard(); } catch (e) {}
         return r;
       };
+    }
+  }
+
+  /* ---------------------------------------------------- 免费增强：落盘/隔离/体检/Sysmon/持久化/SYSTEM 兜底 */
+  let _fgBusy = false;
+  function _fgToast(msg, kind) {
+    try { if (typeof toast === 'function') toast(String(msg || ''), kind || 'ok'); } catch (e) {}
+  }
+  function _fgEsc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[c]));
+  }
+  function syncFreeGuard() {
+    if (typeof STATE === 'undefined' || !STATE || !STATE.enhanced) return;
+    const en = STATE.enhanced;
+    const fg = en.fileguard || {};
+    const fgBox = q('#fgBox'), fgCnt = q('#fgCount');
+    if (fgCnt) fgCnt.textContent = fg.ready
+      ? ((fg.total_findings || 0) + ' 条 · 监控 ' + (fg.root_count || 0) + ' 个目录')
+      : '初始化中...';
+    if (fgBox) {
+      const list = fg.findings || [];
+      const ql = (en.quarantine && en.quarantine.items) || [];
+      let h = `<div class="wcard"><div class="wsub">自动监控下载目录、桌面、微信/QQ 接收目录（基线 ${Number(fg.baseline_files || 0)} 个可执行/脚本/压缩包文件）。新文件静态预检签名/MOTW/PE/双扩展名/LNK/脚本/压缩包，可疑项可用 Microsoft Defender 定向扫描；只告警不自动删除。${fg.last_error ? ' 最近错误：' + _fgEsc(fg.last_error) : ''}</div>`;
+      if (!list.length) h += `<div class="wnone">暂无中危及以上落盘告警。</div>`;
+      else {
+        h += `<table class="wtable"><thead><tr><th>来源 / 评分</th><th>文件与命中原因</th><th>校验 / Defender</th><th class="wact">操作</th></tr></thead><tbody>`;
+        for (const f of list.slice(0, 12)) {
+          const reasons = (f.reasons || []).slice(0, 4).map((r) =>
+            `<div class="wsub">[${_fgEsc(r.rule_id || '')}] ${_fgEsc(r.title || '')}：${_fgEsc(r.evidence || '')}</div>`).join('');
+          h += `<tr><td>${_fgEsc(f.source || '')}<div class="wsub">${_fgEsc(f.level || '')} · ${Number(f.score || 0)} 分</div></td>` +
+            `<td><div class="wlabel">${_fgEsc(f.name || '')}</div><div class="wpathline" title="${_fgEsc(f.path || '')}">${_fgEsc(f.path || '')}</div>${reasons}</td>` +
+            `<td><div class="wsub">SHA256: ${_fgEsc(String(f.sha256 || '').slice(0, 16))}…</div>${f.defender_scan && f.defender_scan.result ? '<div class="wsub">Defender: ' + _fgEsc(f.defender_scan.result) + '</div>' : ''}</td>` +
+            `<td class="wact">${f.path ? `<button class="btn mini danger" data-fgq="${_fgEsc(f.path)}">隔离</button>` : ''}</td></tr>`;
+        }
+        h += `</tbody></table>`;
+      }
+      h += `<div class="wsub" style="margin-top:10px"><b>隔离区</b>（管理员保护，共 ${ql.length} 项）</div>`;
+      if (!ql.length) h += `<div class="wnone">隔离区为空。</div>`;
+      else {
+        h += `<table class="wtable"><thead><tr><th>隔离时间</th><th>原文件 / 原因</th><th class="wact">操作</th></tr></thead><tbody>` +
+          ql.slice(0, 12).map((e) => `<tr><td>${_fgEsc(e.quarantined_at || '')}</td><td><div class="wlabel">${_fgEsc(e.name || '')}</div><div class="wpathline" title="${_fgEsc(e.original_path || '')}">${_fgEsc(e.original_path || '')}</div><div class="wsub">${_fgEsc(String(e.sha256 || '').slice(0, 16))}… ${_fgEsc(e.reason || '')}</div></td><td class="wact"><button class="btn mini" data-qrestore="${_fgEsc(e.id || '')}">还原</button> <button class="btn mini danger" data-qdelete="${_fgEsc(e.id || '')}">删除</button></td></tr>`).join('') +
+          `</tbody></table>`;
+      }
+      h += `</div>`;
+      fgBox.innerHTML = h;
+    }
+    const saBox = q('#saBox'), saCnt = q('#saCount');
+    const au = en.sysaudit || {}, ac = au.counts || {};
+    const sy = en.sysmon || {}, ps = en.persist || {}, sg = en.system_guard || {};
+    if (saCnt) saCnt.textContent = au.checked_at ? `风险 ${ac.risk || 0} · 提醒 ${ac.warn || 0}` : '';
+    if (saBox) {
+      let h = `<div class="wcard"><div class="wacts" style="margin-top:0"><button class="btn primary" id="btnSysAuditRun">重新体检</button> <span class="wsub">只读检查 Defender、SmartScreen、防火墙、RDP、445、UAC、Office 宏、WSH、HVCI、安全启动、更新与 Defender 排除项。${au.checked_at_str ? '上次：' + _fgEsc(au.checked_at_str) : ''}</span></div>`;
+      const items = au.items || [];
+      if (items.length) {
+        h += `<table class="wtable"><thead><tr><th>检查项</th><th>状态</th><th>详情</th><th class="wact">修复</th></tr></thead><tbody>` +
+          items.map((it) => `<tr><td><div class="wlabel">${_fgEsc(it.name || it.id || '')}</div></td><td class="wsub">${_fgEsc({ ok: '正常', warn: '提醒', risk: '风险', info: '信息', unknown: '未知' }[it.status] || it.status || '')}</td><td><div class="wsub">${_fgEsc(it.detail || '')}</div></td><td class="wact">${it.fix_id ? `<button class="btn mini" data-fix="${_fgEsc(it.fix_id)}">修复</button>` : ''}</td></tr>`).join('') +
+          `</tbody></table>`;
+      } else h += `<div class="wnone">尚未完成体检；点击「重新体检」。</div>`;
+      h += `</div>`;
+      h += `<div class="wcard"><div class="wsub"><b>Sysmon 增强（可选，微软签名）</b>：${sy.installed ? ('已安装 · ' + (sy.running ? '运行中' : '未运行') + (sy.service && sy.service.name ? ' · 服务 ' + _fgEsc(sy.service.name) : '')) : '未安装'}。补充短命进程、远程线程、WMI 持久化、驱动加载与 DNS 查询等高信号事件。${sy.last_error ? ' 错误：' + _fgEsc(sy.last_error) : ''}</div><div class="wacts">${sy.installed ? `<button class="btn" id="btnSysmonUninstall">卸载 Sysmon</button>` : `<button class="btn" id="btnSysmonInstall">安装 Sysmon（可选）</button>`}</div>${Object.keys(sy.event_counts || {}).length ? `<div class="wsub">事件计数：${_fgEsc(Object.entries(sy.event_counts).slice(0, 6).map(([k, v]) => k + '=' + v).join(' · '))}</div>` : ''}</div>`;
+      const pc = ps.counts || {};
+      h += `<div class="wcard"><div class="wsub"><b>持久化面扩展</b>：${ps.initialized ? '已建立基线' : '等待首次扫描'}。Run/RunOnce ${pc.run || 0} · 启动文件夹 ${pc.startup || 0} · HKCU COM 覆盖 ${pc.com || 0} · 浏览器扩展 ${pc.browser_ext || 0} · IFEO ${pc.ifeo || 0} · WMI 消费者 ${pc.wmi_consumers || 0} · BITS ${pc.bits || 0}${ps.last_error ? ' 错误：' + _fgEsc(ps.last_error) : ''}</div><div class="wacts"><button class="btn mini" id="btnPersistScan">立即重扫持久化</button></div>`;
+      const pf = (ps.findings || []).slice(0, 8);
+      if (pf.length) h += pf.map((f) => `<div class="wsub">[${_fgEsc(f.rule_id || '')}] ${_fgEsc(f.title || '')}：${_fgEsc(f.evidence || '')}</div>`).join('');
+      h += `</div>`;
+      h += `<div class="wcard"><div class="wsub"><b>SYSTEM 兜底自愈任务</b>：${sg.installed ? '已安装（开机 + 每分钟）' : '未安装'}${sg.config_ok ? '' : ' · 配置缺失'}${sg.last_log ? ' · 最近：' + _fgEsc(sg.last_log) : ''}</div><div class="wnote">用户级自愈任务被禁用/删除时，SYSTEM 任务会用备份 XML 重建并触发它；普通权限无法结束 SYSTEM 进程。</div></div>`;
+      saBox.innerHTML = h;
     }
   }
 

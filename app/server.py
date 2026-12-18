@@ -33,18 +33,25 @@ import autostart
 import collector
 import defguard
 import devtrust
+import dnsmon
 import etw
 import fastwatch
+import fileguard
 import guard
+import heal_system
 import history
 import integrity
 import iocs
 import memscan
 import netmon
 import paths
+import persist
+import quarantine
 import ransom
 import settings
 import stopdjvu
+import sysaudit
+import sysmon_guard
 import tray
 import updater
 import watch
@@ -265,6 +272,14 @@ class Monitor:
                                     "pid": 0, "started": 0.0}
         self._defguard_started_at = time.time()
 
+        # ---- 免费增强：落盘监控/持久化面/DNS/Sysmon/安全体检/隔离区 ----
+        self.fileguard = None
+        self.persist_scanner = persist.PersistScanner()
+        self.dnsmon = dnsmon.DnsMonitor()
+        self.sysaudit_result = None
+        self._aux_seen: dict[str, float] = {}
+        self._aux_started_at = time.time()
+
         # 恢复上次已校验过的签名结果（按 mtime+size 校验，文件变了自动失效）
         try:
             self._load_sig_cache()
@@ -288,6 +303,7 @@ class Monitor:
         threading.Thread(target=self._sig_worker, daemon=True, name="sig-worker").start()
         threading.Thread(target=self._selfdefense_loop, daemon=True, name="selfdefense").start()
         threading.Thread(target=self._defguard_loop, daemon=True, name="defguard").start()
+        threading.Thread(target=self._aux_loop, daemon=True, name="aux-guard").start()
         # H-03：200ms 快速观察短命进程，补主循环 1 秒采样的空档。
         try:
             self.fast_watcher = fastwatch.FastWatcher(self._fast_finding,
@@ -1552,6 +1568,133 @@ class Monitor:
                     self._push_alert(p, source="mem")
                     del self.alerts[200:]
 
+    # ------------------------------------------------------------ 免费增强辅助（落盘/持久化/DNS/Sysmon/体检）
+    def _aux_alert(self, level: str, name: str, evidence: str, advice: str = "",
+                   rule_id: str = "AUX", tag: str = "增强", key: str = "", cooldown: float = 600.0) -> bool:
+        try:
+            now = time.time()
+            dk = str(key or (str(rule_id) + "|" + str(name) + "|" + str(evidence)[:160]))
+            seen = getattr(self, "_aux_seen", None)
+            if seen is None:
+                seen = {}
+                self._aux_seen = seen
+            if cooldown > 0 and now - float(seen.get(dk) or 0.0) < cooldown:
+                return False
+            seen[dk] = now
+            if len(seen) > 800:
+                for k in sorted(seen, key=lambda x: seen.get(x, 0))[:300]:
+                    seen.pop(k, None)
+            lvl = level if level in ("critical", "high", "medium", "low", "info") else "medium"
+            score = {"critical": 100, "high": 85, "medium": 60, "low": 35, "info": 10}.get(lvl, 60)
+            ev = str(evidence or "")[:1200]
+            alert = {
+                "time": time.strftime("%H:%M:%S"), "ts": now, "level": lvl, "score": score,
+                "name": str(name)[:160], "pid": 0, "ppid": 0, "parent": "",
+                "self_pid": os.getpid(), "exe": ev[:260], "aux": tag,
+                "rules": [{"id": str(rule_id), "title": str(name)[:160], "severity": lvl,
+                           "evidence": ev, "advice": str(advice or "")[:600]}],
+                "text": f"[{tag}] {name} · {ev[:200]}",
+            }
+            with self.lock:
+                self.alerts.insert(0, alert)
+                del self.alerts[200:]
+            try:
+                auditlog.write("enhance", lvl, str(name)[:120], ev[:300])
+            except Exception:
+                pass
+            return True
+        except Exception:
+            return False
+
+    def _fileguard_on_result(self, res: dict):
+        try:
+            lvl = res.get("level") or "clean"
+            if lvl not in ("medium", "high", "critical"):
+                return
+            rs = res.get("reasons") or []
+            lines = [f"文件：{res.get('path')}", f"来源：{res.get('source')} · 评分 {res.get('score')}（{lvl}）"]
+            if res.get("sha256"):
+                lines.append(f"SHA-256：{res.get('sha256')}")
+            sig = res.get("signature") or {}
+            if sig:
+                lines.append(f"签名：{sig.get('status_zh') or sig.get('kind')} {sig.get('cn') or sig.get('signer') or ''}".strip())
+            for r in rs[:8]:
+                lines.append(f"[{r.get('rule_id')}] {r.get('title')}：{r.get('evidence')}")
+            ev = "\n".join(lines)[:1500]
+            rid = str((rs[0] or {}).get("rule_id") or "FG") if rs else "FG"
+            self._aux_alert(lvl, f"文件落盘告警：{res.get('name')}（{res.get('source')}）", ev,
+                            "可在「文件落盘防护」面板中隔离该文件（不会自动删除）；如确认是本人下载的安全软件可忽略。",
+                            rule_id=rid, tag="文件落盘",
+                            key=f"fileguard|{os.path.normcase(str(res.get('path') or ''))}|{res.get('sha256')}",
+                            cooldown=3600.0)
+        except Exception:
+            traceback.print_exc()
+
+    def _refresh_sysaudit(self):
+        try:
+            with self._defguard_lock:
+                dg = dict(self.defguard_state or {})
+            self.sysaudit_result = sysaudit.audit(dg)
+        except Exception as e:
+            self.sysaudit_result = {"ok": False, "checked_at": time.time(), "error": repr(e),
+                                    "counts": {}, "items": [], "fixable": []}
+
+    def _aux_loop(self):
+        if self.fileguard is None:
+            try:
+                self.fileguard = fileguard.FileGuard(on_finding=self._fileguard_on_result, run_defender=True)
+                self.fileguard.start()
+            except Exception:
+                traceback.print_exc()
+                self.fileguard = None
+        last_persist = 0.0
+        last_dns = 0.0
+        last_sysmon = 0.0
+        last_audit = 0.0
+        while self.running:
+            now = time.time()
+            try:
+                if now - last_persist >= 45.0:
+                    last_persist = now
+                    for f in self.persist_scanner.poll():
+                        self._aux_alert(f.get("level", "medium"), f.get("title", "持久化面变更"),
+                                        f.get("evidence", ""), f.get("advice", ""),
+                                        rule_id=f.get("rule_id", "PS"), tag="持久化",
+                                        key=str(f.get("rule_id", "")) + "|" + str(f.get("evidence", ""))[:200],
+                                        cooldown=3600.0)
+            except Exception:
+                traceback.print_exc()
+            try:
+                if now - last_dns >= 15.0:
+                    last_dns = now
+                    for f in self.dnsmon.poll():
+                        self._aux_alert(f.get("level", "high"), f.get("title", "DNS 命中 IOC"),
+                                        f.get("evidence", ""), f.get("advice", ""),
+                                        rule_id=f.get("rule_id", "DNS001"), tag="DNS 域名",
+                                        key=f.get("rule_id", "DNS001") + "|" + f.get("domain", ""), cooldown=3600.0)
+            except Exception:
+                traceback.print_exc()
+            try:
+                if now - last_sysmon >= 20.0:
+                    last_sysmon = now
+                    for f in sysmon_guard.poll_events():
+                        self._aux_alert(f.get("level", "medium"), f.get("title", "Sysmon 事件"),
+                                        f.get("evidence", ""), f.get("advice", ""),
+                                        rule_id=f.get("rule_id", "SM"), tag="Sysmon",
+                                        key=f.get("rule_id", "SM") + "|" + str(f.get("evidence", ""))[:160],
+                                        cooldown=1800.0)
+            except Exception:
+                traceback.print_exc()
+            try:
+                dg_checked = bool((self.defguard_state or {}).get("checked_at"))
+                if (self.sysaudit_result is None and (dg_checked or now - self._aux_started_at > 40.0)) \
+                        or (last_audit and now - last_audit >= 300.0):
+                    last_audit = now
+                    self._refresh_sysaudit()
+            except Exception:
+                traceback.print_exc()
+            time.sleep(1.0)
+
     def _enhanced_status(self) -> dict:
         admin = winapi.is_admin()
         if self.etw is not None:
@@ -1574,6 +1717,15 @@ class Monitor:
                 "image_facts": len(self.image_facts),
             },
             "defguard": self.defguard_status(),
+            "fileguard": (self.fileguard.status() if self.fileguard is not None
+                          else {"ready": False, "findings": [], "roots": [], "root_count": 0,
+                                "total_findings": 0, "defender_scans": 0, "last_error": "", "last_scan": 0.0}),
+            "persist": self.persist_scanner.status(),
+            "dnsmon": self.dnsmon.status(),
+            "sysmon": sysmon_guard.status(),
+            "sysaudit": self.sysaudit_result or {"ok": False, "ready": False, "counts": {}, "items": [], "fixable": []},
+            "system_guard": heal_system.status(),
+            "quarantine": quarantine.status(),
         }
 
     # ------------------------------------------------------------ 受监控文件
@@ -2317,6 +2469,18 @@ class Monitor:
         由 netmon 线程回调，**调用时不得持有 netmon.lock**（见锁序约定）。
         """
         top = sorted(f.get("findings") or [], key=lambda x: -(x.get("weight") or 0))[:3]
+        doms = []
+        try:
+            doms = self.dnsmon.lookup(f.get("rip") or "") if getattr(self, "dnsmon", None) else []
+        except Exception:
+            doms = []
+        rules_out = []
+        for x in top:
+            ev = str(x.get("evidence") or "")
+            if doms:
+                ev = (ev + "；DNS 域名：" + ", ".join(doms[:3])).strip("；")
+            rules_out.append({"id": x["rule_id"], "title": x["title"], "severity": x["severity"],
+                              "evidence": ev, "advice": x.get("advice", "")})
         self.alerts.insert(0, {
             "time": time.strftime("%H:%M:%S"),
             "ts": time.time(),
@@ -2327,10 +2491,10 @@ class Monitor:
             "exe": f.get("exe", ""),
             "net_key": f["key"],
             "net": True,
-            "rules": [{"id": x["rule_id"], "title": x["title"],
-                       "severity": x["severity"], "evidence": x["evidence"],
-                       "advice": x.get("advice", "")} for x in top],
-            "text": f"[网络] {f['verdict']} · " + "；".join(x["title"] for x in top[:2]),
+            "dns_domains": doms[:4],
+            "rules": rules_out,
+            "text": f"[网络] {f['verdict']} · " + "；".join(x["title"] for x in top[:2])
+                    + (f" · 域名 {doms[0]}" if doms else ""),
         })
         del self.alerts[200:]
         # 超级敏感模式：异常流量 → 自动应急处置（断网/断蓝牙/拉起防火墙/调用 Defender）
@@ -3071,6 +3235,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": False, "msg": "更新模块未启用"}, 400)
             else:
                 self._json(upd.status())
+        elif p == "/api/fileguard/status":
+            self._json({"ok": True, "status": m.fileguard.status() if m.fileguard is not None else {}})
+        elif p == "/api/quarantine/list":
+            self._json({"ok": True, "quarantine": quarantine.status()})
+        elif p == "/api/sysmon/status":
+            force = str(q.get("force", ["0"])[0]).lower() in ("1", "true", "yes")
+            self._json({"ok": True, "status": sysmon_guard.status(force=force)})
+        elif p == "/api/sysaudit/status":
+            self._json({"ok": True, "result": m.sysaudit_result})
         else:
             self._send(404, b"not found", "text/plain; charset=utf-8")
 
@@ -3112,6 +3285,65 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=m._safe, args=(m.scan_processes,), daemon=True).start()
             threading.Thread(target=m._safe, args=(m.scan_artifacts,), daemon=True).start()
             self._json({"ok": True, "msg": "已触发全量重扫"})
+        elif p == "/api/sysaudit/run":
+            with m._defguard_lock:
+                dg = dict(m.defguard_state or {})
+            res = sysaudit.audit(dg)
+            m.sysaudit_result = res
+            c = res.get("counts") or {}
+            self._json({"ok": True, "result": res,
+                        "msg": f"体检完成：风险 {c.get('risk', 0)} · 提醒 {c.get('warn', 0)} · 可修复 {len(res.get('fixable') or [])}"})
+        elif p == "/api/sysaudit/fix":
+            fid = str(body.get("fix_id") or "")
+            if fid == "defender_enforce":
+                r0 = m.defguard_enforce_now()
+                ok = bool(r0.get("ok"))
+                msg = str(r0.get("msg") or ("已强制开启/刷新 Defender" if ok else "Defender 修复失败"))
+            else:
+                r0 = sysaudit.apply_fix(fid)
+                ok = bool(r0.get("ok"))
+                msg = str(r0.get("msg") or "")
+            with m._defguard_lock:
+                dg = dict(m.defguard_state or {})
+            res = sysaudit.audit(dg)
+            m.sysaudit_result = res
+            self._json({"ok": ok, "msg": msg, "result": res})
+        elif p == "/api/fileguard/quarantine" or p == "/api/quarantine/add":
+            path = str(body.get("path") or "")
+            reason = str(body.get("reason") or "文件落盘防护判定为可疑/高危")
+            res = quarantine.quarantine_file(path, reason, "fileguard" if p == "/api/fileguard/quarantine" else "manual")
+            self._json(res)
+        elif p == "/api/quarantine/restore":
+            self._json(quarantine.restore(str(body.get("id") or "")))
+        elif p == "/api/quarantine/delete":
+            self._json(quarantine.delete(str(body.get("id") or "")))
+        elif p == "/api/fileguard/analyze":
+            path = str(body.get("path") or "")
+            if not path or m.fileguard is None:
+                self._json({"ok": False, "msg": "文件落盘防护尚未就绪或路径为空"}, 400)
+            else:
+                res = m.fileguard.analyze_now(path, run_defender=True)
+                self._json({"ok": bool(res.get("ok")), "result": res,
+                            "msg": "分析完成" if res.get("ok") else "文件不存在"})
+        elif p == "/api/persist/scan":
+            fs = m.persist_scanner.poll()
+            for f in fs:
+                m._aux_alert(f.get("level", "medium"), f.get("title", "持久化面变更"),
+                             f.get("evidence", ""), f.get("advice", ""),
+                             rule_id=f.get("rule_id", "PS"), tag="持久化",
+                             key=str(f.get("rule_id", "")) + "|" + str(f.get("evidence", ""))[:200],
+                             cooldown=3600.0)
+            self._json({"ok": True, "status": m.persist_scanner.status(), "new_findings": fs})
+        elif p == "/api/sysmon/install":
+            r = sysmon_guard.install_sysmon()
+            r = dict(r)
+            r["status"] = sysmon_guard.status(force=True)
+            self._json(r)
+        elif p == "/api/sysmon/uninstall":
+            r = sysmon_guard.uninstall_sysmon()
+            r = dict(r)
+            r["status"] = sysmon_guard.status(force=True)
+            self._json(r)
         elif p == "/api/kill":
             try:
                 pid = int(body.get("pid") or 0)
