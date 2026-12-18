@@ -409,6 +409,13 @@ _tf2 = persist.diff_snapshots(_task_cur, _task_cur)
 check("unchanged scheduled task no finding", not any(f["rule_id"] == "PS010" for f in _tf2))
 _tf3 = persist.diff_snapshots({"run": {}}, _task_cur)
 check("legacy baseline without tasks key migrates silently", not any(f["rule_id"] == "PS010" for f in _tf3))
+# R72 report 保留最近 50 份
+os.makedirs(server.REPORT_DIR, exist_ok=True)
+for _i in range(60):
+    _rp = os.path.join(server.REPORT_DIR, f"r72-{_i}.tmp"); open(_rp, "w").write("x")
+    os.utime(_rp, (time.time() - (60 - _i), time.time() - (60 - _i)))
+server._prune_reports(50)
+check("prune_reports keeps at most 50", len([x for x in os.listdir(server.REPORT_DIR) if x.startswith("r72-")]) <= 50)
 
 print("\nRESULT:", "ALL PASS" if not fails else ("FAILURES: " + ", ".join(fails)))
 shutil.rmtree(ROOT, ignore_errors=True)

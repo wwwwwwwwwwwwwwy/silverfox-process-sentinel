@@ -15,6 +15,7 @@ import glob
 import gzip
 import hmac
 import json
+import math
 import os
 import secrets
 import subprocess
@@ -3216,6 +3217,10 @@ class Handler(BaseHTTPRequestHandler):
         elif p == "/api/history":
             self._json(history.summary())
         elif p == "/api/export":
+            _okg, _wait = _heavy_gate("export_table", 3.0)
+            if not _okg:
+                self._json({"ok": False, "busy": True, "msg": f"导出过于频繁，请 {_wait:.1f} 秒后再试"}, 429)
+                return
             fmt = (q.get("fmt", ["csv"])[0] or "csv").lower()
             try:
                 self._json({"ok": True, "path": export_table(m, fmt)})
@@ -3412,6 +3417,10 @@ class Handler(BaseHTTPRequestHandler):
             ok, msg = winapi.open_in_explorer(op)
             self._json({"ok": ok, "msg": msg})
         elif p == "/api/export":
+            _okg, _wait = _heavy_gate("export_report", 3.0)
+            if not _okg:
+                self._json({"ok": False, "busy": True, "msg": f"导出过于频繁，请 {_wait:.1f} 秒后再试"}, 429)
+                return
             try:
                 path = export_report(m)
                 self._json({"ok": True, "path": path,
@@ -3822,6 +3831,9 @@ class Handler(BaseHTTPRequestHandler):
                 dur = float(body.get("duration") or netmon.DEFAULT_DURATION)
             except Exception:
                 dur = float(netmon.DEFAULT_DURATION)
+            if not math.isfinite(dur):
+                self._json({"ok": False, "msg": "观测时长必须是有限数字（不接受 NaN / 无穷）"}, 400)
+                return
             if p == "/api/net/start":
                 # ⚠️ 加固（2026-10-13，对抗测试 F-106）：消息必须用**实际生效值**。
                 #    start_session 内部同样会钳制到 [5, 7200]，用原始 dur 拼消息
@@ -4286,7 +4298,7 @@ def build_report_html(st: dict) -> str:
             f"<div class='path'>{esc(a.get('subtitle',''))}</div>"
             f"<ul>{items}</ul></div>")
 
-    ts = time.strftime("%Y%m%d-%H%M%S")
+    ts = time.strftime("%Y%m%d-%H%M%S") + "-%03d" % (int(time.time() * 1000) % 1000)
     html = f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <title>车干的检测工具 · 主机排查报告 {ts}</title>
@@ -4385,9 +4397,25 @@ hosts 文件改动、注册表启动项与 Defender 排除项、以及磁盘上�
     return html
 
 
+def _prune_reports(keep: int = 50) -> None:
+    """红队 R84：导出频率限制之外，报告目录最多保留最近 50 份，防止长期刷导出占满磁盘。"""
+    try:
+        fs = [os.path.join(REPORT_DIR, x) for x in os.listdir(REPORT_DIR)]
+        fs = [x for x in fs if os.path.isfile(x)]
+        fs.sort(key=os.path.getmtime, reverse=True)
+        for x in fs[keep:]:
+            try:
+                os.remove(x)
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
 def export_report(m: Monitor) -> str:
     os.makedirs(REPORT_DIR, exist_ok=True)
-    ts = time.strftime("%Y%m%d-%H%M%S")
+    _prune_reports()
+    ts = time.strftime("%Y%m%d-%H%M%S") + "-%03d" % (int(time.time() * 1000) % 1000)
     path = os.path.join(REPORT_DIR, f"车干的检测工具-排查报告-{ts}.html")
     html = build_report_html(m.state())
     with open(path, "w", encoding="utf-8") as f:
@@ -4399,7 +4427,8 @@ def export_table(m: Monitor, fmt: str = "csv") -> str:
     """把当前进程表导出成 CSV / JSON，供 Excel 或二次分析。"""
     st = m.state()
     os.makedirs(REPORT_DIR, exist_ok=True)
-    ts = time.strftime("%Y%m%d-%H%M%S")
+    _prune_reports()
+    ts = time.strftime("%Y%m%d-%H%M%S") + "-%03d" % (int(time.time() * 1000) % 1000)
     if fmt == "json":
         path = os.path.join(REPORT_DIR, f"进程清单-{ts}.json")
         with open(path, "w", encoding="utf-8") as f:

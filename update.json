@@ -177,8 +177,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "7f05187032774f16d73ac4eea4720d27075fc0bdb65438ec473e4ae88b720ca8",
-      "size": 242758
+      "sha256": "8f4385673d20983e9506bc504b631aeab418c1d4e7c34e7fa872b0aee4c3adf1",
+      "size": 244106
     },
     {
       "path": "app/settings.py",
@@ -217,7 +217,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "8ce3d956e1dd1f1625204d04f1f6dee976675df3326834162023442bc698e15a",
+      "sha256": "f941ea02409aaba7648ecb1e2c705f8a645b47572512d5fa816a0a246b0357fb",
       "size": 2416
     },
     {
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "修复 v19.15 计划任务基线迁移误报：旧基线无 tasks 键首轮静默纳入不报 32 条 PS010。",
-  "published_at": "2026-12-18T20:12:08Z",
+  "notes": "红队100轮第九批：export接口冷却+毫秒文件名+报告保留50份、net/start拒绝NaN时长",
+  "published_at": "2026-12-18T20:21:57Z",
   "schema": 1,
-  "sig_v2": "eK4WBz9fI2lVA3HZaBaMRRb2FktQJmaEWey+S3WXT+LLd1zQyDI7hAy+CQk4YIkBT7Xh1g+kbFpDd5uzb5O9Ag==",
-  "tag": "v2026.12.19.16",
-  "version": "2026.12.19.16"
+  "sig_v2": "SZIyLLdmeuhDUZkSlF6TliJKm+Pk/7Cs4mku6Mkmlb7/3y4w21qNbG8wYBOqyUhkD9ewZOPRRvRN+2YFG4YQDw==",
+  "tag": "v2026.12.19.17",
+  "version": "2026.12.19.17"
 }
