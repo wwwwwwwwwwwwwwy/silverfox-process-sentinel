@@ -442,14 +442,16 @@ def diff_snapshots(prev: dict | None, cur: dict) -> list[dict]:
         out.append(_f("PS008", "high", "WMI 事件订阅过滤器/绑定变化",
                       f"filters={cwmi.get('filters')} bindings={cwmi.get('bindings')}"))
     # 9. BITS
-    pt, ct = prev.get("tasks") or {}, cur.get("tasks") or {}
-    for k, v in ct.items():
-        if k in pt:
-            continue
-        act = str((v or {}).get("action") or "")
-        lvl = "high" if _cmd_risky(act) else "medium"
-        out.append(_f("PS010", lvl, "计划任务新增", f"{k} -> {act[:300]}",
-                      "新增计划任务可能是软件安装或持久化；请核对任务动作与创建来源，未知任务请禁用并删除"))
+    # 旧基线没有 tasks 键（升级迁移）：首轮只把现有任务纳入基线，不报“新增”，避免误报全盘任务
+    if "tasks" in prev:
+        pt, ct = prev.get("tasks") or {}, cur.get("tasks") or {}
+        for k, v in ct.items():
+            if k in pt:
+                continue
+            act = str((v or {}).get("action") or "")
+            lvl = "high" if _cmd_risky(act) else "medium"
+            out.append(_f("PS010", lvl, "计划任务新增", f"{k} -> {act[:300]}",
+                          "新增计划任务可能是软件安装或持久化；请核对任务动作与创建来源，未知任务请禁用并删除"))
     pbits, cbits = prev.get("bits") or [], cur.get("bits") or []
     seen_p = {(b.get("name"), b.get("owner")) for b in pbits if isinstance(b, dict)}
     for b in cbits:

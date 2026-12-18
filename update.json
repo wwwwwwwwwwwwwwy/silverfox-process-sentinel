@@ -117,8 +117,8 @@
     },
     {
       "path": "app/persist.py",
-      "sha256": "43d3ee4331abf621f0b61543175a403ee63b439a79a16c88b1da028a9fe9a535",
-      "size": 25567
+      "sha256": "d3df309955d9de5437a7692e728d1ee4640a217206a3b61243e623688268b9bd",
+      "size": 25760
     },
     {
       "path": "app/quarantine.py",
@@ -217,7 +217,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "93ffe8e04e73c1f8293605196345e446d64164116f5c294e1e823b7399c20659",
+      "sha256": "8ce3d956e1dd1f1625204d04f1f6dee976675df3326834162023442bc698e15a",
       "size": 2416
     },
     {
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "红队100轮第八批：计划任务持久化检测PS010、Office宏文档检测FG021-023、/api/mute畸形输入400与生效值提示",
-  "published_at": "2026-12-18T20:07:35Z",
+  "notes": "修复 v19.15 计划任务基线迁移误报：旧基线无 tasks 键首轮静默纳入不报 32 条 PS010。",
+  "published_at": "2026-12-18T20:12:08Z",
   "schema": 1,
-  "sig_v2": "4Ul7uUdqyV3/O9MIr7lU/LQa2qy3NNAKzopi4Mkp8CjRyySg92rtkCZo68ZiJozbizTecLZuwe5wvGGDkq/ECg==",
-  "tag": "v2026.12.19.15",
-  "version": "2026.12.19.15"
+  "sig_v2": "eK4WBz9fI2lVA3HZaBaMRRb2FktQJmaEWey+S3WXT+LLd1zQyDI7hAy+CQk4YIkBT7Xh1g+kbFpDd5uzb5O9Ag==",
+  "tag": "v2026.12.19.16",
+  "version": "2026.12.19.16"
 }

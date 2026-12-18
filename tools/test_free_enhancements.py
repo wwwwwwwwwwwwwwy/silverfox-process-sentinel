@@ -407,6 +407,8 @@ _tf = persist.diff_snapshots({"tasks": {}}, _task_cur)
 check("new risky scheduled task -> PS010 high", any(f["rule_id"] == "PS010" and f["level"] == "high" for f in _tf), [(f.get("rule_id"), f.get("level")) for f in _tf])
 _tf2 = persist.diff_snapshots(_task_cur, _task_cur)
 check("unchanged scheduled task no finding", not any(f["rule_id"] == "PS010" for f in _tf2))
+_tf3 = persist.diff_snapshots({"run": {}}, _task_cur)
+check("legacy baseline without tasks key migrates silently", not any(f["rule_id"] == "PS010" for f in _tf3))
 
 print("\nRESULT:", "ALL PASS" if not fails else ("FAILURES: " + ", ".join(fails)))
 shutil.rmtree(ROOT, ignore_errors=True)
