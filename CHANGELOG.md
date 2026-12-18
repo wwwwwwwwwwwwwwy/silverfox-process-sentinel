@@ -15,6 +15,16 @@
 
 ---
 
+## v2026.12.19.11（2026-12-19）
+
+### 红队 100 轮 · 第四批修复（R33–R35 + R29 消息一致性）
+- **R33（严重，伪造自保护确认借刀杀进程）**：`selfdefense_pending.json` 位于用户可写数据目录；medium 直接写 pending（ticket/active/deadline/target={pid,create_time}）再 POST `/api/selfdefense/decision {action:kill}`，管理员服务实测结束 elevated 管理员进程（PID 8316，`killed:true`）及普通进程树（含 conhost 子进程），绕过 R16 的 `/api/kill` 限制。修复：`selfdefense` 的 pending/done/events/claims/prompt.log 全部迁入安全状态目录；`selfdefense_decision` 增加 `main_pid == os.getpid()` 校验，只接受当前监视器实例创建的确认。
+- **R34（/api/open UNC 路径触发管理员 SMB 访问）**：medium 令牌调 `/api/open` 传 `\\127.0.0.1\c$\Windows\win.ini` 返回 `ok:true`（管理员服务解析 UNC 并启动 explorer，可被用于向任意主机发起 SMB 认证/NTLM 泄露面）。修复：新增 `winapi.local_path_only()` 拒绝 UNC/设备路径/相对路径，并只允许本机固定磁盘或可移动磁盘（GetDriveTypeW ∈ {2,3}）；`/api/open` 校验失败返回 400。
+- **R35（FileGuard 脚本静态预检 1MB 前缀截断绕过）**：实测 129 字节恶意脚本判 critical（score 100，FG016×3+FG017）；同样内容前塞 1MB `#` 注释后只读前 1MB，FG016 命中 0 条、仅剩 medium（score 36）。修复：脚本内容读取上限提高到 16MB，超过 16MB 时取前 8MB + 尾 8MB，头部填充无法隐藏尾部命令；回归断言覆盖 1MB 与 17MB 填充脚本。
+- **R29 消息一致性**：`/api/net/duration` 超界提示改用原始数值 `{float(dur):g} 秒`（修复 -1 被显示成 0.0 的问题）。
+- 回归套件新增：selfdefense 状态文件位于安全目录、local_path_only 拒绝 UNC/相对路径并放行本地路径、1MB/17MB 填充脚本检出 FG016。
+- 版本 v2026.12.19.11；更新清单 62 个文件。
+
 ## v2026.12.19.10（2026-12-19）
 
 ### 红队 100 轮 · R16 回归修复

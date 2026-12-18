@@ -615,6 +615,9 @@ class Monitor:
         pend = selfdefense.get_pending()
         if not pend or str(pend.get("ticket") or "") != str(ticket or "") or not pend.get("active"):
             return {"ok": False, "msg": "该确认已失效或已处理"}
+        # R33：只接受当前监视器实例创建、带合法 PID 的待确认记录（防止伪造 pending 文件触发结束进程）
+        if int(pend.get("main_pid") or 0) != os.getpid():
+            return {"ok": False, "msg": "该确认不属于当前监视器实例"}
         now = time.time()
         deadline = float(pend.get("deadline") or 0)
         tgt = pend.get("target") or {}
@@ -3365,7 +3368,12 @@ class Handler(BaseHTTPRequestHandler):
             ok, msg = winapi.kill_process(pid) if pid else (False, "无效 PID")
             self._json({"ok": ok, "msg": msg})
         elif p == "/api/open":
-            ok, msg = winapi.open_in_explorer(body.get("path") or "")
+            op = str(body.get("path") or "")
+            ok_local, why_local = winapi.local_path_only(op)
+            if not ok_local:
+                self._json({"ok": False, "msg": why_local}, 400)
+                return
+            ok, msg = winapi.open_in_explorer(op)
             self._json({"ok": ok, "msg": msg})
         elif p == "/api/export":
             try:
@@ -3804,7 +3812,8 @@ class Handler(BaseHTTPRequestHandler):
                 # 原值与实际值不同时，明确说明被钳制到了哪里 —— 不让用户猜
                 try:
                     if abs(float(dur) - float(eff)) > 1e-9:
-                        msg += (f"（你给的 {netmon.fmt_duration(dur)} 超出允许范围 "
+                        _raw_show = f"{float(dur):g} 秒"
+                        msg += (f"（你给的 {_raw_show} 超出允许范围 "
                                 f"5 秒 ~ 2 小时，已按边界值执行）")
                 except (TypeError, ValueError):
                     pass

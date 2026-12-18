@@ -138,6 +138,19 @@ def secure_state_file(name: str, migrate: bool = True) -> str:
     return dst
 
 
+def secure_state_subdir(name: str) -> str:
+    """安全状态子目录（管理员服务下位于 ProgramData 安全状态目录，便携回退 DATA_DIR）。"""
+    if SECURE_STATE_DIR == DATA_DIR:
+        d = os.path.join(DATA_DIR, name)
+    else:
+        d = os.path.join(SECURE_STATE_DIR, name)
+    try:
+        os.makedirs(d, exist_ok=True)
+    except Exception:
+        pass
+    return d
+
+
 # 运行期数据（非敏感；敏感状态走 secure_state_file）
 WHITELIST_FILE = secure_state_file("whitelist.json")
 BASELINE_FILE = os.path.join(DATA_DIR, "integrity.baseline.json")

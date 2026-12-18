@@ -48,11 +48,13 @@ import settings
 
 PROMPT_SECONDS = 10.0
 KILL_GRACE = 15.0          # 确认窗口结束后仍允许处理的宽限（弹窗关闭/网络延迟）
-PENDING_FILE = os.path.join(paths.DATA_DIR, "selfdefense_pending.json")
-EVENTS_DIR = os.path.join(paths.DATA_DIR, "selfdefense_events")
-CLAIMS_DIR = os.path.join(paths.DATA_DIR, "selfdefense_claims")
-DONE_FILE = os.path.join(paths.DATA_DIR, "selfdefense_done.json")
-PROMPT_LOG = os.path.join(paths.DATA_DIR, "selfdefense_prompt.log")
+# 红队 R33：自保护“待确认恶意进程/反制事件”属于管理员服务可信状态，迁入安全状态目录，
+# 防止普通权限伪造 selfdefense_pending.json 借 /api/selfdefense/decision 让管理员结束任意进程
+PENDING_FILE = paths.secure_state_file("selfdefense_pending.json")
+EVENTS_DIR = paths.secure_state_subdir("selfdefense_events")
+CLAIMS_DIR = paths.secure_state_subdir("selfdefense_claims")
+DONE_FILE = paths.secure_state_file("selfdefense_done.json")
+PROMPT_LOG = paths.secure_state_file("selfdefense_prompt.log")
 WATCHDOG_PID_FILE = os.path.join(paths.DATA_DIR, "watchdog.pid")
 
 # 系统关键进程 / 用户主动管理进程：绝不作为弹窗目标或反制对象

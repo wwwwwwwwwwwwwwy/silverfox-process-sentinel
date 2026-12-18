@@ -265,7 +265,19 @@ def _static_analyze(path: str, sig_result: dict | None = None, run_defender: boo
         raw = b""
         try:
             with open(p, "rb") as f:
-                raw = f.read(1024 * 1024)
+                # 红队 R35：旧版只读前 1MB，前面塞满注释即可让恶意命令完全逃过静态检测。
+                # 改为读取最多 16MB；超大脚本取“前 8MB + 尾 8MB”，头部填充再也藏不住尾部。
+                _sz = int(out.get("size") or 0)
+                if _sz <= 16 * 1024 * 1024:
+                    raw = f.read(16 * 1024 * 1024)
+                else:
+                    _half = 8 * 1024 * 1024
+                    raw = f.read(_half)
+                    try:
+                        f.seek(max(0, _sz - _half))
+                        raw += b"\n" + f.read(_half)
+                    except Exception:
+                        pass
         except Exception:
             raw = b""
         text = ""

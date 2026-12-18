@@ -52,8 +52,8 @@
     },
     {
       "path": "app/fileguard.py",
-      "sha256": "9def1a1e4f1487d55b7ac29bcfa7bdfdf133a5f028c4b756deeb8fa44b11bd44",
-      "size": 31844
+      "sha256": "50f0b597560620b922421affaa75ca8b083214f8fc51d162c4a91225c5883954",
+      "size": 32490
     },
     {
       "path": "app/guard.py",
@@ -112,8 +112,8 @@
     },
     {
       "path": "app/paths.py",
-      "sha256": "30ad9af0fc62dcf1dfcf56a10ee6660f9d6e62fbdb91dfbcf6095fd87ad07ed6",
-      "size": 7776
+      "sha256": "3a74aab6508bb3f8904d24300114f745af5e2d649e96118e616a2251e9594e20",
+      "size": 8173
     },
     {
       "path": "app/persist.py",
@@ -172,13 +172,13 @@
     },
     {
       "path": "app/selfdefense.py",
-      "sha256": "1eacf10bfef8734129f6a45e997d8030421dec68c3340d767741ebce46e93d70",
-      "size": 21454
+      "sha256": "6183f5d44248fe4402c8858cb4f7fbb53315b620963c68c6206fea983348ce0a",
+      "size": 21674
     },
     {
       "path": "app/server.py",
-      "sha256": "77ca6540e89c944ba157e77d424e8e12370bdbf385035ffef4a6997a48f9afa4",
-      "size": 239504
+      "sha256": "84ad88b2f2f204e7e19f516ca64a763c1cda3d4acbfa2dc954cb07ee883446a3",
+      "size": 240030
     },
     {
       "path": "app/settings.py",
@@ -217,7 +217,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "6d1d03ee562afc873694ad168fe7a1f4c07e6e81697eacab4cd3695d71c5d7da",
+      "sha256": "2d7c9dcd7dd1b2e5ead95b85df29e84dfc1e39bebcb2667954241b92e3fa2b47",
       "size": 2416
     },
     {
@@ -287,8 +287,8 @@
     },
     {
       "path": "app/winapi.py",
-      "sha256": "3390402e4b8d6afc6a9d9d8c14591a4a621109f8b6d3e3bd961377bdda95edbf",
-      "size": 55873
+      "sha256": "1bff9cf3c72242da9dd1abf59b0043f48cd7c209113b8f8257d8f7709ee4ee1e",
+      "size": 57079
     },
     {
       "path": "launcher.pyw",
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "修复 /api/kill 完整性校验 ctypes 参数类型导致中完整性进程被误拒的回归（R16）。",
-  "published_at": "2026-12-18T19:14:00Z",
+  "notes": "红队100轮第四批：selfdefense pending迁安全目录+main_pid校验、/api/open仅本机磁盘路径、FileGuard脚本16MB扫描防1MB前缀截断、duration提示修复",
+  "published_at": "2026-12-18T19:31:29Z",
   "schema": 1,
-  "sig_v2": "jISOjPev1ClhEGoS9Up/mFAToftAPjzw01Z9C2mcXUVL8iqRPs0SLXaGX3dneITLr1LyXsNBy6v/wu6iKRmQDw==",
-  "tag": "v2026.12.19.10",
-  "version": "2026.12.19.10"
+  "sig_v2": "9azQ4f8kGYUp2q1lCRzGjTX6S3EIxr2AYHQnQGwl2rEQ2b2RV+/hox6FFb2r9NnXFFL37Sk6GGCVIpGNun5sAw==",
+  "tag": "v2026.12.19.11",
+  "version": "2026.12.19.11"
 }

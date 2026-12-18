@@ -1259,6 +1259,31 @@ def kill_allowed(pid: int) -> tuple[bool, str]:
         return False, f"拒绝：目标进程不存在或无法校验（{type(e).__name__}）"
 
 
+def local_path_only(path: str) -> tuple[bool, str]:
+    """红队 R34：只允许本机磁盘上的路径；拒绝 UNC / 设备路径 / 网络映射盘。
+
+    防止普通权限持有本地令牌调用 /api/open 时，让管理员服务对任意 UNC 主机发起 SMB 访问
+    （NTLM 凭据泄露/中继面）或打开远程路径。
+    """
+    try:
+        p = str(path or "").strip()
+        if not p:
+            return False, "路径为空"
+        if p.startswith(("\\\\", "//", "\\\\.\\", "\\??\\")):
+            return False, "拒绝：不允许 UNC / 设备路径（只允许本机磁盘路径）"
+        if not os.path.isabs(p):
+            return False, "拒绝：必须是本机绝对路径"
+        drive = os.path.splitdrive(os.path.abspath(p))[0]
+        if not drive:
+            return False, "拒绝：无法识别盘符"
+        dt = int(ctypes.windll.kernel32.GetDriveTypeW((drive + "\\").replace("/", "\\")))
+        if dt not in (2, 3):  # DRIVE_REMOVABLE=2, DRIVE_FIXED=3
+            return False, "拒绝：只允许本机固定磁盘或可移动磁盘路径"
+        return True, ""
+    except Exception as e:
+        return False, f"路径校验失败：{type(e).__name__}"
+
+
 def open_in_explorer(path: str) -> tuple[bool, str]:
     """在资源管理器中定位文件。"""
     try:
