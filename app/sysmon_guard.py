@@ -94,6 +94,12 @@ def _exe_from_binpath(binpath: str) -> str:
     return m.group(1) if m else s
 
 
+def _reset_poll_state():
+    _poll_state.update({"last_record_id": 0, "last_poll": 0.0, "last_error": "",
+                        "counts": {}, "alerts": [], "seen": set(), "loaded": True})
+    _save_state()
+
+
 def _load_state():
     if _poll_state["loaded"]:
         return
@@ -249,6 +255,7 @@ def install_sysmon() -> dict:
                 json.dump({"installed_at": time.strftime("%Y-%m-%d %H:%M:%S")}, f)
         except Exception:
             pass
+        _reset_poll_state()
         return {"ok": True, "msg": f"Sysmon 已安装并运行（Microsoft 签名校验通过）", "status": st}
 
 
@@ -275,6 +282,7 @@ def uninstall_sysmon() -> dict:
         st = status(force=True)
         if st.get("installed"):
             return {"ok": False, "msg": "卸载后服务仍在：" + " | ".join(outs)[:240]}
+        _reset_poll_state()
         return {"ok": True, "msg": "Sysmon 服务已卸载（配置/程序文件保留在 ProgramData 以便再次启用）", "status": st}
 
 
@@ -420,6 +428,12 @@ def poll_events() -> list[dict]:
         return []
     evs = parse_events_xml(raw)
     last_id = int(_poll_state.get("last_record_id") or 0)
+    max_ev = max([int(x.get("record_id") or 0) for x in evs] or [0])
+    if evs and max_ev and last_id and max_ev < last_id:
+        # Sysmon 事件日志被重建/清空后 EventRecordID 会从头开始：重置游标并清空旧计数
+        last_id = 0
+        _poll_state["counts"] = {}
+        _poll_state["last_error"] = "检测到 Sysmon 事件日志已重建，记录游标已重置"
     max_id = last_id
     new = []
     counts = dict(_poll_state.get("counts") or {})

@@ -15,6 +15,13 @@
 
 ---
 
+## v2026.12.19.4（2026-12-19）
+
+### Sysmon 重装/日志重建后事件游标修复
+- 修复 `sysmon_guard.poll_events()` 在 Sysmon 卸载重装或事件日志重建后 EventRecordID 归零、仍沿用旧的高位 `last_record_id` 导致不再统计/告警的问题：检测到最新 EventRecordID 小于已保存游标时自动重置游标与计数。
+- `install_sysmon()` / `uninstall_sysmon()` 成功后同步重置 `sysmon_state.json`，避免重装后沿用旧日志游标。
+- 版本 v2026.12.19.4；更新清单 61 个文件。
+
 ## v2026.12.19.3（2026-12-19）
 
 ### 免费增强全套：落盘防护 / 隔离区 / 持久化面 / DNS / Sysmon / SYSTEM 兜底 / 安全体检 / 回归
