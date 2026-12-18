@@ -31,6 +31,14 @@ import history  # noqa: E402
 import settings  # noqa: E402
 import tray  # noqa: E402
 
+if sys.version_info[:2] < (3, 13):
+    # 红队 R07：Python 3.12 下实测 python312.dll 访问冲突 0xC0000005（后台线程随机崩溃）
+    try:
+        print(f"需要 Python 3.13+（当前 {sys.version.split()[0]}）", flush=True)
+    except Exception:
+        pass
+    sys.exit(2)
+
 CREATE_NO_WINDOW = 0x08000000
 
 

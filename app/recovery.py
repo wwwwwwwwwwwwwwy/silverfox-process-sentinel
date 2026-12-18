@@ -336,7 +336,7 @@ def _resolve_pythonw(root: str) -> str:
 def _ps_run(script: str, timeout: float = 25.0) -> bool:
     try:
         r = subprocess.run(
-            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+            [paths.system_exe(r"WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", script],
             capture_output=True, creationflags=CREATE_NO_WINDOW, timeout=timeout)
         return r.returncode == 0
     except Exception:
@@ -681,7 +681,7 @@ def health_tick(force: bool = False) -> dict:
 # ============================================================ ACL 收紧（仅管理员）
 def _run_icacls(args: list[str]):
     try:
-        return subprocess.run(["icacls"] + args, capture_output=True,
+        return subprocess.run([paths.system_exe("icacls.exe")] + args, capture_output=True,
                               creationflags=CREATE_NO_WINDOW, timeout=30)
     except Exception:
         return None
@@ -705,7 +705,7 @@ def _harden_tree_acl(d: str) -> bool:
         user_sid = ""
         user_name = ""
         try:
-            w = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True,
+            w = subprocess.run([paths.system_exe("whoami.exe"), "/user", "/fo", "csv", "/nh"], capture_output=True,
                                creationflags=CREATE_NO_WINDOW, timeout=10)
             s = w.stdout.decode("mbcs", "replace")
             m = re.search(r"S-1-5-21-\d+-\d+-\d+-\d+", s)
@@ -828,7 +828,8 @@ def _spawn_detached(launcher_path: str, cwd: str) -> bool:
     if not pyw or not os.path.isfile(pyw):
         return False
     try:
-        subprocess.Popen([pyw, launcher_path], cwd=cwd, creationflags=CREATE_NO_WINDOW,
+        subprocess.Popen([pyw, launcher_path], cwd=cwd, env=paths.safe_python_env(),
+                         creationflags=CREATE_NO_WINDOW,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return True
     except Exception:

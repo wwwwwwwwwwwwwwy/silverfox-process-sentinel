@@ -301,7 +301,12 @@ def start_monitor():
         with open(log_path, "a", encoding="utf-8", errors="replace") as lf:
             lf.write("\n===== %s =====\n" % time.strftime("%Y-%m-%d %H:%M:%S"))
             lf.flush()
-            subprocess.Popen([pyw, main_py, "--no-window"], cwd=BASE,
+            env = os.environ.copy()
+            for _k in list(env.keys()):
+                if _k.upper().startswith("PYTHON"):
+                    env.pop(_k, None)
+            env["PYTHONNOUSERSITE"] = "1"
+            subprocess.Popen([pyw, main_py, "--no-window"], cwd=BASE, env=env,
                              creationflags=CREATE_NO_WINDOW,
                              stdin=subprocess.DEVNULL,
                              stdout=lf,

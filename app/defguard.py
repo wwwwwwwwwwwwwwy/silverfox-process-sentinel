@@ -201,6 +201,12 @@ def _expected_pythonw() -> set:
             out.add(_norm_path(w))
     except Exception:
         pass
+    # venv 启动器 stub 会再派生受保护运行时 pythonw，子进程 cmdline[0] 为 runtime 路径（红队 R01）
+    try:
+        out.add(_norm_path(os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData",
+                                        "SilverFoxSentinelRuntime", "pythonw.exe")))
+    except Exception:
+        pass
     out.discard("")
     return out
 
@@ -268,6 +274,7 @@ def ensure_agent_running(register_pid=None) -> bool:
         if not os.path.isfile(script) or not pyw or not os.path.isfile(pyw):
             return False
         p = subprocess.Popen([pyw, script, "--run"], cwd=paths.PROGRAM_DIR,
+                             env=paths.safe_python_env(),
                              creationflags=CREATE_NO_WINDOW, stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if callable(register_pid):
@@ -432,7 +439,8 @@ def ensure_watchdog() -> bool:
         pyw = _pythonw_exe()
         if not os.path.isfile(wd) or not pyw or not os.path.isfile(pyw):
             return False
-        subprocess.Popen([pyw, wd, "--run"], cwd=base, creationflags=CREATE_NO_WINDOW,
+        subprocess.Popen([pyw, wd, "--run"], cwd=base, env=paths.safe_python_env(),
+                         creationflags=CREATE_NO_WINDOW,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         _log("看门狗不在运行，已由 Defender 守护进程补拉")
         return True

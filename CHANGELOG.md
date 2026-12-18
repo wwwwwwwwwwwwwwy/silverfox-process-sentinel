@@ -15,6 +15,17 @@
 
 ---
 
+## v2026.12.19.6（2026-12-19）
+
+### 红队 100 轮 · 第一批修复（R01–R07）
+- **R01（严重提权链，已修复）**：旧版计划任务/自愈链直接使用用户目录可写的 Python（base Python、venv Scripts 与 site-packages 均对当前用户可写），种植 `.pth`/`sitecustomize.py` 会在下一次最高权限自愈/SYSTEM 任务执行。修复：新增 `app/runtime_security.py`，把 Python 基础运行时复制到 `C:\ProgramData\SilverFoxSentinelRuntime` 并收紧 ACL（SYSTEM/Administrators F、Users/AuthUsers RX，属主 Administrators）；安装目录 `.venv` 改用该受保护运行时作为 base 重建；安装目录与 `.venv` 经 ACL 保护；计划任务 `SilverFoxSentinelHeal` 与 `SilverFoxSentinelHealSystem` 参数加 `-E -s -X utf8`；新增 `paths.safe_python_env()` 清理 `PYTHON*` 环境变量并用于所有自家 Python 子进程（defguard/watchdog/heal_task/selfdefense/server/recovery/elevate/launcher）。实测普通权限写受保护运行时/Lib/site-packages/安装目录均 PermissionError，venv `sys.base_prefix` 指向受保护运行时。
+- **R02（PATH 劫持面，已修复）**：`powershell.exe`、`netsh`、`icacls`、`wevtutil`、`curl.exe`、`ipconfig`、`schtasks`、`whoami` 等裸命令改为 System32 绝对路径（`paths.system_exe()` / 本地 `_sys32()`），覆盖 autostart/persist/quarantine/dnsmon/sysaudit/sysmon_guard/recovery/heal_task/heal_system。
+- **R03（API 任意文件移动，已修复）**：`/api/quarantine/add`、`/api/fileguard/quarantine` 旧版无路径限制，泄露的用户可读本地令牌可让管理员服务移动 ProgramData 等受保护文件。修复：`quarantine._validate_quarantine_target` 仅允许用户目录或当前用户 TEMP 下的可执行/脚本/快捷方式/压缩包（排除本工具程序/数据/安全状态目录，≤512MB）。实测对 `C:\ProgramData\SilverFoxSentinel\rtq_dummy.exe` 返回拒绝且原文件保留。
+- **R04/R05（已验防守）**：普通权限对 ProgramData 安全目录创建符号链接（WinError 1314）、硬链接（PermissionError）、删除/重命名安全目录（PermissionError）全部被拒。
+- **R06（误报，已修复）**：持久化监控把正常 BITS 传输任务波动报为 medium 告警。BITS 新增降为 low，仅面板展示；持久化低危项不再进入告警时间线。
+- **R07（运行时兼容，已修复/规避）**：Python 3.12.7 受保护运行时会随机在 `python312.dll` 触发 `0xC0000005`（WER AppCrash 记录），改用 Python 3.13.14 运行时后连续运行稳定；`runtime_security.py` 与 `main.py` 拒绝 <3.13，安装器改为要求并自动安装 Python 3.13.14（winget Python.Python.3.13 / python.org 3.13.14，SHA-256 固定校验 + PSF 签名校验），保护运行时版本清理为末行版本号。
+- 版本 v2026.12.19.6；更新清单 62 个文件（新增 app/runtime_security.py）。
+
 ## v2026.12.19.4（2026-12-19）
 
 ### Sysmon 重装/日志重建后事件游标修复

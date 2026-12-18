@@ -17,6 +17,8 @@ import subprocess
 import time
 import winreg
 
+import paths
+
 CREATE_NO_WINDOW = 0x08000000
 
 
@@ -67,7 +69,7 @@ def _firewall_profiles() -> list[bool] | None:
           "Write-Output (([bool]$o.FirewallEnabled(1)).ToString() + ',' + "
           "([bool]$o.FirewallEnabled(2)).ToString() + ',' + ([bool]$o.FirewallEnabled(4)).ToString())")
     try:
-        r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", ps],
+        r = subprocess.run([paths.system_exe(r"WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", ps],
                            capture_output=True, timeout=15, creationflags=CREATE_NO_WINDOW)
         txt = (r.stdout or b"").decode("mbcs", "replace").strip().splitlines()[-1]
         vals = [x.strip().lower() == "true" for x in txt.split(",")]
@@ -289,7 +291,7 @@ def apply_fix(fix_id: str) -> dict:
         return {"ok": bool(a or b), "msg": "已把 SmartScreen 设为 Warn（如浏览器仍拦截，请重启浏览器）"}
     if fid == "firewall_on":
         try:
-            r = subprocess.run(["netsh", "advfirewall", "set", "allprofiles", "state", "on"],
+            r = subprocess.run([paths.system_exe("netsh.exe"), "advfirewall", "set", "allprofiles", "state", "on"],
                                capture_output=True, timeout=20, creationflags=CREATE_NO_WINDOW)
             ok = r.returncode == 0
         except Exception:

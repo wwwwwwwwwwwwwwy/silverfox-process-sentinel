@@ -136,7 +136,7 @@ def _collect_wmi() -> dict:
         raw = winapi.run_ps(_collect_wmi_ps(), timeout=25)
     except Exception:
         try:
-            r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _collect_wmi_ps()],
+            r = subprocess.run([paths.system_exe(r"WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", _collect_wmi_ps()],
                                capture_output=True, timeout=25, creationflags=CREATE_NO_WINDOW)
             raw = r.stdout.decode("mbcs", "replace")
         except Exception:
@@ -184,7 +184,7 @@ def _collect_bits() -> list[dict]:
         raw = winapi.run_ps(ps, timeout=20)
     except Exception:
         try:
-            r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", ps],
+            r = subprocess.run([paths.system_exe(r"WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", ps],
                                capture_output=True, timeout=20, creationflags=CREATE_NO_WINDOW)
             raw = r.stdout.decode("mbcs", "replace")
         except Exception:
@@ -397,8 +397,9 @@ def diff_snapshots(prev: dict | None, cur: dict) -> list[dict]:
         if not isinstance(b, dict):
             continue
         if (b.get("name"), b.get("owner")) not in seen_p:
-            out.append(_f("PS009", "medium", "BITS 后台传输任务新增",
-                          f"{b.get('name')} state={b.get('state')} owner={b.get('owner')}"))
+            out.append(_f("PS009", "low", "BITS 后台传输任务新增",
+                          f"{b.get('name')} state={b.get('state')} owner={b.get('owner')}",
+                          "后台传输任务变化噪声较大，仅面板展示不进入告警时间线；如来源未知请人工核查"))
     return out
 
 

@@ -13,6 +13,7 @@ import subprocess
 import time
 
 import iocs
+import paths
 
 CREATE_NO_WINDOW = 0x08000000
 _IPV4 = re.compile(r"^(?:\d{1,3}\.){3}\d{1,3}$")
@@ -58,7 +59,7 @@ class DnsMonitor:
     def poll(self) -> list[dict]:
         new_findings = []
         try:
-            r = subprocess.run(["ipconfig", "/displaydns"], capture_output=True, timeout=8,
+            r = subprocess.run([paths.system_exe("ipconfig.exe"), "/displaydns"], capture_output=True, timeout=8,
                                creationflags=CREATE_NO_WINDOW)
             raw = r.stdout or b""
             text = None

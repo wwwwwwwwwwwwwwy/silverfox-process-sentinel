@@ -55,7 +55,7 @@ def enabled() -> bool:
 def _ps(script: str, timeout: float = 25.0):
     try:
         r = subprocess.run(
-            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+            [paths.system_exe(r"WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", script],
             capture_output=True, creationflags=CREATE_NO_WINDOW, timeout=timeout)
         return r.returncode == 0, (r.stderr or r.stdout).decode("mbcs", "replace").strip()
     except Exception as e:

@@ -43,9 +43,13 @@ def _log(msg: str):
         pass
 
 
+def _sys32(name: str) -> str:
+    return os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", name)
+
+
 def current_sid() -> str:
     try:
-        r = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, timeout=10,
+        r = subprocess.run([_sys32("whoami.exe"), "/user", "/fo", "csv", "/nh"], capture_output=True, timeout=10,
                            creationflags=CREATE_NO_WINDOW)
         m = re.search(r"S-1-5-21-\d+-\d+-\d+-\d+", r.stdout.decode("mbcs", "replace"))
         return m.group(0) if m else ""
@@ -134,7 +138,7 @@ def build_system_task_xml(pyw: str, script: str, cwd: str) -> str:
   <Actions Context="Author">
     <Exec>
       <Command>{_xes(pyw)}</Command>
-      <Arguments>"{_xes(script)}"</Arguments>
+      <Arguments>-E -s -X utf8 "{_xes(script)}"</Arguments>
       <WorkingDirectory>{_xes(cwd)}</WorkingDirectory>
     </Exec>
   </Actions>
@@ -167,7 +171,7 @@ def install(recovery_dir: str, user_task_name: str, user_task_xml: str, user_sid
         xml = build_system_task_xml(pyw, script, rec)
         with open(SYSTEM_XML_FILE, "w", encoding="utf-16") as f:
             f.write(xml)
-        r = subprocess.run(["schtasks", "/Create", "/TN", SYSTEM_TASK, "/XML", SYSTEM_XML_FILE, "/F"],
+        r = subprocess.run([_sys32("schtasks.exe"), "/Create", "/TN", SYSTEM_TASK, "/XML", SYSTEM_XML_FILE, "/F"],
                            capture_output=True, timeout=30, creationflags=CREATE_NO_WINDOW)
         out = (r.stdout + r.stderr).decode("mbcs", "replace").strip()
         ok = r.returncode == 0
@@ -195,16 +199,17 @@ def run() -> int:
         _log("读取配置失败：%r" % (e,))
         return 1
     task = str(cfg.get("user_task") or "SilverFoxSentinelHeal")
-    rc, out = _run(["schtasks", "/Query", "/TN", task])
+    st = _sys32("schtasks.exe")
+    rc, out = _run([st, "/Query", "/TN", task])
     if rc != 0:
         if os.path.isfile(USER_XML_FILE):
-            rc2, out2 = _run(["schtasks", "/Create", "/TN", task, "/XML", USER_XML_FILE, "/F"])
+            rc2, out2 = _run([st, "/Create", "/TN", task, "/XML", USER_XML_FILE, "/F"])
             _log(f"用户任务缺失，已从备份 XML 重建 rc={rc2} {out2[:160]}")
         else:
             _log(f"用户任务缺失且备份 XML 不存在（{USER_XML_FILE}）")
     else:
-        _run(["schtasks", "/Change", "/TN", task, "/ENABLE"])
-    rc3, out3 = _run(["schtasks", "/Run", "/TN", task])
+        _run([st, "/Change", "/TN", task, "/ENABLE"])
+    rc3, out3 = _run([st, "/Run", "/TN", task])
     # 正常每分钟触发不刷屏：仅当失败或超过 1 小时记录一次心跳
     now = time.time()
     last_hb = 0.0
@@ -227,7 +232,7 @@ def status(force: bool = False) -> dict:
     installed = False
     out = ""
     try:
-        rc, out = _run(["schtasks", "/Query", "/TN", SYSTEM_TASK], timeout=15)
+        rc, out = _run([_sys32("schtasks.exe"), "/Query", "/TN", SYSTEM_TASK], timeout=15)
         installed = rc == 0
     except Exception:
         pass

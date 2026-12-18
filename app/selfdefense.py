@@ -447,7 +447,8 @@ def spawn_watchdog() -> bool:
         pyw = helper_python_exe(prefer_windowless=True)
         if not pyw:
             return False
-        subprocess.Popen([pyw, wd, "--run"], cwd=paths.PROGRAM_DIR, creationflags=CREATE_NO_WINDOW,
+        subprocess.Popen([pyw, wd, "--run"], cwd=paths.PROGRAM_DIR, env=paths.safe_python_env(),
+                         creationflags=CREATE_NO_WINDOW,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return True
     except Exception:

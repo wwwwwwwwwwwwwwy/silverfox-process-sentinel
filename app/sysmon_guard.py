@@ -160,7 +160,7 @@ def _download(url: str, out_path: str) -> bool:
     try:
         if os.path.exists(out_path):
             os.remove(out_path)
-        r = subprocess.run(["curl.exe", "-L", "--fail", "--connect-timeout", "20", "--max-time", "180",
+        r = subprocess.run([paths.system_exe("curl.exe"), "-L", "--fail", "--connect-timeout", "20", "--max-time", "180",
                             "-sS", "-o", out_path, url], capture_output=True, timeout=200,
                            creationflags=CREATE_NO_WINDOW)
         return r.returncode == 0 and os.path.isfile(out_path) and os.path.getsize(out_path) > 1000
@@ -418,7 +418,7 @@ def poll_events() -> list[dict]:
         return []
     _load_state()
     try:
-        r = subprocess.run(["wevtutil", "qe", "Microsoft-Windows-Sysmon/Operational",
+        r = subprocess.run([paths.system_exe("wevtutil.exe"), "qe", "Microsoft-Windows-Sysmon/Operational",
                             "/c:60", "/rd:true", "/f:xml"],
                            capture_output=True, timeout=20, creationflags=CREATE_NO_WINDOW)
         raw = r.stdout.decode("utf-8", "replace")

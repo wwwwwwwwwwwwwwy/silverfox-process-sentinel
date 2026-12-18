@@ -465,7 +465,8 @@ class Monitor:
             pyw = _pythonw_exe()
             wd = os.path.join(PROGRAM_DIR, "watchdog.py")
             if pyw and os.path.isfile(wd):
-                subprocess.Popen([pyw, wd, "--run"], cwd=PROGRAM_DIR, creationflags=CREATE_NO_WINDOW,
+                subprocess.Popen([pyw, wd, "--run"], cwd=PROGRAM_DIR, env=paths.safe_python_env(),
+                                 creationflags=CREATE_NO_WINDOW,
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                  stderr=subprocess.DEVNULL)
         except Exception:
@@ -577,6 +578,7 @@ class Monitor:
             logf = subprocess.DEVNULL
         try:
             p = subprocess.Popen([py, "-X", "utf8", helper, ticket], cwd=PROGRAM_DIR,
+                                 env=paths.safe_python_env(),
                                  creationflags=CREATE_NO_WINDOW, stdin=subprocess.DEVNULL,
                                  stdout=logf, stderr=logf)
             if logf not in (None, subprocess.DEVNULL):
@@ -1657,6 +1659,8 @@ class Monitor:
                 if now - last_persist >= 45.0:
                     last_persist = now
                     for f in self.persist_scanner.poll():
+                        if f.get("level") not in ("medium", "high", "critical"):
+                            continue
                         self._aux_alert(f.get("level", "medium"), f.get("title", "持久化面变更"),
                                         f.get("evidence", ""), f.get("advice", ""),
                                         rule_id=f.get("rule_id", "PS"), tag="持久化",
@@ -4483,7 +4487,7 @@ def _do_update_restart(srv, port: int) -> None:
             subprocess.Popen(
                 [pyw, helper, "--pid", str(os.getpid()), "--port", str(int(port or 8787)),
                  "--base", PROGRAM_DIR, "--data", WORKSPACE],
-                cwd=PROGRAM_DIR, creationflags=CREATE_NO_WINDOW,
+                cwd=PROGRAM_DIR, env=paths.safe_python_env(), creationflags=CREATE_NO_WINDOW,
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL)
     except Exception:

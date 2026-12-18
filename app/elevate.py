@@ -205,9 +205,15 @@ def main() -> int:
         if not pyw or not os.path.isfile(pyw) or not os.path.isfile(wd):
             log("启动失败：pythonw=%r watchdog=%r" % (pyw, wd))
             return 3
+        env = os.environ.copy()
+        for _k in list(env.keys()):
+            if _k.upper().startswith("PYTHON"):
+                env.pop(_k, None)
+        env["PYTHONNOUSERSITE"] = "1"
         child = subprocess.Popen(
             [pyw, wd, "--run"],
             cwd=base,
+            env=env,
             creationflags=CREATE_NO_WINDOW,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,

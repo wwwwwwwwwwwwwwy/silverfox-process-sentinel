@@ -119,6 +119,26 @@ def ensure_dirs() -> None:
             pass
 
 
+def safe_python_env() -> dict:
+    """子进程环境：移除 PYTHON* 注入（PYTHONPATH/PYTHONHOME/PYTHONSTARTUP 等）。
+
+    红队 R01：高权限自愈/守护进程若继承被 HKCU\\Environment 或调用方污染的环境变量，
+    子 Python 可能从用户可写目录加载 sitecustomize/.pth；所有自家 Python 子进程统一用本函数。
+    """
+    env = os.environ.copy()
+    for k in list(env.keys()):
+        if k.upper().startswith("PYTHON"):
+            env.pop(k, None)
+    env["PYTHONNOUSERSITE"] = "1"
+    return env
+
+
+def system_exe(rel: str) -> str:
+    """返回 System32 下系统程序的绝对路径（防 PATH 劫持）。"""
+    root = os.environ.get("SystemRoot") or r"C:\Windows"
+    return os.path.join(root, "System32", rel)
+
+
 def describe() -> dict:
     """给界面/日志用：当前实际使用的目录。
 

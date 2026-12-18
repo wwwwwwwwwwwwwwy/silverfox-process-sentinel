@@ -98,7 +98,7 @@ def _pythonw(base: str) -> str:
 
 def _spawn(pyw: str, script: str, cwd: str, extra_args: list[str] | None = None):
     args = [pyw, script] + list(extra_args or [])
-    subprocess.Popen(args, cwd=cwd, creationflags=CREATE_NO_WINDOW,
+    subprocess.Popen(args, cwd=cwd, env=paths.safe_python_env(), creationflags=CREATE_NO_WINDOW,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
@@ -147,7 +147,7 @@ def run_heal() -> dict:
 # ============================================================ 安装计划任务（管理员）
 def _current_sid() -> str:
     try:
-        r = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, timeout=10)
+        r = subprocess.run([paths.system_exe("whoami.exe"), "/user", "/fo", "csv", "/nh"], capture_output=True, timeout=10)
         s = r.stdout.decode("mbcs", "replace")
         m = re.search(r"S-1-5-21-\d+-\d+-\d+-\d+", s)
         return m.group(0) if m else ""
@@ -216,7 +216,7 @@ def _task_xml() -> str:
   <Actions Context="Author">
     <Exec>
       <Command>{_xes(pyw)}</Command>
-      <Arguments>"{_xes(script)}"</Arguments>
+      <Arguments>-E -s -X utf8 "{_xes(script)}"</Arguments>
       <WorkingDirectory>{_xes(rec)}</WorkingDirectory>
     </Exec>
   </Actions>
@@ -249,7 +249,7 @@ def install_task() -> int:
     try:
         with open(xml_path, "w", encoding="utf-16") as f:
             f.write(xml)
-        r = subprocess.run(["schtasks", "/Create", "/TN", TASK_NAME, "/XML", xml_path, "/F"],
+        r = subprocess.run([paths.system_exe("schtasks.exe"), "/Create", "/TN", TASK_NAME, "/XML", xml_path, "/F"],
                            capture_output=True, timeout=30, creationflags=CREATE_NO_WINDOW)
         out = (r.stdout + r.stderr).decode("mbcs", "replace").strip()
         print("schtasks rc=%d: %s" % (r.returncode, out[:400]))

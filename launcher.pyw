@@ -260,9 +260,14 @@ def start_service() -> bool:
     if not pyw or not os.path.isfile(wd):
         return False
     try:
+        env = os.environ.copy()
+        for _k in list(env.keys()):
+            if _k.upper().startswith("PYTHON"):
+                env.pop(_k, None)
+        env["PYTHONNOUSERSITE"] = "1"
         subprocess.Popen(
             [pyw, wd, "--run"],
-            cwd=BASE, creationflags=CREATE_NO_WINDOW,
+            cwd=BASE, env=env, creationflags=CREATE_NO_WINDOW,
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL)
         return True

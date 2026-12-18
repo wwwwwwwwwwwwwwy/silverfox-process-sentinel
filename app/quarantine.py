@@ -21,6 +21,41 @@ import paths
 ROOT = os.path.join(paths.SECURE_DIR, "quarantine")
 INDEX = os.path.join(ROOT, "index.json")
 CREATE_NO_WINDOW = 0x08000000
+ALLOWED_EXTS = {".exe", ".msi", ".scr", ".pif", ".com", ".cpl", ".hta", ".lnk", ".bat",
+                ".cmd", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".jar",
+                ".reg", ".zip", ".rar", ".7z", ".iso", ".img", ".sys", ".dll"}
+MAX_QUARANTINE_BYTES = 512 * 1024 * 1024
+
+
+def _under(path: str, root: str) -> bool:
+    try:
+        if not root:
+            return False
+        a = os.path.normcase(os.path.abspath(path))
+        b = os.path.normcase(os.path.abspath(root))
+        return os.path.commonpath([a, b]) == b
+    except Exception:
+        return False
+
+
+def _validate_quarantine_target(p: str) -> tuple[bool, str]:
+    """红队 R03：限制可隔离路径/类型，防止泄露的本地 API 令牌把任意管理员文件移走。"""
+    ext = os.path.splitext(p)[1].lower()
+    if ext not in ALLOWED_EXTS:
+        return False, "只允许隔离可执行/脚本/快捷方式/压缩包类型文件（当前扩展名不允许）"
+    home = os.environ.get("USERPROFILE") or os.path.expanduser("~")
+    tmp = os.environ.get("TEMP") or os.environ.get("TMP") or ""
+    if not (_under(p, home) or (_under(p, tmp) and tmp)):
+        return False, "隔离只允许用户目录或当前用户临时目录下的文件（拒绝系统/程序/ProgramData 路径）"
+    for prot in (paths.PROGRAM_DIR, paths.SECURE_DIR, paths.DATA_DIR):
+        if _under(p, prot):
+            return False, "拒绝隔离本工具自身程序目录/数据目录/安全状态目录中的文件"
+    try:
+        if os.path.getsize(p) > MAX_QUARANTINE_BYTES:
+            return False, "文件超过 512MB 隔离上限"
+    except Exception:
+        return False, "无法读取文件大小"
+    return True, ""
 
 
 def _sha256_file(path: str) -> str:
@@ -62,7 +97,7 @@ def _lockdown(path: str) -> None:
     """文件级 ACL 收紧：只留 SYSTEM / Administrators 完全控制（去继承）。"""
     try:
         subprocess.run(
-            ["icacls", path, "/inheritance:r", "/grant:r",
+            [paths.system_exe("icacls.exe"), path, "/inheritance:r", "/grant:r",
              "*S-1-5-18:(F)", "*S-1-5-32-544:(F)"],
             capture_output=True, creationflags=CREATE_NO_WINDOW, timeout=20)
     except Exception:
@@ -107,6 +142,9 @@ def quarantine_file(path: str, reason: str = "", source: str = "manual") -> dict
         return {"ok": False, "msg": "文件已经在隔离区中"}
     if os.path.islink(p):
         return {"ok": False, "msg": "拒绝隔离符号链接/重解析点"}
+    okp, why = _validate_quarantine_target(p)
+    if not okp:
+        return {"ok": False, "msg": why}
     pid = _running_pid(p)
     if pid:
         return {"ok": False, "msg": f"文件正在被进程 PID {pid} 使用，请先结束该进程后再隔离"}

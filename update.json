@@ -7,8 +7,8 @@
     },
     {
       "path": "app/autostart.py",
-      "sha256": "8e089c9573a771ecb6908125b63be632c733136537127ca786b36a538e00c891",
-      "size": 3185
+      "sha256": "c6cd413ea536e1879d6fd3d64ce0d07362bbe840f1c5913faff6c3dbb6d0cddf",
+      "size": 3227
     },
     {
       "path": "app/collector.py",
@@ -17,8 +17,8 @@
     },
     {
       "path": "app/defguard.py",
-      "sha256": "74274e07b0e182366569e22abd65f8b9d2dd6bf10ad79d549a8efedbb64b8266",
-      "size": 30818
+      "sha256": "08f5f775a2fe66a40433585e40f1d66ef06cd37528da762ec6044acfbe1502a6",
+      "size": 31274
     },
     {
       "path": "app/devtrust.py",
@@ -27,8 +27,8 @@
     },
     {
       "path": "app/dnsmon.py",
-      "sha256": "e4baf4942e0b5f5be2fbcb9aa6253380519d305085c8a9da397116cbd70ab11b",
-      "size": 5347
+      "sha256": "a901873728f008be12faba67932e6ea2b58e291a03904d2000848466fae6c226",
+      "size": 5382
     },
     {
       "path": "app/ed25519.py",
@@ -37,8 +37,8 @@
     },
     {
       "path": "app/elevate.py",
-      "sha256": "1d0097e28864515703f9226b613f3e2acf93f416b22240020f7c842bcf690a65",
-      "size": 7394
+      "sha256": "d97eb2101a77bcddcd0c880cec1f98d0396eea7f7b5d1d9120762e016b4cefc8",
+      "size": 7603
     },
     {
       "path": "app/etw.py",
@@ -62,13 +62,13 @@
     },
     {
       "path": "app/heal_system.py",
-      "sha256": "38c6e6700ed601d1cbb97d8609e9a50830e19e34ccea8bae99c073035a61b6ef",
-      "size": 10099
+      "sha256": "95c563c4b13c313e0e575d695d00b136eeb5e08fc033e37755015873b7a59ac5",
+      "size": 10270
     },
     {
       "path": "app/heal_task.py",
-      "sha256": "c55685c2b1637d814282461c390aee85f91c82d4deb62f6399266ed3b5f10921",
-      "size": 10932
+      "sha256": "3353b205b6851c015251f077fa1c893cb9635eb89c537252a6ce45f023948b30",
+      "size": 11019
     },
     {
       "path": "app/history.py",
@@ -92,8 +92,8 @@
     },
     {
       "path": "app/main.py",
-      "sha256": "746abea6ce848a032d5b631ed3283114de8811a1b2c31d35c997d4fd3ff65b71",
-      "size": 19430
+      "sha256": "70838bc261f509a28ffdc2a4ba4abf116b800a672344e74bbd94f9966860fc2e",
+      "size": 19722
     },
     {
       "path": "app/memscan.py",
@@ -112,18 +112,18 @@
     },
     {
       "path": "app/paths.py",
-      "sha256": "4f9978371eabd73afa8bb1a475d3265244226ff0a8c8e3ab0afebff34e1dd764",
-      "size": 5303
+      "sha256": "b440adcc9eabb8dceccf78fc8f27c78e76dedd6b8834c6ffc09d19cd76574477",
+      "size": 6074
     },
     {
       "path": "app/persist.py",
-      "sha256": "f6d64ebca8fca739ed5b91c9f21e35e15cd133cf114b82f571dac46d6c1262a1",
-      "size": 22559
+      "sha256": "1cc402d53fca48738435deae738742c5cd9e0ab56ace71a9431ffbc959ae897b",
+      "size": 22781
     },
     {
       "path": "app/quarantine.py",
-      "sha256": "8601b052dd36ca0b3867071a9b575eb25dd496e401867fc3ee3682c8e2b55fcc",
-      "size": 7707
+      "sha256": "9850b7e7ffe5385fb1ebb268c8bc1dd0feddf0c9dd60f780fe59668e2933aa40",
+      "size": 9547
     },
     {
       "path": "app/ransom.py",
@@ -147,8 +147,8 @@
     },
     {
       "path": "app/recovery.py",
-      "sha256": "ded46441a134f83dfe3f813af212d3f3fd3089eeb3e1ddd86231c4e823a093e8",
-      "size": 29682
+      "sha256": "7be3eb513af0cf143c8afb1e5093dfb5de5c6e750a65441ddfed269f939a2e71",
+      "size": 29822
     },
     {
       "path": "app/response.py",
@@ -161,19 +161,24 @@
       "size": 157143
     },
     {
+      "path": "app/runtime_security.py",
+      "sha256": "d8e8cb882240795cc5bdcdfded2972c28eb605d3e00168fa2c5a1654ba97d733",
+      "size": 6940
+    },
+    {
       "path": "app/secure_state.py",
       "sha256": "debc39efb181e951ea86dad1ac15a9eb614c655a02bb0bac3dcddd5919d4f54b",
       "size": 2668
     },
     {
       "path": "app/selfdefense.py",
-      "sha256": "06fe295a8078925640740991259d7fc6c80a69b3df1e51c475f4fe4cad5080ca",
-      "size": 21400
+      "sha256": "1eacf10bfef8734129f6a45e997d8030421dec68c3340d767741ebce46e93d70",
+      "size": 21454
     },
     {
       "path": "app/server.py",
-      "sha256": "aa5f9a0612730bcae73b1ff37403e54d5cc08ed963684f581705364f0d0ab9c8",
-      "size": 238867
+      "sha256": "1d4da0fe3d04beb5628558c556e85234186e0af1602fb4c937690cec48f0d8c7",
+      "size": 239138
     },
     {
       "path": "app/settings.py",
@@ -187,13 +192,13 @@
     },
     {
       "path": "app/sysaudit.py",
-      "sha256": "04fe846cbbcf1955e0638fa65d4b1fd2d602b3446021f2ecd3049cc43f1029ee",
-      "size": 15784
+      "sha256": "a382ede4fd48d34e359408fdebfcec4cf6b987578a8fd79517bb28219962b18a",
+      "size": 15862
     },
     {
       "path": "app/sysmon_guard.py",
-      "sha256": "5ac1aa0e59de6164a611e668869c6a2142db0afef2dc3f3ce9c18bd6acd18e19",
-      "size": 20803
+      "sha256": "1035db3922ec412f58b8b5dda53c038c7ae43cf16c08b8cf9df3bd6d43b2bda2",
+      "size": 20843
     },
     {
       "path": "app/tray.py",
@@ -212,7 +217,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "7fea196ad803b1ea61e0215685d63c80ee1f7bcbeaccd48548e5258675b267ee",
+      "sha256": "3da063b841763bb849daf1bf27bdc24995844e590342caa88dbe4fdb880e1ec4",
       "size": 2415
     },
     {
@@ -287,8 +292,8 @@
     },
     {
       "path": "launcher.pyw",
-      "sha256": "f649dce7bca03726f8059c39e46d7b5758d931cd110852ac5615671c5ae26a5f",
-      "size": 14501
+      "sha256": "3629491d1f42e80bf2fbd97a8c6937ba98aacd3beba75f6a47be834a75f22f4f",
+      "size": 14698
     },
     {
       "path": "native_host.ps1",
@@ -297,8 +302,8 @@
     },
     {
       "path": "watchdog.py",
-      "sha256": "67b30d6fd48939e490f3a15e041bd84e7a8900b6446224e2a7d860993162df84",
-      "size": 15741
+      "sha256": "1767034c7644d0ce4fe56927d281f8a4245cb2d42bfd8258249ed7738d5ffb37",
+      "size": 15958
     },
     {
       "path": "启动银狐监视器.vbs",
@@ -308,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "修复 Sysmon 卸载重装/事件日志重建后游标不重置导致不再统计事件的问题。",
-  "published_at": "2026-12-18T17:47:05Z",
+  "notes": "红队100轮第一批修复：受保护Python运行时+venv重建、计划任务-E -s、清PYTHON环境、绝对系统路径、隔离API路径白名单、BITS误报收敛、要求Python 3.13+（3.12 native crash）。",
+  "published_at": "2026-12-18T18:32:32Z",
   "schema": 1,
-  "sig_v2": "jvL5g+axV4TzCX2Wq79tiPgn/HLT5X/8agVBTVoz1NdtpQZ58idQt1tJGmSCy5Qm7y0bk2iU2sl5HObs1EU7Dw==",
-  "tag": "v2026.12.19.4",
-  "version": "2026.12.19.4"
+  "sig_v2": "VMmd1RXO3lyNxherGZhzNc7S4l8CSxg02FQK0iN4x0/UITj6z4eiWRPmi9c9LLmAMcFD76A9wD9uDyR5l5LACQ==",
+  "tag": "v2026.12.19.6",
+  "version": "2026.12.19.6"
 }

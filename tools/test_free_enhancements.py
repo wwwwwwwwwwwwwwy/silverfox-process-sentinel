@@ -113,7 +113,7 @@ old_lock = quarantine._lockdown
 quarantine.ROOT, quarantine.INDEX = qroot, qidx
 quarantine._lockdown = lambda path: None   # 测试进程为普通权限，跳过 ACL 限制以验证索引读写
 try:
-    src = os.path.join(ROOT, "mal.bin"); open(src, "wb").write(b"test-payload-123")
+    src = os.path.join(ROOT, "mal.exe"); open(src, "wb").write(b"test-payload-123")
     h = quarantine._sha256_file(src)
     res = quarantine.quarantine_file(src, "unit test", "test")
     check("quarantine move ok", res.get("ok") and not os.path.exists(src), res.get("msg"))
@@ -127,6 +127,13 @@ try:
     r3 = quarantine.delete(eid3)
     check("quarantine delete ok", r3.get("ok") and not any(x["id"] == eid3 for x in quarantine.list_items()))
     check("quarantine rejects missing", not quarantine.quarantine_file(os.path.join(ROOT, "nope.exe")).get("ok"))
+    wini = os.path.join(os.environ.get("WINDIR") or r"C:\Windows", "win.ini")
+    if os.path.isfile(wini):
+        rw = quarantine.quarantine_file(wini, "R03 test", "test")
+        check("quarantine rejects system path (R03)", not rw.get("ok") and os.path.isfile(wini), rw.get("msg"))
+    badext = os.path.join(ROOT, "note.bin"); open(badext, "wb").write(b"x")
+    rb = quarantine.quarantine_file(badext, "ext test", "test")
+    check("quarantine rejects non-risky ext", not rb.get("ok"), rb.get("msg"))
 finally:
     quarantine.ROOT, quarantine.INDEX = old_root, old_idx
     quarantine._lockdown = old_lock
@@ -241,7 +248,7 @@ except Exception as e:
 # ---------------- heal_system XML ----------------
 print("== heal_system xml ==")
 x = heal_system.build_system_task_xml(r"C:\Users\x\Python\pythonw.exe", r"C:\ProgramData\SilverFoxSentinel\recovery\app\heal_system.py", r"C:\ProgramData\SilverFoxSentinel\recovery")
-check("system task XML has SYSTEM principal", "S-1-5-18" in x and "HighestAvailable" in x and "PT1M" in x and "BootTrigger" in x)
+check("system task XML has SYSTEM principal", "S-1-5-18" in x and "HighestAvailable" in x and "PT1M" in x and "BootTrigger" in x and "-E -s -X utf8" in x)
 try:
     ET.fromstring(x.encode("utf-16"))
     check("system task XML well-formed", True)
