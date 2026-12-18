@@ -464,28 +464,25 @@ def check_path(path: str, run_defender: bool = False, sig_result: dict | None = 
 
 def path_allowed_for_analysis(path: str) -> bool:
     """R10：接口只允许分析用户目录/TEMP 下的普通文件，避免令牌泄露后被用作系统文件哈希探针。"""
+    def _under(p: str, root: str) -> bool:
+        try:
+            if not root:
+                return False
+            a = os.path.normcase(os.path.abspath(p))
+            b = os.path.normcase(os.path.abspath(root))
+            return os.path.commonpath([a, b]) == b
+        except Exception:
+            return False
     try:
         p = os.path.abspath(str(path or ""))
         if not os.path.isfile(p):
             return False
         for prot in (paths.PROGRAM_DIR, paths.SECURE_DIR, paths.DATA_DIR):
-            a = os.path.normcase(p); b = os.path.normcase(os.path.abspath(prot))
-            if os.path.commonpath([a, b]) == b:
+            if _under(p, prot):
                 return False
         home = os.environ.get("USERPROFILE") or os.path.expanduser("~")
         tmp = os.environ.get("TEMP") or os.environ.get("TMP") or ""
-        low = os.path.normcase(p)
-        allowed = False
-        for root in (home, tmp):
-            if root:
-                r = os.path.normcase(os.path.abspath(root))
-                try:
-                    if os.path.commonpath([low, r]) == r:
-                        allowed = True
-                        break
-                except Exception:
-                    pass
-        if not allowed:
+        if not (_under(p, home) or _under(p, tmp)):
             return False
         if os.path.getsize(p) > MAX_ANALYZE_BYTES:
             return False

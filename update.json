@@ -52,8 +52,8 @@
     },
     {
       "path": "app/fileguard.py",
-      "sha256": "5045640d61ecccf6ee465da9e3843534baa101e33943ee54848e07cf531f79a4",
-      "size": 31971
+      "sha256": "9def1a1e4f1487d55b7ac29bcfa7bdfdf133a5f028c4b756deeb8fa44b11bd44",
+      "size": 31844
     },
     {
       "path": "app/guard.py",
@@ -217,7 +217,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "aa85833c9604cf1b0672a858963c55dfdcb41739d65900698ee3fd7012ea12d6",
+      "sha256": "747e0c93ca06c7cc8802d683e93ace067d1166b03c70187d75bcb76e84a67999",
       "size": 2415
     },
     {
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "红队100轮第二批：分析接口路径限制、fileguard 目录配置移入安全目录并拒绝系统根目录、洪泛限流/队列上限与告警兜底、回归套件增补。",
-  "published_at": "2026-12-18T18:39:35Z",
+  "notes": "修复跨盘符路径判断：fileguard 分析路径限制不再误拒用户目录/TEMP 文件；回归套件全通过。",
+  "published_at": "2026-12-18T18:41:12Z",
   "schema": 1,
-  "sig_v2": "DUZLeYAc/suUSv28Vyoq1WAhp3cPH/Aew1PtF4eZHhfmz/dfEwHwn2CuRg8OO9M1uiXriZIEsL5w7QRBF/ztDA==",
-  "tag": "v2026.12.19.7",
-  "version": "2026.12.19.7"
+  "sig_v2": "cmqO56ph8qZhOrh8l4zkZuQnLEicJaYCemrNisRADZKB/a6BOqGIg7gjeDolaDayjaqeH6hYY9JGEKckp7n1Dw==",
+  "tag": "v2026.12.19.8",
+  "version": "2026.12.19.8"
 }

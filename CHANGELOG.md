@@ -15,6 +15,12 @@
 
 ---
 
+## v2026.12.19.8（2026-12-19）
+
+### 回归测试抓到的修复：跨盘符路径判断
+- 修复 `fileguard.path_allowed_for_analysis()` 中 `os.path.commonpath()` 对跨盘符路径（C: 与 D:）抛 ValueError 被外层吞掉导致用户目录/TEMP 文件也被拒绝的问题；改为逐次安全判断。
+- 回归套件 `tools/test_free_enhancements.py` 全量通过。版本 v2026.12.19.8；更新清单 62 个文件。
+
 ## v2026.12.19.7（2026-12-19）
 
 ### 红队 100 轮 · 第二批修复（R08–R14）
