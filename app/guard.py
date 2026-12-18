@@ -354,10 +354,11 @@ _SNAP_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 def start_backup(source: str, vault: str = "", reason: str = "manual") -> dict:
     global _JOB
     source = os.path.abspath(os.path.expandvars(os.path.expanduser(str(source or "").strip().strip('"'))))
+    # 红队 R52：先做路径白名单校验再访问文件系统，避免先 isdir(UNC) 触发管理员 SMB 访问。
+    if not _user_space(source):
+        return {"ok": False, "msg": "拒绝：只允许备份用户目录或临时目录下的文件夹（不能是系统/程序/ProgramData/本工具安全目录，也不允许 UNC/联接路径）"}
     if not os.path.isdir(source):
         return {"ok": False, "msg": "要备份的文件夹不存在：" + source}
-    if not _user_space(source):
-        return {"ok": False, "msg": "拒绝：只允许备份用户目录或临时目录下的文件夹（不能备份系统/程序/ProgramData/本工具安全目录）"}
     v = str(vault or "").strip().strip('"')
     vault = os.path.abspath(os.path.expandvars(os.path.expanduser(v))) if v else DEFAULT_VAULT
     if not _user_space(vault):

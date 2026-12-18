@@ -57,8 +57,8 @@
     },
     {
       "path": "app/guard.py",
-      "sha256": "49142d864fca373c151236f63283aa3d34b8b2d69e305deb2ceb9321289e6f1d",
-      "size": 29367
+      "sha256": "51e9f70cd394cb814dfa92a923635bc9ddb906b59eae0ace263de54b85036994",
+      "size": 29517
     },
     {
       "path": "app/heal_system.py",
@@ -177,8 +177,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "3451e431feec8c63ef5ae4f450ce25fd91a4b82a7c03d267e70f30ced11126eb",
-      "size": 242253
+      "sha256": "2a4370f108e5181112f61513d31fe580f1b66f35b195fd604c37218fd2523a7e",
+      "size": 242489
     },
     {
       "path": "app/settings.py",
@@ -187,8 +187,8 @@
     },
     {
       "path": "app/stopdjvu.py",
-      "sha256": "f8e91753f1ceaf5faa8a33128e7206d910f0d1fe3fddf4414c3fd23970ac35ce",
-      "size": 23502
+      "sha256": "5687a043b9338d3c26ee3f077fa2dec2f0e11de689f2c2daa0e973532bcd1ba6",
+      "size": 25280
     },
     {
       "path": "app/sysaudit.py",
@@ -217,7 +217,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "3b64f271b48e32b663c03cd7e989e8dfd500c943a1afff0946923836a46222af",
+      "sha256": "c98cc591dec5d7f4b4700cd02b946e55009bb25f7627e3ea4193070f62d20a5d",
       "size": 2416
     },
     {
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "红队100轮第六批：重型接口并发节流(429)、history.db 迁入安全状态、FileGuard 短参数 -e/-ec 与 scriptblock 检测",
-  "published_at": "2026-12-18T19:50:42Z",
+  "notes": "红队100轮第七批：reports目录迁安全状态、defender_scan拒绝UNC、stopdjvu路径白名单、guard先校验后访问FS",
+  "published_at": "2026-12-18T19:57:58Z",
   "schema": 1,
-  "sig_v2": "+je+PBJhkOKB8MEf8Qe7yct/TUyPelwDkKiQSXAG3+gqT22b/aYNwphCxHjZAiHQWWN4tdE29VccPoBzRuF4CA==",
-  "tag": "v2026.12.19.13",
-  "version": "2026.12.19.13"
+  "sig_v2": "Yllz2nubA07yORt6nhbD8ltloNdale36Mb9ciudJkY7/igO8fpE9PsMmKss6dMwwbIkAR88fSUyRBKmwdKo8Bw==",
+  "tag": "v2026.12.19.14",
+  "version": "2026.12.19.14"
 }

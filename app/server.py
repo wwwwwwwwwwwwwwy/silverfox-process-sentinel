@@ -76,7 +76,7 @@ else:
 # 分离原因见 paths.py：程序目录会被收紧为仅管理员可写，运行期数据必须另放。
 WORKSPACE = paths.DATA_DIR
 WEB_DIR = os.path.join(APP_DIR, "web")
-REPORT_DIR = paths.REPORT_DIR
+REPORT_DIR = paths.secure_state_subdir("reports")
 
 # ---------------------------------------------------------------- 接口防护
 # ⚠️ 安全：本地 HTTP 服务必须防跨站请求伪造（CSRF）。
@@ -4448,6 +4448,12 @@ def _defender_exe() -> str:
 
 def defender_scan(path: str) -> dict:
     """用 Windows Defender 扫一个文件（本地命令行，不联网查询）。"""
+    try:
+        ok_local, why_local = winapi.local_path_only(path)
+    except Exception:
+        ok_local, why_local = False, "路径校验失败"
+    if not ok_local:
+        return {"ok": False, "msg": why_local}
     if not path or not os.path.isfile(path):
         return {"ok": False, "msg": "文件不存在或无法访问"}
     exe = _defender_exe()

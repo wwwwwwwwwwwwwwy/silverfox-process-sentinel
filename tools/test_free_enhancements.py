@@ -379,6 +379,15 @@ for nm, txt, want in [
 import server
 check("heavy gate first call allowed", server._heavy_gate("_selftest_gate", 5.0)[0])
 check("heavy gate immediate second call blocked", not server._heavy_gate("_selftest_gate", 5.0)[0])
+# R49-R52
+check("report dir in state dir", server.REPORT_DIR.lower().startswith(paths.SECURE_STATE_DIR.lower()), server.REPORT_DIR)
+check("defender rejects UNC path", not server.defender_scan(r"\\127.0.0.1\c$\Windows\win.ini").get("ok"))
+import stopdjvu
+check("stopdjvu rejects system folder", not stopdjvu.start_job(r"C:\Windows\System32\config", os.path.join(ROOT, "sdo")).get("ok"))
+uf = os.path.join(ROOT, "sd_user"); os.makedirs(uf, exist_ok=True)
+_sd_ok = bool(stopdjvu.start_job(uf, os.path.join(ROOT, "sdo2")).get("ok"))
+check("stopdjvu allows user folder", _sd_ok)
+check("guard backup rejects UNC before touching fs", not guard.start_backup(r"\\127.0.0.1\c$\Windows", os.path.join(ROOT, "gv_unc")).get("ok"))
 
 print("\nRESULT:", "ALL PASS" if not fails else ("FAILURES: " + ", ".join(fails)))
 shutil.rmtree(ROOT, ignore_errors=True)

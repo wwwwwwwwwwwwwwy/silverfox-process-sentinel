@@ -32,6 +32,8 @@ import threading
 import time
 import urllib.request
 
+import paths
+
 SALT_LEN = 5
 ENC_LEN = 153600
 FOOTER_OLD = 78
@@ -345,15 +347,51 @@ def request_cancel() -> dict:
         return {"ok": True, "msg": "已请求取消，当前文件完成后停止"}
 
 
+def _sd_user_space(p: str) -> bool:
+    """红队 R51：扫描/输出目录只允许用户目录或临时目录（realpath 且拒绝联接/符号链接）。"""
+    def _inside(x: str, root: str) -> bool:
+        try:
+            if not root:
+                return False
+            a = os.path.normcase(os.path.abspath(x))
+            b = os.path.normcase(os.path.abspath(root))
+            return os.path.commonpath([a, b]) == b
+        except Exception:
+            return False
+    try:
+        raw = os.path.abspath(str(p or ""))
+        ap = os.path.realpath(raw)
+        if os.path.normcase(ap) != os.path.normcase(raw):
+            return False
+        for prot in (os.environ.get("SystemRoot") or r"C:\Windows",
+                     os.environ.get("ProgramFiles") or r"C:\Program Files",
+                     os.environ.get("ProgramFiles(x86)") or r"C:\Program Files (x86)",
+                     os.environ.get("ProgramData") or r"C:\ProgramData",
+                     paths.PROGRAM_DIR, paths.SECURE_DIR, paths.DATA_DIR):
+            if _inside(ap, prot):
+                return False
+        for root in (os.environ.get("USERPROFILE") or os.path.expanduser("~"),
+                     os.environ.get("TEMP") or "", os.environ.get("TMP") or ""):
+            if root and _inside(ap, root):
+                return True
+        return False
+    except Exception:
+        return False
+
+
 def start_job(folder: str, out_dir: str = "") -> dict:
     global _JOB
     folder = os.path.abspath(os.path.expandvars(os.path.expanduser(str(folder or "").strip().strip('"'))))
+    if not _sd_user_space(folder):
+        return {"ok": False, "msg": "拒绝：只允许解密用户目录或临时目录下的文件夹（不能是系统/程序/ProgramData/本工具目录，也不允许 UNC/联接路径）"}
     if not os.path.isdir(folder):
         return {"ok": False, "msg": "文件夹不存在，或不是一个文件夹：" + folder}
     if out_dir:
         out_dir = os.path.abspath(os.path.expandvars(os.path.expanduser(str(out_dir).strip().strip('"'))))
     else:
         out_dir = _auto_out_dir(folder)
+    if not _sd_user_space(out_dir):
+        return {"ok": False, "msg": "拒绝：输出文件夹只允许在用户目录或临时目录下"}
     if os.path.normcase(out_dir) == os.path.normcase(folder):
         return {"ok": False, "msg": "输出文件夹不能和原文件夹相同（避免覆盖原文件），请换一个输出目录"}
     with _JOB_LOCK:

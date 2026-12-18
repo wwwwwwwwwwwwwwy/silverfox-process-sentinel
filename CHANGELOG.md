@@ -15,6 +15,16 @@
 
 ---
 
+## v2026.12.19.14（2026-12-19）
+
+### 红队 100 轮 · 第七批修复（R49–R52：报告目录联接写保护目录 / Defender UNC 触发管理员 SMB / stopdjvu 路径越权 / guard 访问顺序）
+- **R49（report 目录联接 → 管理员写保护目录，已修复）**：medium 把 `%LOCALAPPDATA%\SilverFoxSentinel\reports` 改为 junction 指向 `C:\ProgramData\SilverFoxSentinel\state`，调 `GET /api/export?fmt=csv`：旧版管理员服务在保护目录中写入 `进程清单-20261219-035632.csv`（32KB，medium 可读）。修复：`server.REPORT_DIR = paths.secure_state_subdir("reports")`（位于管理员保护状态目录内，无法被 junction 替换）。
+- **R50（/api/defender UNC 路径触发管理员 SMB，已修复）**：medium 令牌调 `/api/defender` 传 `\\127.0.0.1\c$\Windows\win.ini`：旧版 `os.path.isfile` 与 `MpCmdRun.exe -File <UNC>` 以管理员身份访问 UNC 返回 ok:true（SMB/NTLM 泄露面）。修复：`defender_scan()` 先过 `winapi.local_path_only()`（拒绝 UNC/设备/相对/非本机磁盘路径）。
+- **R51（stopdjvu 扫描/输出路径无限制，已修复）**：medium 令牌调 `/api/ransom/stopdjvu/start {folder:"C:\\Windows\\System32\\config", out_dir:"D:\\Temp\\sf-r51-out"}`：旧版管理员服务接受并开始扫描 medium 无权列出的系统配置目录（job phase=scan）。修复：`stopdjvu._sd_user_space()`（realpath 且拒绝联接/符号链接，仅用户目录/TEMP，排除 Windows/Program Files/ProgramData/工具目录/UNC），`start_job()` 先校验 folder 与 out_dir。
+- **R52（guard.backup 先 isdir 后校验导致 UNC 探测，已修复）**：`start_backup` 旧顺序对 UNC 源先 `os.path.isdir` 再拒绝（管理员服务已发起 SMB 访问）；改为先 `_user_space`（realpath）校验再访问文件系统。
+- 回归套件新增：REPORT_DIR 位于安全目录、defender_scan 拒绝 UNC、stopdjvu 拒绝系统目录/允许用户目录、guard 拒绝 UNC 源。
+- 版本 v2026.12.19.14；更新清单 62 个文件。
+
 ## v2026.12.19.13（2026-12-19）
 
 ### 红队 100 轮 · 第六批修复（R39–R48）
