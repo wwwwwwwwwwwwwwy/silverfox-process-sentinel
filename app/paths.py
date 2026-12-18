@@ -98,6 +98,14 @@ PORT_FILE = os.path.join(DATA_DIR, "runtime_port.txt")
 TOKEN_FILE = os.path.join(DATA_DIR, "runtime_token.txt")
 WINDOW_PROFILE_DIR = os.path.join(DATA_DIR, ".app-window")
 
+# 自保护关键状态（暂停标记 / 更新解锁标记）：放在管理员保护的 ProgramData 目录，
+# 普通权限进程只能读、不能写/删。数据目录仍可由普通用户写，只放非关键运行数据。
+SECURE_DIR = (os.environ.get("SILVERFOX_SECURE_DIR")
+              or os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData",
+                              "SilverFoxSentinel"))
+PAUSE_FILE = os.path.join(SECURE_DIR, "watchdog.pause")
+UNLOCK_FILE = os.path.join(SECURE_DIR, "recovery_unlock.flag")
+
 # 程序目录里的配置（收紧后普通用户不可写，因此只读使用）
 PYTHON_PATH_FILE = os.path.join(PROGRAM_DIR, "python_path.txt")
 

@@ -26,6 +26,7 @@ import webbrowser
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import server  # noqa: E402
+import paths  # noqa: E402
 import history  # noqa: E402
 import settings  # noqa: E402
 import tray  # noqa: E402
@@ -295,14 +296,17 @@ def main():
             monitor.proc_interval = 5.0
         elif eff.get("lite"):
             monitor.proc_interval = 2.0
-        _pause_file = os.path.join(server.WORKSPACE, "watchdog.pause")
-
         def _pause_and_stop():
+            # 暂停标记位于管理员保护目录（ProgramData）：普通权限下会弹一次 UAC，
+            # 避免同用户普通进程伪造暂停标记关闭自保护（红队 F1）。
+            ok = False
             try:
-                with open(_pause_file, "w", encoding="ascii") as f:
-                    f.write("1")
+                import secure_state
+                ok = secure_state.pause_elevated_wait()
             except Exception:
-                pass
+                ok = False
+            if not ok:
+                return
             try:
                 srv.shutdown()
             except Exception:

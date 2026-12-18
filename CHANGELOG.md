@@ -15,6 +15,23 @@
 
 ---
 
+## v2026.12.19.1（2026-12-19）
+
+### 红队最暴力实测后的修复：堵住普通权限的三条绕过（v18.8 → v19.1）
+对 v2026.12.18.8 做红队实测，普通权限（中等完整性）攻击者可完整击毁工具，发现三条可利用链：
+- F1 暂停标记可伪造：用户数据目录 `%LOCALAPPDATA%\SilverFoxSentinel\watchdog.pause` 普通用户可写；同用户普通进程实测能结束本工具的高完整性进程（watchdog/main/defguard 及管理员启动的测试进程）。写 pause + 杀光三进程后，计划任务自愈见 pause 直接退出，工具永久停摆。实测复现并在移除 pause 后由任务恢复。
+- F2 本地提权：`recovery` 备份目录继承了当前用户完全控制，只靠运行中进程的文件锁与只读属性；普通权限杀光工具进程释放锁后，可直接改写 `recovery\app\heal_task.py`，而计划任务 `SilverFoxSentinelHeal` 以最高权限每 5 分钟执行该脚本。实测标记脚本以管理员完整性 High 运行（IsUserAnAdmin=True），构成普通用户 → 管理员提权。
+- F3 PID 文件伪造：`defguard.pid` / `watchdog.pid` 在用户可写数据目录；写假 PID 指向 `python -c sleep defguard.py` 等假进程，`heal_task` 误判守护进程/看门狗存活而不拉起，不写 pause 也能让工具停摆。实测杀光后触发任务无任何进程恢复。
+- 管理员级攻击仍可禁用/删除计划任务、杀进程、重命名安装目录/恢复副本、删快捷方式完成清除（用户态不可防，如实标注）。Defender 侧：篡改防护保持开启，`sc stop WinDefend` / `Set-Service Disabled` 被拒绝，`Set-MpPreference -DisableRealtimeMonitoring $true` 返回成功但 RTP 仍为 True（被篡改防护拦下）。
+
+修复（v2026.12.19.1）：
+- 暂停标记与更新解锁标记迁到 `%ProgramData%\SilverFoxSentinel\watchdog.pause` / `recovery_unlock.flag`，目录 ACL 收紧为 SYSTEM/Administrators 完全控制、普通用户只读；用户数据目录旧 pause 不再生效。`停止监视器.bat`、托盘退出、`launcher.pyw`、`elevate.py` 同步改用新位置；普通权限停止会请求一次 UAC 提权后写入。新增 `app/secure_state.py` 负责读写/提权请求。
+- `recovery.py` 新增通用目录 ACL 收紧，并在 `startup_selfheal` 与 `heal_task --install` 中同步收紧 `recovery` 副本目录（SYSTEM/Administrators F、Users/AuthUsers RX、属主 Administrators）及 ProgramData 关键状态目录；普通用户即使杀光进程也无法改写恢复副本或伪造暂停。
+- `defguard._pid_alive` 严格校验：可执行文件必须匹配 `python_path.txt` 的 pythonw、argv[1] 必须是安装目录或恢复副本中的真实脚本绝对路径且含 `--run`；普通用户伪造 PID 文件不再被当作存活。
+- 自愈计划任务间隔从 5 分钟缩短为 1 分钟（仍为登录时 + 每分钟，InteractiveToken/HighestAvailable，不隐藏）。
+- 实测（v2026.12.19.1）：F1/F2 复测——旧 pause + 杀光进程后普通用户写恢复副本/新建文件/写 ProgramData 暂停全部 PermissionError；旧 pause 仍在时触发自愈任务 12.2 秒全量复活；F3 复测——两种假 PID 进程严格校验均返回 False，任务触发 11.2 秒拉起真实进程并覆盖 PID（后续 `dg_ok=True agent_alive=True ASR 12/12`）；合法停止 `停止监视器.bat --elevated` 写入 ProgramData pause + API 关闭，pause 存在时任务不复活，清除 pause 后 15.3 秒恢复；最终 live：v2026.12.19.1、管理员 True、完整性正常、ETW running、unresolved []、Defender 守护正常、ASR 12/12。
+- 版本 v2026.12.19.1；更新清单 54 个文件（新增 app/secure_state.py）。
+
 ## v2026.12.18.8（2026-12-18）
 
 ### 免费兜底：12 条内核 ASR + Windows 计划任务自愈（SilverFoxSentinelHeal）

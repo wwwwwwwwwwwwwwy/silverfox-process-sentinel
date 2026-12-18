@@ -3,13 +3,14 @@
 
 Windows 任务计划程序在以下时机以当前用户（交互式令牌，最高权限、无需 UAC）运行本脚本：
   · 用户登录时一次；
-  · 之后每 5 分钟一次（无限期）。
+  · 之后每 1 分钟一次（无限期）。
 本脚本非常驻、正常情况下几百毫秒内退出：
-  1. 如果用户主动停止（watchdog.pause 存在）→ 直接退出，不复活任何东西；
+  1. 如果用户主动停止（ProgramData 管理员保护目录的 watchdog.pause 存在）→ 直接退出，不复活任何东西；
   2. 校验安装目录 + recovery 副本文件哈希、修复缺失/损坏文件（recovery.health_tick）；
   3. 桌面/开机自启快捷方式失效或缺失 → 自动重建（指向恢复引导）；
   4. 独立 Defender 守护进程 / 看门狗 / 主程序任一不在 → 用主目录（损坏则 recovery 副本）
-     重新拉起；即使病毒把看门狗 + Defender 守护 + 主进程全杀光，5 分钟内也会被拉回来。
+     重新拉起；即使病毒把看门狗 + Defender 守护 + 主进程全杀光，1 分钟内也会被拉回来。
+     红队加固：agent_alive/_watchdog_running 严格校验真实脚本路径，伪造 PID 文件不再有效。
 
 安装（管理员，一次即可；当前会话已安装）：
     python app/heal_task.py --install
@@ -34,7 +35,7 @@ import paths  # noqa: E402
 import recovery  # noqa: E402
 
 DATA = paths.DATA_DIR
-PAUSE_FILE = os.path.join(DATA, "watchdog.pause")
+PAUSE_FILE = paths.PAUSE_FILE
 LOG_FILE = os.path.join(DATA, "heal_task.log")
 TASK_NAME = "SilverFoxSentinelHeal"
 CREATE_NO_WINDOW = 0x08000000
@@ -168,7 +169,7 @@ def _task_xml() -> str:
     return f'''<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>车干的检测工具自愈守护：登录时与每 5 分钟检查恢复文件、快捷方式和保护区进程</Description>
+    <Description>车干的检测工具自愈守护：登录时与每 1 分钟检查恢复文件、快捷方式和保护区进程</Description>
     <Author>车干的检测工具</Author>
   </RegistrationInfo>
   <Principals>
@@ -204,7 +205,7 @@ def _task_xml() -> str:
     </LogonTrigger>
     <TimeTrigger>
       <Repetition>
-        <Interval>PT5M</Interval>
+        <Interval>PT1M</Interval>
         <StopAtDurationEnd>false</StopAtDurationEnd>
       </Repetition>
       <StartBoundary>{_xes(start)}</StartBoundary>
@@ -229,10 +230,12 @@ def install_task() -> int:
             return 2
     except Exception:
         pass
-    # 确保恢复副本里已有本脚本
+    # 确保恢复副本里已有本脚本，并收紧 recovery / ProgramData 关键目录 ACL
     try:
         recovery.ensure_backup(root=paths.PROGRAM_DIR)
         recovery.startup_selfheal(paths.PROGRAM_DIR)
+        recovery.harden_recovery_acl()
+        recovery.harden_secure_state_dir()
     except Exception:
         pass
     try:

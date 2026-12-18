@@ -38,7 +38,9 @@ DATA = (os.environ.get("YINHU_WATCHDOG_DATA")
                         os.path.join(os.path.expanduser("~"), "AppData", "Local"),
                         "SilverFoxSentinel"))
 PORT_FILE = os.path.join(DATA, "runtime_port.txt")
-PAUSE_FILE = os.path.join(DATA, "watchdog.pause")
+PAUSE_FILE = (os.environ.get("YINHU_PAUSE_FILE")
+              or os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData",
+                              "SilverFoxSentinel", "watchdog.pause"))
 PID_FILE = os.path.join(DATA, "watchdog.pid")
 LOG_FILE = os.path.join(DATA, "watchdog.log")
 LAUNCHER = (os.environ.get("YINHU_WATCHDOG_LAUNCHER")

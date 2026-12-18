@@ -7,11 +7,26 @@ rem Runtime data lives in the per-user data directory, NOT next to the
 rem program (the program folder can be locked down to admins-only).
 set "DATA=%LOCALAPPDATA%\SilverFoxSentinel"
 if not exist "%DATA%\runtime_port.txt" if exist "%~dp0runtime_port.txt" set "DATA=%~dp0"
+set "SFS_PAUSE=%ProgramData%\SilverFoxSentinel\watchdog.pause"
 
-rem H-01: tell watchdog this stop is intentional
-if not exist "%DATA%" mkdir "%DATA%" >nul 2>nul
-> "%DATA%\watchdog.pause" echo stopped %DATE% %TIME% >nul 2>nul
+rem The pause marker lives in an admin-protected ProgramData folder so a
+rem same-user ordinary process cannot fake an intentional stop.
+if /i "%~1"=="--elevated" goto :elevated_pause
+powershell -NoProfile -NonInteractive -Command "try { [IO.File]::WriteAllText($env:SFS_PAUSE, 'stopped ' + (Get-Date -Format 's')); exit 0 } catch { exit 5 }" >nul 2>nul
+if not errorlevel 1 goto :pause_written
+echo  Administrator permission is required to stop the self-protection.
+powershell -NoProfile -NonInteractive -Command "Start-Process -FilePath '%~f0' -ArgumentList '--elevated' -Verb RunAs" >nul 2>nul
+exit /b 0
 
+:elevated_pause
+powershell -NoProfile -NonInteractive -Command "try { New-Item -ItemType Directory -Force -Path (Split-Path $env:SFS_PAUSE) | Out-Null; [IO.File]::WriteAllText($env:SFS_PAUSE, 'stopped ' + (Get-Date -Format 's')); exit 0 } catch { exit 5 }" >nul 2>nul
+if errorlevel 1 (
+  echo  Failed to write pause marker. Run this file as administrator.
+  timeout /t 3 >nul
+  exit /b 1
+)
+
+:pause_written
 setlocal enabledelayedexpansion
 set "PORT="
 set "TOKEN="

@@ -40,7 +40,7 @@ DATA_DIR = paths.DATA_DIR
 PID_FILE = os.path.join(DATA_DIR, "defguard.pid")
 AGENT_FILE = os.path.join(DATA_DIR, "defguard_agent.json")
 LOG_FILE = os.path.join(DATA_DIR, "defguard.log")
-PAUSE_FILE = os.path.join(DATA_DIR, "watchdog.pause")
+PAUSE_FILE = paths.PAUSE_FILE
 WATCHDOG_PID_FILE = os.path.join(DATA_DIR, "watchdog.pid")
 
 SERVICES = ("WinDefend", "WdNisSvc", "Sense", "SecurityHealthService")
@@ -164,7 +164,66 @@ def _pythonw_exe() -> str:
     return os.path.normpath(_prefer(sys.executable or "") or (sys.executable or ""))
 
 
-def _pid_alive(pid: int, must_contain: str = "") -> bool:
+def _norm_path(p) -> str:
+    try:
+        s = str(p or "").strip().strip('"')
+        return os.path.normcase(os.path.abspath(s)) if s else ""
+    except Exception:
+        return ""
+
+
+def _expected_pythonw() -> set:
+    """本工具启动子进程时可能使用的 pythonw 绝对路径（来自安装目录/恢复副本 python_path.txt）。"""
+    out = set()
+
+    def _prefer(p: str) -> str:
+        p = (p or "").strip().strip('"')
+        if not p:
+            return ""
+        if os.path.basename(p).lower() == "pythonw.exe":
+            return p if os.path.isfile(p) else ""
+        if os.path.isfile(p):
+            c = os.path.join(os.path.dirname(p), "pythonw.exe")
+            return c if os.path.isfile(c) else p
+        return ""
+
+    for base in (paths.PROGRAM_DIR, os.path.join(DATA_DIR, "recovery")):
+        try:
+            raw = open(os.path.join(base, "python_path.txt"), "r", encoding="utf-8").read().strip()
+            w = _prefer(raw)
+            if w:
+                out.add(_norm_path(w))
+        except Exception:
+            pass
+    try:
+        w = _pythonw_exe()
+        if w:
+            out.add(_norm_path(w))
+    except Exception:
+        pass
+    out.discard("")
+    return out
+
+
+def _expected_scripts(name: str) -> set:
+    rel = os.path.join("app", name) if name.endswith("defguard.py") else name
+    out = set()
+    for base in (paths.PROGRAM_DIR, os.path.join(DATA_DIR, "recovery")):
+        n = _norm_path(os.path.join(base, rel))
+        if n:
+            out.add(n)
+    return out
+
+
+def _pid_alive(pid: int, script: str = "") -> bool:
+    """严格校验 PID 指向的确实是本工具的脚本进程（防数据目录里的 PID 文件被伪造）。
+
+    红队 F3：普通用户曾可写 defguard.pid/watchdog.pid 指向 `python -c sleep defguard.py` 假进程，
+    让主程序/看门狗/计划任务都误以为守护进程还活着。现在要求：
+      - 可执行文件必须是 python_path.txt 里的 pythonw/python；
+      - argv[1] 必须是本工具安装目录或恢复副本里的对应脚本绝对路径；
+      - 带 --run。
+    """
     try:
         pid = int(pid or 0)
         if pid <= 4:
@@ -173,9 +232,18 @@ def _pid_alive(pid: int, must_contain: str = "") -> bool:
         p = psutil.Process(pid)
         if p.status() == psutil.STATUS_ZOMBIE:
             return False
-        if must_contain:
-            cl = " ".join(p.cmdline() or []).lower()
-            if must_contain.lower() not in cl:
+        if script:
+            cmd = list(p.cmdline() or [])
+            if len(cmd) < 2:
+                return False
+            exe = str(cmd[0] or "")
+            if os.path.basename(exe).lower() not in ("pythonw.exe", "python.exe"):
+                return False
+            if _norm_path(exe) not in _expected_pythonw():
+                return False
+            if _norm_path(cmd[1]) not in _expected_scripts(script):
+                return False
+            if "--run" not in [str(x) for x in cmd[2:]]:
                 return False
         return True
     except Exception:

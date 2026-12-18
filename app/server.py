@@ -741,7 +741,7 @@ class Monitor:
         now = time.time()
         # 三重互保：主进程也看护独立 Defender 守护进程与看门狗（被同时杀掉时由主进程补拉）
         try:
-            if not os.path.isfile(os.path.join(WORKSPACE, "watchdog.pause")):
+            if not os.path.isfile(paths.PAUSE_FILE):
                 if not defguard.agent_alive():
                     defguard.ensure_agent_running(register_pid=winapi._own_child_register)
                 defguard.ensure_watchdog()

@@ -42,7 +42,7 @@ TEMPLATE_DESKTOP = os.path.join(RECOVERY_DIR, "shortcut_desktop.lnk")
 TEMPLATE_STARTUP = os.path.join(RECOVERY_DIR, "shortcut_startup.lnk")
 ICON_RECOVERY = os.path.join(RECOVERY_DIR, "sentinel.ico")
 ICON_SOURCE = os.path.join(paths.DATA_DIR, "sentinel.ico")
-UNLOCK_FLAG = os.path.join(paths.DATA_DIR, "recovery_unlock.flag")
+UNLOCK_FLAG = paths.UNLOCK_FILE
 BACKUP_LOCK = os.path.join(paths.DATA_DIR, "recovery_backup.lock")
 DESKTOP_DIR = os.path.join(os.environ.get("USERPROFILE") or os.path.expanduser("~"), "Desktop")
 DESKTOP_LNK = os.path.join(DESKTOP_DIR, "车干的检测工具.lnk")
@@ -204,7 +204,7 @@ def _unlock_flag_active() -> bool:
 
 def _write_unlock_flag():
     try:
-        os.makedirs(paths.DATA_DIR, exist_ok=True)
+        os.makedirs(os.path.dirname(UNLOCK_FLAG), exist_ok=True)
         with open(UNLOCK_FLAG, "w", encoding="ascii") as f:
             f.write("%d %.3f" % (os.getpid(), time.time()))
     except Exception:
@@ -687,18 +687,18 @@ def _run_icacls(args: list[str]):
         return None
 
 
-def harden_install_acl(program_dir: str) -> bool:
-    """安装目录：管理员/SYSTEM 完全控制，普通用户只读执行；去掉继承来的可写权限。"""
+def _is_admin() -> bool:
     try:
         import winapi
-        if not winapi.is_admin():
-            return False
+        return bool(winapi.is_admin())
     except Exception:
         return False
-    d = os.path.abspath(program_dir or "")
-    if not os.path.isdir(d) or not os.path.isdir(os.path.join(d, "app")):
-        return False
-    if _norm(d) == _norm(RECOVERY_DIR):
+
+
+def _harden_tree_acl(d: str) -> bool:
+    """目录整树收紧：SYSTEM/Administrators 完全控制，普通用户只读执行，属主 Administrators。"""
+    d = os.path.abspath(d or "")
+    if not d or not os.path.isdir(d):
         return False
     try:
         # 当前用户 SID（继承来的「用户完全控制」在 /inheritance:d 后会变成显式 ACE，必须去掉）
@@ -723,7 +723,7 @@ def harden_install_acl(program_dir: str) -> bool:
         r = _run_icacls([d, "/inheritance:d"])
         if r is None:
             return False
-        remove_ids = ["*S-1-5-11", "*S-1-5-32-545", "*S-1-1-0"]
+        remove_ids = ["*S-1-5-11", "*S-1-5-32-545", "*S-1-1-0", "*S-1-3-0"]
         if user_sid:
             remove_ids.append(user_sid)
         _run_icacls([d, "/remove:g"] + remove_ids)
@@ -739,6 +739,40 @@ def harden_install_acl(program_dir: str) -> bool:
         return True
     except Exception:
         return False
+
+
+def harden_install_acl(program_dir: str) -> bool:
+    """安装目录：管理员/SYSTEM 完全控制，普通用户只读执行；去掉继承来的可写权限。"""
+    if not _is_admin():
+        return False
+    d = os.path.abspath(program_dir or "")
+    if not os.path.isdir(d) or not os.path.isdir(os.path.join(d, "app")):
+        return False
+    if _norm(d) == _norm(RECOVERY_DIR):
+        return False
+    return _harden_tree_acl(d)
+
+
+def harden_recovery_acl() -> bool:
+    """恢复副本目录（含计划任务执行的 heal_task.py）：只允许管理员/SYSTEM 写。
+
+    红队 F2：此前 recovery 继承数据目录的「当前用户完全控制」，锁只靠进程句柄维持；
+    进程被杀后普通用户可改写 heal_task.py，被最高权限计划任务执行 => 本地提权。
+    """
+    if not _is_admin():
+        return False
+    return _harden_tree_acl(RECOVERY_DIR)
+
+
+def harden_secure_state_dir() -> bool:
+    """ProgramData 下的关键状态目录：管理员/SYSTEM 完全控制，普通用户只读。"""
+    if not _is_admin():
+        return False
+    try:
+        os.makedirs(paths.SECURE_DIR, exist_ok=True)
+    except Exception:
+        return False
+    return _harden_tree_acl(paths.SECURE_DIR)
 
 
 # ============================================================ 更新窗口协作
@@ -774,6 +808,12 @@ def startup_selfheal(program_dir: str | None = None) -> dict:
             out["shortcuts"] = ensure_shortcuts()
         except Exception as e:
             out["error"] = repr(e)
+    # 红队加固：恢复副本与 ProgramData 关键状态目录只允许管理员/SYSTEM 写
+    try:
+        out["recovery_acl"] = harden_recovery_acl()
+        out["secure_acl"] = harden_secure_state_dir()
+    except Exception:
+        pass
     try:
         start_lock_keeper()
     except Exception:

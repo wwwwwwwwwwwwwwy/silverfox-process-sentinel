@@ -17,8 +17,8 @@
     },
     {
       "path": "app/defguard.py",
-      "sha256": "6cfb02899b2b1d7ace258b35ffb0a472ff443c8ed7e0f8aad14f799f1ac3ad33",
-      "size": 28414
+      "sha256": "74274e07b0e182366569e22abd65f8b9d2dd6bf10ad79d549a8efedbb64b8266",
+      "size": 30818
     },
     {
       "path": "app/devtrust.py",
@@ -32,8 +32,8 @@
     },
     {
       "path": "app/elevate.py",
-      "sha256": "a3bd3d7ab7bd8f379a629cbeeb50022752012afd858e061c2a3efaddff742858",
-      "size": 7154
+      "sha256": "1d0097e28864515703f9226b613f3e2acf93f416b22240020f7c842bcf690a65",
+      "size": 7394
     },
     {
       "path": "app/etw.py",
@@ -52,8 +52,8 @@
     },
     {
       "path": "app/heal_task.py",
-      "sha256": "e5804c32de9a5493482a5f338f7918ddfcde09acca1b276208dee97f20ea2bce",
-      "size": 10032
+      "sha256": "73397b427ba3817696d910c713c4b113abaad11a1826dfefbe87ff7556f15a58",
+      "size": 10299
     },
     {
       "path": "app/history.py",
@@ -77,8 +77,8 @@
     },
     {
       "path": "app/main.py",
-      "sha256": "0cbe167288fdaac063ebd5aaebde25923b3065cc9f0c45e000bf8e59467b94a2",
-      "size": 19208
+      "sha256": "746abea6ce848a032d5b631ed3283114de8811a1b2c31d35c997d4fd3ff65b71",
+      "size": 19430
     },
     {
       "path": "app/memscan.py",
@@ -97,8 +97,8 @@
     },
     {
       "path": "app/paths.py",
-      "sha256": "d5c540c618b05f7e97c997151993759dbdca7463ecf09d1214753a9d674b6d75",
-      "size": 4766
+      "sha256": "4f9978371eabd73afa8bb1a475d3265244226ff0a8c8e3ab0afebff34e1dd764",
+      "size": 5303
     },
     {
       "path": "app/ransom.py",
@@ -122,8 +122,8 @@
     },
     {
       "path": "app/recovery.py",
-      "sha256": "47e1244396599ed1eae4cf0aaff853797ae6fd2594baad835cadd4f5e3892d18",
-      "size": 28306
+      "sha256": "ded46441a134f83dfe3f813af212d3f3fd3089eeb3e1ddd86231c4e823a093e8",
+      "size": 29682
     },
     {
       "path": "app/response.py",
@@ -136,14 +136,19 @@
       "size": 157143
     },
     {
+      "path": "app/secure_state.py",
+      "sha256": "debc39efb181e951ea86dad1ac15a9eb614c655a02bb0bac3dcddd5919d4f54b",
+      "size": 2668
+    },
+    {
       "path": "app/selfdefense.py",
       "sha256": "06fe295a8078925640740991259d7fc6c80a69b3df1e51c475f4fe4cad5080ca",
       "size": 21400
     },
     {
       "path": "app/server.py",
-      "sha256": "2f1d48eded6596de8aee8b8628aca41db214daa071229e93486d2a917150c84d",
-      "size": 226772
+      "sha256": "717600c77a53f9fde57ea91525fcbe0eae8982bfbbee906f5a085c5c1398a054",
+      "size": 226747
     },
     {
       "path": "app/settings.py",
@@ -172,7 +177,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "ad3157de20e57dbac437858cf0f666667e7f62dee34effb417b31140de00c2ec",
+      "sha256": "8d87a91b8c97361aec62c36c4787beebea886e0e0fc94736bdc9fd0cc354022f",
       "size": 2415
     },
     {
@@ -247,8 +252,8 @@
     },
     {
       "path": "launcher.pyw",
-      "sha256": "84bfbe5ad7a627240ed7494f479efc09060cecc3e712e3f54cf73f013c0b2bfc",
-      "size": 13770
+      "sha256": "f649dce7bca03726f8059c39e46d7b5758d931cd110852ac5615671c5ae26a5f",
+      "size": 14501
     },
     {
       "path": "native_host.ps1",
@@ -257,8 +262,8 @@
     },
     {
       "path": "watchdog.py",
-      "sha256": "f5c3d12fc78752fd3fad7afa285bfe940e3d7243741244e23ee25d3f1c9f95af",
-      "size": 15590
+      "sha256": "67b30d6fd48939e490f3a15e041bd84e7a8900b6446224e2a7d860993162df84",
+      "size": 15741
     },
     {
       "path": "启动银狐监视器.vbs",
@@ -268,10 +273,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "ASR 扩到 12 条（新增 USB 未签名程序、邮件/Webmail 可执行内容拦截）；新增计划任务自愈 SilverFoxSentinelHeal（登录+每5分钟）：校验/修复主目录与恢复副本、重建快捷方式、补拉 Defender守护/看门狗/主程序；杀光工具进程也能被任务拉起。",
-  "published_at": "2026-12-18T15:14:25Z",
+  "notes": "红队实测修复：暂停标记迁至 ProgramData 管理员保护目录并收紧 recovery/安全状态目录 ACL；严格校验 PID 防伪造；自愈计划任务 1 分钟；堵住普通权限停摆与 recovery 提权链。",
+  "published_at": "2026-12-18T16:23:08Z",
   "schema": 1,
-  "sig_v2": "YgC7Sgr2Ozs1JHZ8Di6aWJUJNMB3kiFc/PmAEtF1WQ440py6T9xRSJqP1H8tBCG98uNwZo1bsE6UANuPqLQwAA==",
-  "tag": "v2026.12.18.8",
-  "version": "2026.12.18.8"
+  "sig_v2": "6AWfbjQcDjvYnPDH/l9hce0qaHVv5osdeOSEtB43+DknlK+tsFYDjej6NCAWi26bhyBh/aKpfVJE1+wBiJEZCA==",
+  "tag": "v2026.12.19.1",
+  "version": "2026.12.19.1"
 }

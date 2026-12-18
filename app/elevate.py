@@ -174,10 +174,15 @@ def main() -> int:
     time.sleep(1.2)
 
     try:
-        # 双击入口会留下暂停标记；这里是一次显式重启，清掉它
-        for name in ("watchdog.pause",):
+        # 双击入口会留下暂停标记；这里是一次显式重启，清掉它（ProgramData 保护位置 + 旧版数据目录）
+        try:
+            import paths as _paths
+            candidates = (_paths.PAUSE_FILE, os.path.join(data, "watchdog.pause"))
+        except Exception:
+            candidates = (os.path.join(data, "watchdog.pause"),)
+        for _p in candidates:
             try:
-                os.remove(os.path.join(data, name))
+                os.remove(_p)
             except Exception:
                 pass
         port = args.port

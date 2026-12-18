@@ -369,9 +369,24 @@ def main() -> int:
             return 0
     except Exception:
         pass
-    # 上次“退出监视器”会留下 pause 标记；双击即视为恢复监控
+    # 上次“退出监视器”会留下暂停标记；双击即视为恢复监控。
+    # 暂停标记在 ProgramData 管理员保护目录，普通权限删不掉时提权重启本启动器。
+    pause_file = os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData",
+                              "SilverFoxSentinel", "watchdog.pause")
+    if os.path.isfile(pause_file):
+        try:
+            os.remove(pause_file)
+        except Exception:
+            try:
+                rc = ctypes.windll.shell32.ShellExecuteW(
+                    None, "runas", sys.executable or "pythonw.exe",
+                    '"%s"' % os.path.abspath(__file__), BASE, 1)
+                if int(rc or 0) > 32:
+                    return 0
+            except Exception:
+                pass
     try:
-        os.remove(os.path.join(DATA, "watchdog.pause"))
+        os.remove(os.path.join(DATA, "watchdog.pause"))  # 清理旧版数据目录残留
     except Exception:
         pass
     port = read_port() or 8787
