@@ -15,6 +15,21 @@
 
 ---
 
+## v2026.12.18.7（2026-12-18）
+
+### 借力 Windows 内核 ASR：守护线程维持 10 条内核级攻击面缩减规则
+- 背景：本机 Secure Boot=True、HVCI/Code Integrity 强制、无 EV/WHQL 驱动签名证书，自研未签名内核驱动无法加载；改为把 Microsoft Defender 的 ASR（Attack Surface Reduction，由内核 WdFilter 强制执行，Windows 11 家庭版可用）纳入 Defender 守护。
+- 10 条规则：
+  - 拦截滥用易受攻击的已签名驱动（BYOVD 56a863a9…）；
+  - 拦截 LSASS 凭据窃取（9e6c4e1f…）；
+  - 拦截 WMI 事件订阅持久化（e6db77e5…）；
+  - Office 全部子进程 / 创建可执行内容 / 跨进程注入 / Win32 API 宏 / Outlook 子进程 5 条；
+  - JS/VBS 启动下载的可执行内容（d3e037e1…）；
+  - 拦截将机器重启进安全模式（33ddedf1…）。
+- `_QUERY_SCRIPT` 读取 `AttackSurfaceReductionRules_Ids/Actions`；`_ENFORCE_SCRIPT` 用 `Add-MpPreference ... Enabled` 重装 10 条；守护线程把“ASR 任一条未处于阻断(1)”视为降级并强制恢复 + 高危告警；`/api/state.enhanced.defguard` 增加 `asr_count/asr_total/asr_missing`；界面 Defender 守护行显示「ASR 内核规则 10/10」；手动「强制开启/立即检查」同样重装 ASR。
+- 本机实测（admin broker）：10 条全部 `Add-MpPreference` 成功（action=1 阻断）；新查询/强制脚本 4.4s 返回 ok、asr 10/10；Tamper Protection=True、HVCI Running=2、CodeIntegrityPolicy=2、Controlled Folder Access=1。
+- 版本 v2026.12.18.7；更新清单 52 个文件（无新增文件）。
+
 ## v2026.12.18.6（2026-12-18）
 
 ### 三重互保：主程序也看护看门狗与 Defender 守护进程

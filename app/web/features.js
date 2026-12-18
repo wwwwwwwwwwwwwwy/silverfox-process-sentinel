@@ -128,6 +128,7 @@
         const parts = [];
         parts.push(dg.ok ? '防护正常' : (dg.status || '状态未知'));
         if (dg.realtime !== undefined) parts.push('实时保护 ' + (dg.realtime ? '开' : '关'));
+        if (dg.asr_total !== undefined) parts.push('ASR 内核规则 ' + (dg.asr_count || 0) + '/' + dg.asr_total);
         if (dg.behavior !== undefined) parts.push('行为监控 ' + (dg.behavior ? '开' : '关'));
         if (dg.ioav !== undefined) parts.push('IOAV ' + (dg.ioav ? '开' : '关'));
         if (dg.tamper) parts.push('篡改防护开');

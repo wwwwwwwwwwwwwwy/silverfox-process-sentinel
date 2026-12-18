@@ -17,8 +17,8 @@
     },
     {
       "path": "app/defguard.py",
-      "sha256": "5466c04a55a62fbaf9176ed3a16196610a86e5b3c98bac711b74568f1e8e745c",
-      "size": 25216
+      "sha256": "56b3a14506b7ac9c10f1ddde2b17851433aaf3a75f72925dded0ef1ee7fb03ea",
+      "size": 28037
     },
     {
       "path": "app/devtrust.py",
@@ -137,8 +137,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "3a1f88f2f568a860fc7eb2435f45cf40ef6118bd7a8e86ce9391703825278426",
-      "size": 225225
+      "sha256": "2f1d48eded6596de8aee8b8628aca41db214daa071229e93486d2a917150c84d",
+      "size": 226772
     },
     {
       "path": "app/settings.py",
@@ -167,7 +167,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "6515a0990537f73fa035dc2205113ce8e193788ca54525969c8d17e844350ad0",
+      "sha256": "235c3af24c7188becec9a207214248b77e382323e5718846625a2f0a40b7d8fc",
       "size": 2415
     },
     {
@@ -212,8 +212,8 @@
     },
     {
       "path": "app/web/features.js",
-      "sha256": "fe0e0cd5cf9ceb82bb4aea1a0650ed9f75613bcbb6005cb5b5a4f7fe9ff7ba1d",
-      "size": 65070
+      "sha256": "a2f4ec6fd9f68e99138c63d740bcb3f3b7e8ed41a4fd292cda87386485eab639",
+      "size": 65186
     },
     {
       "path": "app/web/index.html",
@@ -263,10 +263,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "三重互保：主程序 Defender 守护线程也看护看门狗与 Defender 守护进程，缺失即补拉；看门狗 ↔ Defender 守护进程 ↔ 主程序 三方互为守护。",
-  "published_at": "2026-12-17T18:04:39Z",
+  "notes": "借力 Windows 内核：Defender 守护线程维持 10 条 ASR 内核级攻击面缩减规则（BYOVD/凭据窃取/WMI 持久化/Office/脚本/安全模式重启），被关自动重装并告警；状态显示 ASR 10/10。",
+  "published_at": "2026-12-18T13:44:47Z",
   "schema": 1,
-  "sig_v2": "ViMe61el6GLP58c5G7sypA//rA7jHkOit3VXiNDdNk4H2znXWd3gdAmMzJTjMbz6UAAss8y8pUUdUogVx+THBg==",
-  "tag": "v2026.12.18.6",
-  "version": "2026.12.18.6"
+  "sig_v2": "Z4xhDGYnRLVd+dGhV4Z7DFPR8KCoMAoXry2kODg3A8KQlMOGX/HF7A6Z6gq+rcGPznFHNm9kaHnTaWZRjBvXCQ==",
+  "tag": "v2026.12.18.7",
+  "version": "2026.12.18.7"
 }

@@ -51,6 +51,35 @@ CREATE_NO_WINDOW = 0x08000000
 AGENT_MUTEX = "Local\\SilverFoxSentinelDefGuard"
 AGENT_INTERVAL = 1.2
 
+# Microsoft Defender ASR（Attack Surface Reduction）规则 —— 由 Windows 内核 WdFilter 执行。
+# 全部经本机实测 Add-MpPreference 可启用；守护线程检测到被关闭会重新启用。
+ASR_RULES = (
+    ("56a863a9-875e-4185-98a7-b882c64b5ce5", "拦截滥用易受攻击的已签名驱动（BYOVD）"),
+    ("9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2", "拦截从 LSASS 窃取凭据"),
+    ("e6db77e5-3df2-4cf1-b95a-636979351e5b", "拦截通过 WMI 事件订阅持久化"),
+    ("d4f940ab-401b-4efc-aadc-ad5f3c50688a", "拦截所有 Office 应用创建子进程"),
+    ("3b576869-a4ec-4529-8536-b80a7769e899", "拦截 Office 应用创建可执行内容"),
+    ("75668c1f-73b5-4cf0-bb93-3ecf5cb7cc84", "拦截 Office 应用向其他进程注入代码"),
+    ("92e97fa1-2edf-4476-bdd6-9dd0b4dddc7b", "拦截 Office 宏调用 Win32 API"),
+    ("7674ba52-37eb-4a4f-a9a1-f0f9a1619a2c", "拦截 Office 通信应用创建子进程"),
+    ("d3e037e1-3eb8-44c8-a917-57927947596d", "拦截 JS/VBS 脚本启动下载的可执行内容"),
+    ("33ddedf1-c6e0-47cb-833e-de6133960387", "拦截将机器重启进安全模式"),
+)
+ASR_IDS = tuple(x[0] for x in ASR_RULES)
+
+
+def asr_status(st) -> tuple[int, list[str]]:
+    """返回 (已启用阻断的规则数, 未启用/仅审计的规则 ID 列表)。"""
+    cur = {}
+    for r in (st or {}).get("asr") or []:
+        if isinstance(r, dict):
+            try:
+                cur[str(r.get("id") or "").lower()] = int(r.get("action") or 0)
+            except Exception:
+                pass
+    missing = [i for i in ASR_IDS if cur.get(i) != 1]
+    return len(ASR_IDS) - len(missing), missing
+
 _POLICY_KEYS = [
     (r"SOFTWARE\Policies\Microsoft\Windows Defender",
      ("DisableAntiSpyware", "DisableAntiVirus")),
@@ -346,7 +375,7 @@ $o = [ordered]@{
   ok=$false; error='';
   service=$false; antivirus=$false; realtime=$false; behavior=$false; ioav=$false;
   tamper=$false; sig=''; exclusions=0;
-  services=@(); scanExe=''
+  services=@(); scanExe=''; asr=@()
 }
 try {
   $st = Get-MpComputerStatus -ErrorAction Stop
@@ -359,6 +388,16 @@ try {
   $o.sig = [string]$st.AntivirusSignatureVersion
   $o.ok = $true
 } catch { $o.error = [string]$_.Exception.Message }
+try {
+  $m0 = Get-MpPreference -ErrorAction SilentlyContinue
+  $ids = @($m0.AttackSurfaceReductionRules_Ids)
+  $acts = @($m0.AttackSurfaceReductionRules_Actions)
+  $arr = @()
+  for ($i = 0; $i -lt $ids.Count; $i++) {
+    if ($ids[$i]) { $arr += [pscustomobject]@{ id=[string]$ids[$i]; action=[int]$acts[$i] } }
+  }
+  $o.asr = $arr
+} catch {}
 try {
   $o.services = @(Get-Service -Name WinDefend,WdNisSvc,Sense,SecurityHealthService -ErrorAction SilentlyContinue | ForEach-Object {
     [pscustomobject]@{ name=[string]$_.Name; status=[string]$_.Status }
@@ -385,7 +424,8 @@ Write-Output ('##RES ' + (ConvertTo-Json -InputObject $o -Compress -Depth 5))
 _ENFORCE_SCRIPT = r"""
 $o = [ordered]@{
   ok=$false; error=''; policy_removed=@(); services=@(); prefs=@(); errors=@();
-  service=$false; antivirus=$false; realtime=$false; behavior=$false; ioav=$false; tamper=$false
+  service=$false; antivirus=$false; realtime=$false; behavior=$false; ioav=$false; tamper=$false;
+  asr_applied=@(); asr_failed=@()
 }
 $policyKeys = @(
   @('HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender', @('DisableAntiSpyware','DisableAntiVirus')),
@@ -442,6 +482,14 @@ foreach ($key in @($prefs.Keys)) {
     $r.ok = $true
   } catch { $r.error = [string]$_.Exception.Message }
   $o.prefs += [pscustomobject]$r
+}
+# 3b) 重新启用 ASR 内核规则（防 BYOVD / LSASS 窃取 / WMI 持久化 / Office / 脚本 / 安全模式重启）
+$asrRules = @('56a863a9-875e-4185-98a7-b882c64b5ce5','9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2','e6db77e5-3df2-4cf1-b95a-636979351e5b','d4f940ab-401b-4efc-aadc-ad5f3c50688a','3b576869-a4ec-4529-8536-b80a7769e899','75668c1f-73b5-4cf0-bb93-3ecf5cb7cc84','92e97fa1-2edf-4476-bdd6-9dd0b4dddc7b','7674ba52-37eb-4a4f-a9a1-f0f9a1619a2c','d3e037e1-3eb8-44c8-a917-57927947596d','33ddedf1-c6e0-47cb-833e-de6133960387')
+foreach ($id in $asrRules) {
+  try {
+    Add-MpPreference -AttackSurfaceReductionRules_Ids $id -AttackSurfaceReductionRules_Actions Enabled -ErrorAction Stop
+    $o.asr_applied += $id
+  } catch { $o.asr_failed += ($id + ': ' + [string]$_.Exception.Message) }
 }
 try {
   $st = Get-MpComputerStatus -ErrorAction Stop

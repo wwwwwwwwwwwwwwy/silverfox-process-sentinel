@@ -253,6 +253,7 @@ class Monitor:
             "service": False, "antivirus": False, "realtime": False,
             "behavior": False, "ioav": False, "tamper": False, "sig": "",
             "exclusions": 0, "enforced": 0, "last_enforce": 0.0, "last_error": "",
+            "asr_count": 0, "asr_total": len(defguard.ASR_IDS), "asr_missing": [],
             "scan": {"state": "idle"}, "agent": {},
         }
         self._defguard_lock = threading.RLock()
@@ -778,25 +779,39 @@ class Monitor:
         realtime = bool(st.get("realtime"))
         behavior = bool(st.get("behavior"))
         ioav = bool(st.get("ioav"))
-        ok = bool(st.get("ok")) and service and antivirus and realtime and behavior and ioav
+        asr_count, asr_missing = defguard.asr_status(st)
+        asr_total = len(defguard.ASR_IDS)
+        core_ok = bool(st.get("ok")) and service and antivirus and realtime and behavior and ioav
+        asr_ok = not asr_missing
+        ok = core_ok and asr_ok
         with self._defguard_lock:
             self.defguard_state.update({
                 "checked_at": now, "service": service, "antivirus": antivirus, "realtime": realtime,
                 "behavior": behavior, "ioav": ioav, "tamper": bool(st.get("tamper")),
                 "sig": str(st.get("sig") or ""), "exclusions": int(st.get("exclusions") or 0),
                 "services": st.get("services") or [], "last_error": str(st.get("error") or ""),
+                "asr_count": asr_count, "asr_total": asr_total, "asr_missing": asr_missing,
             })
         if ok and not manual:
             with self._defguard_lock:
                 self.defguard_state["ok"] = True
-                self.defguard_state["status"] = "防护正常（实时保护/行为监控/IOAV 已开启）"
+                self.defguard_state["status"] = ("防护正常（实时保护/行为监控/IOAV 已开启；ASR 内核规则 %d/%d 已启用）"
+                                                 % (asr_count, asr_total))
             if self._defguard_alerted:
                 self._defguard_alerted = False
             return
-        # 被关闭/降级/手动要求强制开启 → 执行强制开启脚本
+        # 被关闭/降级/手动要求强制开启 → 执行强制开启脚本（含重装 ASR 内核规则）
         res = defguard.ps_enforce()
         now2 = time.time()
-        en_ok = bool(isinstance(res, dict) and res.get("ok"))
+        applied = set()
+        if isinstance(res, dict):
+            for x in res.get("asr_applied") or []:
+                applied.add(str(x).lower())
+        still_missing = [i for i in (asr_missing or []) if i.lower() not in applied] if isinstance(res, dict) else list(asr_missing or [])
+        # 手动且原本就全开：脚本成功后视为全部已启用
+        asr_ok2 = (not still_missing)
+        en_core = bool(isinstance(res, dict) and res.get("ok"))
+        en_ok = bool(en_core and asr_ok2)
         with self._defguard_lock:
             self.defguard_state["enforced"] = int(self.defguard_state.get("enforced") or 0) + 1
             self.defguard_state["last_enforce"] = now2
@@ -806,23 +821,30 @@ class Monitor:
                     "ok": en_ok, "service": bool(res.get("service")), "antivirus": bool(res.get("antivirus")),
                     "realtime": bool(res.get("realtime")), "behavior": bool(res.get("behavior")),
                     "ioav": bool(res.get("ioav")), "tamper": bool(res.get("tamper")),
+                    "asr_count": len(defguard.ASR_IDS) - len(still_missing),
+                    "asr_total": len(defguard.ASR_IDS), "asr_missing": still_missing,
                     "last_error": str(res.get("error") or ""),
                     "last_enforce_result": {
                         "ok": en_ok, "policy_removed": res.get("policy_removed") or [],
                         "services": res.get("services") or [], "prefs": res.get("prefs") or [],
+                        "asr_applied": res.get("asr_applied") or [], "asr_failed": res.get("asr_failed") or [],
                         "errors": res.get("errors") or [],
                     },
                 })
             self.defguard_state["status"] = ("已强制开启并恢复" if en_ok else "强制恢复失败") + (
-                "（原状态：防护被关闭）" if not ok else "（手动立即强制开启）")
+                "（原状态：防护/ASR 被关闭）" if not ok else "（手动立即强制开启）")
         self._defguard_save()
-        evidence = "检测到 Microsoft Defender 防护被关闭/降级，已执行强制开启：服务=%s 实时保护=%s 防病毒=%s；退出状态：%s" % (
+        evidence = ("检测到 Microsoft Defender 防护/ASR 被关闭或降级，已执行强制开启：服务=%s 实时保护=%s 防病毒=%s "
+                    "行为监控=%s IOAV=%s；ASR 内核规则 %d/%d 已启用；退出状态：%s") % (
             self.defguard_state.get("service"), self.defguard_state.get("realtime"),
-            self.defguard_state.get("antivirus"), "成功" if en_ok else (self.defguard_state.get("last_error") or "失败"))
+            self.defguard_state.get("antivirus"), self.defguard_state.get("behavior"),
+            self.defguard_state.get("ioav"), self.defguard_state.get("asr_count"),
+            self.defguard_state.get("asr_total"), "成功" if en_ok else (
+                self.defguard_state.get("last_error") or ("ASR 未全部启用" if not asr_ok2 else "失败")))
         if not ok and not self._defguard_alerted:
             self._defguard_alerted = True
-            self._defguard_alert("high", "Microsoft Defender 守护：防护被关闭，已强制恢复" if en_ok
-                                 else "Microsoft Defender 守护：防护被关闭，强制恢复失败", evidence,
+            self._defguard_alert("high", "Microsoft Defender 守护：防护/ASR 被关闭，已强制恢复" if en_ok
+                                 else "Microsoft Defender 守护：防护/ASR 被关闭，强制恢复失败", evidence,
                                  "守护线程每 20 秒复查；抢修失败可能被篡改防护/第三方安全软件阻止，"
                                  "请打开 Windows 安全中心手动确认。")
         elif manual:
