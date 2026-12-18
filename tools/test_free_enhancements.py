@@ -345,6 +345,22 @@ rb = fileguard._static_analyze(big, sig_result={"kind": "unsigned"})
 check("fileguard scans tail of >16MB padded script", any(x["rule_id"] == "FG016" for x in rb["reasons"]),
       (rb["level"], [x["rule_id"] for x in rb["reasons"]]))
 os.remove(big)
+# R36-R38 目录联接（junction）绕过
+import subprocess as _sp
+j = os.path.join(ROOT, "jlink_to_config")
+_r = _sp.run([os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "cmd.exe"), "/c", "mklink", "/J", j, r"C:\Windows\System32\config"],
+             capture_output=True, timeout=20)
+if _r.returncode == 0 and os.path.lexists(j):
+    try:
+        check("R36 quarantine rejects junction path", not quarantine._validate_quarantine_target(os.path.join(j, "x.exe"))[0])
+        check("R37 guard rejects junction source", not guard._user_space(j) and not guard.start_backup(j, os.path.join(ROOT, "jv")).get("ok"))
+        check("R38 fileguard rejects junction analyze path", not fileguard.path_allowed_for_analysis(os.path.join(j, "systemprofile", "x.bin")))
+        check("watch rejects junction target", not watch.validate_target_path(j)[0])
+    finally:
+        try: os.rmdir(j)
+        except Exception: pass
+else:
+    print("SKIP junction tests (mklink /J unavailable)")
 
 print("\nRESULT:", "ALL PASS" if not fails else ("FAILURES: " + ", ".join(fails)))
 shutil.rmtree(ROOT, ignore_errors=True)

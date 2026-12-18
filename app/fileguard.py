@@ -486,7 +486,12 @@ def path_allowed_for_analysis(path: str) -> bool:
         except Exception:
             return False
     try:
-        p = os.path.abspath(str(path or ""))
+        raw = os.path.abspath(str(path or ""))
+        # 红队 R38：按 realpath 解析并拒绝联接/符号链接，否则 TEMP 下的 junction 可让管理员服务
+        # 读取普通用户无权访问的系统文件元数据/哈希。
+        p = os.path.realpath(raw)
+        if os.path.normcase(p) != os.path.normcase(raw):
+            return False
         if not os.path.isfile(p):
             return False
         for prot in (paths.PROGRAM_DIR, paths.SECURE_DIR, paths.DATA_DIR):

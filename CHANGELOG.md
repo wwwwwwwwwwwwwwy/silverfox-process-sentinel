@@ -15,6 +15,15 @@
 
 ---
 
+## v2026.12.19.12（2026-12-19）
+
+### 红队 100 轮 · 第五批修复（R36–R38：目录联接/符号链接绕过路径白名单）
+- **R36（quarantine 联接穿越，严重）**：普通权限在 `D:\Temp` 创建目录联接（mklink /J）指向 `C:\ProgramData\SilverFoxSentinel`，再对 `D:\Temp\link\r36_protected.exe` 调 `/api/quarantine/add`：旧版只做字符串前缀判断，实测管理员服务把受保护目录里的 `.exe` 移入隔离区（原文件从真实路径消失），restore 又可还原。修复：`quarantine._validate_quarantine_target()` 用 `os.path.realpath` 解析，路径经过联接/符号链接一律拒绝。
+- **R37（guard 备份联接穿越，严重）**：同样用 TEMP 下的 junction 指向 `C:\Windows\System32\config\systemprofile\...\CrashDumps`（medium 无法列目录），调 `/api/guard/backup`：旧版 R15 的 `_user_space()` 仅 abspath 字符串判断被绕过，实测备份完成 10 个文件复制到用户可读 vault（11 个含 manifest）。修复：`guard._user_space()` 按 realpath 校验且 realpath≠abspath 直接拒绝。
+- **R38（fileguard/analyze 联接穿越）**：junction 指向 `C:\Windows\System32\config`，对 `...\kv_storage.db-wal` 调 `/api/fileguard/analyze`：旧版 R10 限制被绕过，实测返回 ok:true 与管理员专用文件 sha256/大小（默认路径 medium 访问 False）。修复：`fileguard.path_allowed_for_analysis()` 按 realpath 解析并拒绝联接/符号链接；`watch.validate_target_path()` 同样拒绝联接路径（`watch.add` 原有目标本身 `_is_reparse_point` 检查）。
+- 回归套件新增：用 mklink /J 创建临时联接，断言 quarantine/guard/fileguard/watch 四条路径校验均拒绝联接路径。
+- 版本 v2026.12.19.12；更新清单 62 个文件。
+
 ## v2026.12.19.11（2026-12-19）
 
 ### 红队 100 轮 · 第四批修复（R33–R35 + R29 消息一致性）

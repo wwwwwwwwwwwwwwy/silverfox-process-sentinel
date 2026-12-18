@@ -397,6 +397,9 @@ def validate_target_path(path: str) -> tuple[bool, str]:
         if not s:
             return False, "路径不能为空"
         p = os.path.abspath(os.path.expandvars(os.path.expanduser(s)))
+        rp = os.path.realpath(p)
+        if os.path.normcase(rp) != os.path.normcase(p):
+            return False, "拒绝：路径经过符号链接/目录联接，请填写真实路径"
         drive, tail = os.path.splitdrive(p)
         if tail.strip("\\/") == "":
             return False, "不能监控整个磁盘根目录"

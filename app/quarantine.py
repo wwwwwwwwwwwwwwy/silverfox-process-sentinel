@@ -39,7 +39,18 @@ def _under(path: str, root: str) -> bool:
 
 
 def _validate_quarantine_target(p: str) -> tuple[bool, str]:
-    """红队 R03：限制可隔离路径/类型，防止泄露的本地 API 令牌把任意管理员文件移走。"""
+    """红队 R03/R36：限制可隔离路径/类型，防止泄露的本地 API 令牌把任意管理员文件移走。
+
+    R36：必须按 realpath 校验——普通权限可在 TEMP 下创建目录联接（junction）指向 ProgramData/系统目录，
+    仅做字符串前缀判断会被绕过。
+    """
+    try:
+        real = os.path.realpath(os.path.abspath(str(p or "")))
+        if os.path.normcase(real) != os.path.normcase(os.path.abspath(str(p or ""))):
+            return False, "拒绝：路径经过符号链接/目录联接，请提供文件真实路径"
+        p = real
+    except Exception:
+        return False, "路径解析失败"
     ext = os.path.splitext(p)[1].lower()
     if ext not in ALLOWED_EXTS:
         return False, "只允许隔离可执行/脚本/快捷方式/压缩包类型文件（当前扩展名不允许）"

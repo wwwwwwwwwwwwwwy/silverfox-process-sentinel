@@ -326,9 +326,16 @@ def _protected_roots() -> list[str]:
 
 
 def _user_space(p: str) -> bool:
-    """只允许用户目录 / 临时目录下的路径（不含任何系统、程序或安全状态目录）。"""
+    """只允许用户目录 / 临时目录下的路径（不含任何系统、程序或安全状态目录）。
+
+    红队 R37：按 realpath 校验并拒绝路径中经过目录联接/符号链接——否则 TEMP 下的 junction
+    指向 System32\\config 即可让管理员服务备份普通用户无权访问的文件。
+    """
     try:
-        ap = os.path.abspath(str(p or ""))
+        raw = os.path.abspath(str(p or ""))
+        ap = os.path.realpath(raw)
+        if os.path.normcase(ap) != os.path.normcase(raw):
+            return False
         for prot in _protected_roots():
             if _is_inside(ap, prot):
                 return False

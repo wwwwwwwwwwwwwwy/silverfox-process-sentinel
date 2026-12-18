@@ -52,13 +52,13 @@
     },
     {
       "path": "app/fileguard.py",
-      "sha256": "50f0b597560620b922421affaa75ca8b083214f8fc51d162c4a91225c5883954",
-      "size": 32490
+      "sha256": "0aead1ab708bdd00ee160e408fee6aca5d566e1b5d491184ce471cf4b2f5e7d4",
+      "size": 32806
     },
     {
       "path": "app/guard.py",
-      "sha256": "94f2e64b4327b5feabdb855004fe9ef4ef6c5f1255fb900899e3217e137a49e2",
-      "size": 29028
+      "sha256": "49142d864fca373c151236f63283aa3d34b8b2d69e305deb2ceb9321289e6f1d",
+      "size": 29367
     },
     {
       "path": "app/heal_system.py",
@@ -122,8 +122,8 @@
     },
     {
       "path": "app/quarantine.py",
-      "sha256": "9850b7e7ffe5385fb1ebb268c8bc1dd0feddf0c9dd60f780fe59668e2933aa40",
-      "size": 9547
+      "sha256": "00e3c5036be9ff22bfdfd39db506024f20a350ba9f3a95facd42a684c231f76c",
+      "size": 10084
     },
     {
       "path": "app/ransom.py",
@@ -217,13 +217,13 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "2d7c9dcd7dd1b2e5ead95b85df29e84dfc1e39bebcb2667954241b92e3fa2b47",
+      "sha256": "5379b0079b44aa9d7df0ff8147d444517c12f2a7a9121eb76d073fb219200a0b",
       "size": 2416
     },
     {
       "path": "app/watch.py",
-      "sha256": "43c29c1e0a34765387880c9bdabc7e8070a0821d190e926e0f7048f6bcf67eb1",
-      "size": 20103
+      "sha256": "8a885fb885fcf8e723d3775f7798f006d581e0fb04744b6b464aebbbaa18a7d1",
+      "size": 20291
     },
     {
       "path": "app/web/app.js",
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "红队100轮第四批：selfdefense pending迁安全目录+main_pid校验、/api/open仅本机磁盘路径、FileGuard脚本16MB扫描防1MB前缀截断、duration提示修复",
-  "published_at": "2026-12-18T19:31:29Z",
+  "notes": "红队100轮第五批：目录联接/符号链接绕过路径白名单修复（quarantine/guard/fileguard/watch 全部 realpath 校验拒绝联接）",
+  "published_at": "2026-12-18T19:39:54Z",
   "schema": 1,
-  "sig_v2": "9azQ4f8kGYUp2q1lCRzGjTX6S3EIxr2AYHQnQGwl2rEQ2b2RV+/hox6FFb2r9NnXFFL37Sk6GGCVIpGNun5sAw==",
-  "tag": "v2026.12.19.11",
-  "version": "2026.12.19.11"
+  "sig_v2": "+GnbXkzvNYrg6e8mECs8xf38owRf4Db5e6x0gx2E01BeA7wNrAcXAFrl/mFXU1EWyMURuH36Z5An0/Bh2GLdCQ==",
+  "tag": "v2026.12.19.12",
+  "version": "2026.12.19.12"
 }
