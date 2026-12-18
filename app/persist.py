@@ -176,6 +176,51 @@ def _collect_wmi() -> dict:
     return out
 
 
+def _collect_tasks_ps() -> str:
+    return r"""
+$o=@()
+try { $o=@(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskPath -notlike '\Microsoft\*' } | ForEach-Object {
+  $a=@($_.Actions | ForEach-Object { ("{0} {1}" -f [string]$_.Execute, [string]$_.Arguments).Trim() }) -join ' ; '
+  [ordered]@{ name=([string]$_.TaskName); path=([string]$_.TaskPath); state=([string]$_.State); action=$a }
+}) } catch {}
+ConvertTo-Json -InputObject @($o | Select-Object -First 500) -Compress -Depth 3
+"""
+
+
+def _collect_tasks() -> dict:
+    """红队 R69：采集非 Microsoft 内置计划任务（用户可创建 ONCE 任务作为持久化）。"""
+    out = {}
+    raw = ""
+    try:
+        import winapi
+        raw = winapi.run_ps(_collect_tasks_ps(), timeout=25)
+    except Exception:
+        try:
+            r = subprocess.run([paths.system_exe(r"WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", _collect_tasks_ps()],
+                               capture_output=True, timeout=25, creationflags=CREATE_NO_WINDOW)
+            raw = r.stdout.decode("mbcs", "replace")
+        except Exception:
+            return out
+    try:
+        i = raw.find("[")
+        d = json.loads(raw[i:]) if i >= 0 else []
+        if isinstance(d, dict):
+            d = [d]
+        for x in d[:500]:
+            if not isinstance(x, dict):
+                continue
+            name = str(x.get("name") or "").strip()
+            if not name:
+                continue
+            path = str(x.get("path") or "\\")
+            key = (path + name)[:300]
+            out[key] = {"name": name[:200], "path": path[:200], "state": str(x.get("state") or "")[:40],
+                        "action": str(x.get("action") or "")[:600]}
+    except Exception:
+        pass
+    return out
+
+
 def _collect_bits() -> list[dict]:
     ps = r"try { $j=@(Get-BitsTransfer -AllUsers -ErrorAction Stop); ConvertTo-Json -InputObject @($j | ForEach-Object { [ordered]@{name=[string]$_.DisplayName; state=[string]$_.JobState; owner=[string]$_.OwnerAccount} }) -Compress } catch { '[]' }"
     raw = ""
@@ -201,7 +246,7 @@ def _collect_bits() -> list[dict]:
 
 
 def collect_snapshot(include_wmi: bool = True, include_bits: bool = True,
-                     include_browser: bool = True) -> dict:
+                     include_browser: bool = True, include_tasks: bool = True) -> dict:
     run = {}
     for sub, label, hive in RUN_SUBKEYS:
         for name, val in _reg_values(hive, sub).items():
@@ -270,6 +315,7 @@ def collect_snapshot(include_wmi: bool = True, include_bits: bool = True,
         "browser_ext": _collect_browser_ext() if include_browser else {},
         "wmi": _collect_wmi() if include_wmi else {"filters": [], "cmdline": [], "script": [], "bindings": []},
         "bits": _collect_bits() if include_bits else [],
+        "tasks": _collect_tasks() if include_tasks else {},
     }
 
 
@@ -326,6 +372,11 @@ def _baseline_findings(cur: dict) -> list[dict]:
             # 已有 IFEO 通常是你自己设置的调试器；仅对位于可写目录/带命令解释器的项首轮提醒
             if any(m in str(v).lower() for m in WRITABLE_MARKERS) or re.search(r"(?i)powershell|cmd\.exe|wscript|mshta", str(v)):
                 out.append(_f("PS004", "high", "存在可疑的 IFEO Debugger 劫持项", f"{k} → {v}"))
+    for k, v in (cur.get("tasks") or {}).items():
+        act = str((v or {}).get("action") or "")
+        if act and _cmd_risky(act):
+            out.append(_f("PS010", "high", "存在高风险计划任务", f"{k} -> {act[:300]}",
+                          "计划任务动作含脚本宿主/编码/可写目录等高危特征，请核对来源，未知任务请禁用并删除"))
     for key, info in (cur.get("com") or {}).items():
         if _com_suspicious(info):
             out.append(_f("PS005", "high", "HKCU COM 劫持指向可写/解释器路径",
@@ -391,6 +442,14 @@ def diff_snapshots(prev: dict | None, cur: dict) -> list[dict]:
         out.append(_f("PS008", "high", "WMI 事件订阅过滤器/绑定变化",
                       f"filters={cwmi.get('filters')} bindings={cwmi.get('bindings')}"))
     # 9. BITS
+    pt, ct = prev.get("tasks") or {}, cur.get("tasks") or {}
+    for k, v in ct.items():
+        if k in pt:
+            continue
+        act = str((v or {}).get("action") or "")
+        lvl = "high" if _cmd_risky(act) else "medium"
+        out.append(_f("PS010", lvl, "计划任务新增", f"{k} -> {act[:300]}",
+                      "新增计划任务可能是软件安装或持久化；请核对任务动作与创建来源，未知任务请禁用并删除"))
     pbits, cbits = prev.get("bits") or [], cur.get("bits") or []
     seen_p = {(b.get("name"), b.get("owner")) for b in pbits if isinstance(b, dict)}
     for b in cbits:
@@ -490,6 +549,7 @@ class PersistScanner:
                 "wmi_filters": len((cur.get("wmi") or {}).get("filters") or []),
                 "wmi_consumers": len((cur.get("wmi") or {}).get("cmdline") or []) + len((cur.get("wmi") or {}).get("script") or []),
                 "bits": len(cur.get("bits") or []),
+                "tasks": len(cur.get("tasks") or {}),
             },
             "total_findings": self.total,
             "findings": list(self.last_findings[:30]),

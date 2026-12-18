@@ -52,8 +52,8 @@
     },
     {
       "path": "app/fileguard.py",
-      "sha256": "e3e0fbb8145648529a65ab1bfaeb73437d164c72ad6f0d34b8e985beb71b3074",
-      "size": 33219
+      "sha256": "cc7404cb4a605c17bfaa2016fd7bfa6b72ce8b377691a09e9d150e95a0bc9db3",
+      "size": 34412
     },
     {
       "path": "app/guard.py",
@@ -117,8 +117,8 @@
     },
     {
       "path": "app/persist.py",
-      "sha256": "bc5ef14ab2f2c38eafed18a38d6fd66bd00e87994a3e572287059eef174a77a9",
-      "size": 22776
+      "sha256": "43d3ee4331abf621f0b61543175a403ee63b439a79a16c88b1da028a9fe9a535",
+      "size": 25567
     },
     {
       "path": "app/quarantine.py",
@@ -177,8 +177,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "2a4370f108e5181112f61513d31fe580f1b66f35b195fd604c37218fd2523a7e",
-      "size": 242489
+      "sha256": "7f05187032774f16d73ac4eea4720d27075fc0bdb65438ec473e4ae88b720ca8",
+      "size": 242758
     },
     {
       "path": "app/settings.py",
@@ -217,7 +217,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "c98cc591dec5d7f4b4700cd02b946e55009bb25f7627e3ea4193070f62d20a5d",
+      "sha256": "93ffe8e04e73c1f8293605196345e446d64164116f5c294e1e823b7399c20659",
       "size": 2416
     },
     {
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "红队100轮第七批：reports目录迁安全状态、defender_scan拒绝UNC、stopdjvu路径白名单、guard先校验后访问FS",
-  "published_at": "2026-12-18T19:57:58Z",
+  "notes": "红队100轮第八批：计划任务持久化检测PS010、Office宏文档检测FG021-023、/api/mute畸形输入400与生效值提示",
+  "published_at": "2026-12-18T20:07:35Z",
   "schema": 1,
-  "sig_v2": "Yllz2nubA07yORt6nhbD8ltloNdale36Mb9ciudJkY7/igO8fpE9PsMmKss6dMwwbIkAR88fSUyRBKmwdKo8Bw==",
-  "tag": "v2026.12.19.14",
-  "version": "2026.12.19.14"
+  "sig_v2": "4Ul7uUdqyV3/O9MIr7lU/LQa2qy3NNAKzopi4Mkp8CjRyySg92rtkCZo68ZiJozbizTecLZuwe5wvGGDkq/ECg==",
+  "tag": "v2026.12.19.15",
+  "version": "2026.12.19.15"
 }

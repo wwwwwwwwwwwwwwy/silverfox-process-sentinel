@@ -3486,9 +3486,14 @@ class Handler(BaseHTTPRequestHandler):
             if not name:
                 self._json({"ok": False, "msg": "缺少进程名"}, 400)
                 return
-            minutes = int(body.get("minutes") or 60)
+            try:
+                minutes = int(body.get("minutes") or 60)
+            except (TypeError, ValueError):
+                self._json({"ok": False, "msg": "静音分钟数必须是整数（1~1440 分钟）"}, 400)
+                return
+            minutes = max(1, min(24 * 60, minutes))
             settings.mute(name, minutes)
-            self._json({"ok": True, "msg": f"已静音 {name} {minutes} 分钟"})
+            self._json({"ok": True, "msg": f"已静音 {name} {minutes} 分钟（最长 24 小时）"})
         elif p == "/api/unmute":
             name = str(body.get("name") or "").strip()
             settings.unmute(name)

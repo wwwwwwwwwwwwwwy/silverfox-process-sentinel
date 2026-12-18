@@ -15,6 +15,15 @@
 
 ---
 
+## v2026.12.19.15（2026-12-19）
+
+### 红队 100 轮 · 第八批修复（R60/R68/R69）
+- **R69（计划任务持久化漏检，严重，已修复）**：medium 用户 `schtasks /Create /SC ONCE /ST 23:59 /TR "powershell.exe -NoProfile -WindowStyle Hidden -EncodedCommand SQBFAFgA"` 创建成功（ONLOGON 被拒但 ONCE 允许）；随后 `/api/persist/scan` new_findings=[]、`/api/scan` artifact_findings 无该任务、state artifacts 未列出该任务——完全漏检。修复：`persist._collect_tasks()` 通过 PowerShell `Get-ScheduledTask` 采集非 `\Microsoft\*` 任务（名称/路径/状态/动作，最多 500 条）；`diff_snapshots` 新增 PS010：新增任务动作命中 `_cmd_risky`（powershell/-enc/hidden/可写目录等）判 high，否则 medium；首次基线对高风险任务报 PS010 high；status counts 增加 tasks。
+- **R68（启用宏的 Office 文档静态预检漏检，已修复）**：实测含 `word/vbaProject.bin` 的 `invoice.docm` 与 `salary.xlsm` 仅判 low 18 分（FG000+FG009），且宏扩展名不在监控范围。修复：`MACRO_EXTS`（docm/xlsm/pptm/dotm/xltm/ppsm/potm/xlam/ppam/sldm）纳入 `WATCH_EXTS`；静态分析新增 FG021（宏文档落地 +15）、FG022（ZIP 内发现 vbaProject.bin/vbaData.xml，+35，force high）、FG023（无 VBA 工程 +20）。
+- **R60（/api/mute 畸形输入 500 与提示不一致，已修复）**：`minutes="abc"` 旧版抛 ValueError 返回 500；`minutes=10^12` 被钳到 1440 但提示仍写 1000000000000 分钟。修复：非整数返回 400「静音分钟数必须是整数（1~1440 分钟）」；钳制后按真实生效值提示「已静音 X 1440 分钟（最长 24 小时）」。
+- 回归套件新增：含 VBA 的 docm 判 high 且命中 FG022、非 ZIP xlsm 至少 medium 且命中 FG021/FG023、新增高风险计划任务 PS010 high、未变化任务不告警。
+- 版本 v2026.12.19.15；更新清单 62 个文件。
+
 ## v2026.12.19.14（2026-12-19）
 
 ### 红队 100 轮 · 第七批修复（R49–R52：报告目录联接写保护目录 / Defender UNC 触发管理员 SMB / stopdjvu 路径越权 / guard 访问顺序）

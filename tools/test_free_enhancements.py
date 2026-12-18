@@ -388,6 +388,25 @@ uf = os.path.join(ROOT, "sd_user"); os.makedirs(uf, exist_ok=True)
 _sd_ok = bool(stopdjvu.start_job(uf, os.path.join(ROOT, "sdo2")).get("ok"))
 check("stopdjvu allows user folder", _sd_ok)
 check("guard backup rejects UNC before touching fs", not guard.start_backup(r"\\127.0.0.1\c$\Windows", os.path.join(ROOT, "gv_unc")).get("ok"))
+# R68 宏文档检测
+import zipfile as _zf
+docm = os.path.join(ROOT, "invoice.docm")
+with _zf.ZipFile(docm, "w") as _z:
+    _z.writestr("word/document.xml", "<w:document/>")
+    _z.writestr("word/vbaProject.bin", b"VBA-PAYLOAD")
+_rm = fileguard._static_analyze(docm, sig_result={"kind": "unsigned"})
+check("macro docm with vbaProject high", _rm["level"] == "high" and any(x["rule_id"] == "FG022" for x in _rm["reasons"]),
+      (_rm["level"], _rm["score"], [x["rule_id"] for x in _rm["reasons"]]))
+xlsm2 = os.path.join(ROOT, "salary.xlsm"); open(xlsm2, "wb").write(b"PK\x03\x04notzip")
+_rm2 = fileguard._static_analyze(xlsm2, sig_result={"kind": "unknown"})
+check("macro xlsm non-zip at least medium", _rm2["level"] in ("medium", "high") and any(x["rule_id"] in ("FG021", "FG023") for x in _rm2["reasons"]),
+      (_rm2["level"], [x["rule_id"] for x in _rm2["reasons"]]))
+# R69 计划任务 diff
+_task_cur = {"tasks": {"\\SfBad": {"name": "SfBad", "action": "powershell.exe -NoProfile -WindowStyle Hidden -EncodedCommand SQBFAFgA"}}}
+_tf = persist.diff_snapshots({"tasks": {}}, _task_cur)
+check("new risky scheduled task -> PS010 high", any(f["rule_id"] == "PS010" and f["level"] == "high" for f in _tf), [(f.get("rule_id"), f.get("level")) for f in _tf])
+_tf2 = persist.diff_snapshots(_task_cur, _task_cur)
+check("unchanged scheduled task no finding", not any(f["rule_id"] == "PS010" for f in _tf2))
 
 print("\nRESULT:", "ALL PASS" if not fails else ("FAILURES: " + ", ".join(fails)))
 shutil.rmtree(ROOT, ignore_errors=True)

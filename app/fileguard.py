@@ -30,7 +30,8 @@ EXEC_EXTS = {".exe", ".msi", ".scr", ".pif", ".com", ".cpl", ".hta"}
 SCRIPT_EXTS = {".lnk", ".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".js", ".jse",
                ".wsf", ".wsh", ".jar", ".reg"}
 ARCHIVE_EXTS = {".zip", ".rar", ".7z", ".iso", ".img"}
-WATCH_EXTS = EXEC_EXTS | SCRIPT_EXTS | ARCHIVE_EXTS
+WATCH_EXTS = EXEC_EXTS | SCRIPT_EXTS | ARCHIVE_EXTS | {".docm", ".xlsm", ".pptm", ".dotm", ".xltm", ".ppsm", ".potm", ".xlam", ".ppam", ".sldm"}
+MACRO_EXTS = {".docm", ".xlsm", ".pptm", ".dotm", ".xltm", ".ppsm", ".potm", ".xlam", ".ppam", ".sldm"}
 DOC_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".pdf", ".doc", ".docx",
             ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".csv", ".rtf", ".mp4", ".mp3",
             ".wav", ".avi", ".mkv", ".xml", ".json", ".dat", ".log", ".ini"}
@@ -184,6 +185,9 @@ def _static_analyze(path: str, sig_result: dict | None = None, run_defender: boo
     elif ext in ARCHIVE_EXTS:
         score += 6
         add("FG002", "压缩包/镜像文件落地", 0, f"{out['source']} 出现压缩包/镜像：{p}")
+    elif ext in MACRO_EXTS:
+        score += 15
+        add("FG021", "启用宏的 Office 文档落盘", 0, f"{out['source']} 出现启用宏的 Office 文档 {ext}：{p}")
     else:
         add("FG000", "非常见可执行类型", 0, f"类型 {ext or '无扩展名'}：{p}")
 
@@ -304,6 +308,24 @@ def _static_analyze(path: str, sig_result: dict | None = None, run_defender: boo
         if len(matched) >= 2 and any(k in ("encoded", "download", "iex", "remote_exec") for k, *_ in matched):
             add("FG017", "脚本包含多条下载/解码/执行组合命令", 15,
                 "组合特征：" + "、".join(label for _, label, _, _ in matched[:5]), "high")
+
+    # Office 宏文档检查（红队 R68：.docm/.xlsm 等 ZIP/OOXML 文档内嵌 VBA 工程）
+    if ext in MACRO_EXTS:
+        has_vba = False
+        try:
+            if zipfile.is_zipfile(p):
+                with zipfile.ZipFile(p) as _z:
+                    for _n in _z.namelist()[:3000]:
+                        _ln = _n.replace("\\", "/").lower()
+                        if "vbaproject.bin" in _ln or _ln.endswith("vbadata.xml"):
+                            has_vba = True
+                            break
+        except Exception:
+            pass
+        if has_vba:
+            add("FG022", "宏文档包含 VBA 宏工程", 35, f"压缩包内发现 vbaProject.bin：{name}", "high")
+        else:
+            add("FG023", "启用宏的 Office 文档（未检出 VBA 工程）", 20, f"{ext} 文档：{name}")
 
     # ZIP 成员检查
     if ext == ".zip":
