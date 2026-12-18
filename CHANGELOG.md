@@ -15,6 +15,18 @@
 
 ---
 
+## v2026.12.19.13（2026-12-19）
+
+### 红队 100 轮 · 第六批修复（R39–R48）
+- **R46（重型接口并发滥用 DoS，已修复）**：`/api/persist/scan`、`/api/sysaudit/run`、`/api/sysaudit/fix`、`/api/defguard/enforce`、`/api/fileguard/analyze`、`/api/scan` 每次请求同步拉起 PowerShell/Defender 扫描或全量体检；实测单次 persist/scan 5.64s、sysaudit/run 2.79s、defguard/enforce 29.27s；8 并发 persist/scan 11.48s、8 并发 sysaudit/run 5.81s 全部 200。修复：新增 `_heavy_gate()` 端点级冷却闸门（persist_scan 3s、sysaudit_run/fix 2s、scan 2s、fileguard_analyze 1s、defguard_enforce 10s），冷却期内返回 429 + busy。
+- **R47（历史库可被用户截断，已修复）**：`history.db` 位于用户目录可写，medium 写空文件后 `/api/settings` 的 history 汇总变 null（历史记录被抹）。修复：`history.py` 将 db（含 wal/shm 迁移）迁入安全状态目录。
+- **R48（FileGuard 脚本参数缩写绕过，已修复）**：实测 `powershell.exe -e <base64>`（短参数 -e/-ec）与 `-EncodedCommand` 等效，但旧 SCRIPT_PATTERNS 只匹配 `-enc(odedcommand)?`，短参数脚本只判 medium（36 分，FG016 0 条）。修复：新增 `encoded_short`（powershell/pwsh 后接 -e/-ec/-en/-enco/-encod/-encode/-encoded 缩写，权重 30）与 `scriptblock`（`[scriptblock]::create`/`Invoke-Command`/`icm`，权重 18）规则。
+- **R39（更新模块负向验证，已验防守）**：`/api/update/apply` 传 9999.1.1 / 2026.12.19.999 返回 400「更新版本已发生变化」，空版本返回「当前已是最新版本」；签名清单校验拒绝伪造版本。
+- **R40（UI 注入面静态审计，已验防守）**：审计 `app/web/app.js` 中数据字段插值，0 处疑似未转义（`esc()` 转义 & < > " '）。
+- **R41–R45（接口/ACL 负向验证，已验防守）**：whitelist/add 拒绝 rule_only/空值/无对象/宽对象；隔离区 ProgramData 目录 index.json/新文件写入 PermissionError；程序目录 rules.py/python_path.txt/launcher.pyw/watchdog.py/runtime_security.py 写入 PermissionError；`/api/settings` 非法 theme/poll_ms/mutes/daily_time 被强制回默认；`/api/ransom/identify` 非法 base64 安全报错、超大字段返回结果不崩溃。
+- 回归套件新增：history.db 位于安全目录、-e/-ec 与 scriptblock 脚本规则命中且 high+、重接口闸门首次放行/立即二次拒绝。
+- 版本 v2026.12.19.13；更新清单 62 个文件。
+
 ## v2026.12.19.12（2026-12-19）
 
 ### 红队 100 轮 · 第五批修复（R36–R38：目录联接/符号链接绕过路径白名单）

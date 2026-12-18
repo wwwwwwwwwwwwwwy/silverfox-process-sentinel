@@ -52,8 +52,8 @@
     },
     {
       "path": "app/fileguard.py",
-      "sha256": "0aead1ab708bdd00ee160e408fee6aca5d566e1b5d491184ce471cf4b2f5e7d4",
-      "size": 32806
+      "sha256": "e3e0fbb8145648529a65ab1bfaeb73437d164c72ad6f0d34b8e985beb71b3074",
+      "size": 33219
     },
     {
       "path": "app/guard.py",
@@ -72,8 +72,8 @@
     },
     {
       "path": "app/history.py",
-      "sha256": "449f50d007e12b7d3dbd67071360fb582d630c88f78385eaeaec1973ed66bc42",
-      "size": 4754
+      "sha256": "22dbc1633f1f0d57f5446d909dbb72eb8130d1e381b0de5af97451a3c0e06830",
+      "size": 5436
     },
     {
       "path": "app/integrity.py",
@@ -177,8 +177,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "84ad88b2f2f204e7e19f516ca64a763c1cda3d4acbfa2dc954cb07ee883446a3",
-      "size": 240030
+      "sha256": "3451e431feec8c63ef5ae4f450ce25fd91a4b82a7c03d267e70f30ced11126eb",
+      "size": 242253
     },
     {
       "path": "app/settings.py",
@@ -217,7 +217,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "5379b0079b44aa9d7df0ff8147d444517c12f2a7a9121eb76d073fb219200a0b",
+      "sha256": "3b64f271b48e32b663c03cd7e989e8dfd500c943a1afff0946923836a46222af",
       "size": 2416
     },
     {
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "红队100轮第五批：目录联接/符号链接绕过路径白名单修复（quarantine/guard/fileguard/watch 全部 realpath 校验拒绝联接）",
-  "published_at": "2026-12-18T19:39:54Z",
+  "notes": "红队100轮第六批：重型接口并发节流(429)、history.db 迁入安全状态、FileGuard 短参数 -e/-ec 与 scriptblock 检测",
+  "published_at": "2026-12-18T19:50:42Z",
   "schema": 1,
-  "sig_v2": "+GnbXkzvNYrg6e8mECs8xf38owRf4Db5e6x0gx2E01BeA7wNrAcXAFrl/mFXU1EWyMURuH36Z5An0/Bh2GLdCQ==",
-  "tag": "v2026.12.19.12",
-  "version": "2026.12.19.12"
+  "sig_v2": "+je+PBJhkOKB8MEf8Qe7yct/TUyPelwDkKiQSXAG3+gqT22b/aYNwphCxHjZAiHQWWN4tdE29VccPoBzRuF4CA==",
+  "tag": "v2026.12.19.13",
+  "version": "2026.12.19.13"
 }

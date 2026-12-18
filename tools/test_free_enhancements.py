@@ -361,6 +361,24 @@ if _r.returncode == 0 and os.path.lexists(j):
         except Exception: pass
 else:
     print("SKIP junction tests (mklink /J unavailable)")
+# R47 history 库在安全状态目录
+import history
+_hist_expect = True if history.DB.lower().startswith(paths.SECURE_STATE_DIR.lower()) else False
+check("history db in state dir", _hist_expect, history.DB)
+# R48 powershell -e/-ec 缩写与 scriptblock 检测
+for nm, txt, want in [
+    ("short_e.bat", "powershell.exe -e SQBFAFgA\r\n", "encoded_short"),
+    ("short_ec.ps1", "powershell -ec SQBFAFgA\n", "encoded_short"),
+    ("sblock.ps1", "& ([scriptblock]::Create($c))\n", "scriptblock"),
+]:
+    fp = os.path.join(ROOT, nm); open(fp, "w", encoding="utf-8").write(txt)
+    rr = fileguard._static_analyze(fp, sig_result={"kind": "unsigned"})
+    keys = [m[0] for m in (rr.get("script_matches") or [])]
+    check("script pattern %s -> %s" % (nm, want), want in keys and rr["level"] in ("high", "critical"), (rr["level"], keys))
+# R46 重型接口节流闸门
+import server
+check("heavy gate first call allowed", server._heavy_gate("_selftest_gate", 5.0)[0])
+check("heavy gate immediate second call blocked", not server._heavy_gate("_selftest_gate", 5.0)[0])
 
 print("\nRESULT:", "ALL PASS" if not fails else ("FAILURES: " + ", ".join(fails)))
 shutil.rmtree(ROOT, ignore_errors=True)

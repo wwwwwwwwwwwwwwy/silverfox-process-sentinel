@@ -24,7 +24,23 @@ try:
 except Exception:
     BOOT_TIME = 0.0
 
-DB = os.path.join(paths.DATA_DIR, "history.db")
+def _history_db_path() -> str:
+    """红队 R47：历史库迁入安全状态目录（管理员服务下），防止普通权限直接截断/篡改；迁移旧 db/wal/shm。"""
+    if paths.SECURE_STATE_DIR == paths.DATA_DIR:
+        return os.path.join(paths.DATA_DIR, "history.db")
+    import shutil
+    for suffix in ("", "-wal", "-shm"):
+        src = os.path.join(paths.DATA_DIR, "history.db" + suffix)
+        dst = os.path.join(paths.SECURE_STATE_DIR, "history.db" + suffix)
+        try:
+            if os.path.isfile(src) and not os.path.exists(dst):
+                shutil.copy2(src, dst)
+        except Exception:
+            pass
+    return os.path.join(paths.SECURE_STATE_DIR, "history.db")
+
+
+DB = _history_db_path()
 _lock = threading.RLock()
 _conn: sqlite3.Connection | None = None
 _new_keys: set[str] = set()

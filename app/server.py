@@ -113,6 +113,22 @@ PROTECTED_PIDS = {0, 4}      # System Idle / System，绝不允许通过接口�
 APP_ID = "yinhu-sentinel"
 PORT_RANGE = range(8787, 8817)
 
+# 红队 R54：重型接口（同步拉起 PowerShell/Defender 扫描、全量体检）并发/高频调用节流。
+# 普通权限持有本地令牌可并发刷 /api/persist/scan、/api/sysaudit/run、/api/defguard/enforce 等，
+# 让管理员服务同时拉起大量 pwsh/MpCmdRun 拖垮机器；按端点做冷却窗口，重复请求直接 429。
+_HEAVY_GATE_LOCK = threading.Lock()
+_HEAVY_LAST: dict[str, float] = {}
+
+
+def _heavy_gate(name: str, cooldown: float) -> tuple[bool, float]:
+    now = time.time()
+    with _HEAVY_GATE_LOCK:
+        last = float(_HEAVY_LAST.get(name) or 0.0)
+        if now - last < cooldown:
+            return False, max(0.0, cooldown - (now - last))
+        _HEAVY_LAST[name] = now
+        return True, 0.0
+
 
 def _load_instance_secret(workspace: str) -> str:
     """实例密钥：首次运行时生成并落盘，用于 /api/ping 的实例身份验证。"""
@@ -3289,10 +3305,18 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": False, "msg": "拒绝：请求体缺失、无效或超过 256 KB 上限"}, 400)
             return
         if p == "/api/scan":
+            _okg, _wait = _heavy_gate("scan", 2.0)
+            if not _okg:
+                self._json({"ok": False, "busy": True, "msg": f"扫描请求过于频繁，请 {_wait:.1f} 秒后再试"}, 429)
+                return
             threading.Thread(target=m._safe, args=(m.scan_processes,), daemon=True).start()
             threading.Thread(target=m._safe, args=(m.scan_artifacts,), daemon=True).start()
             self._json({"ok": True, "msg": "已触发全量重扫"})
         elif p == "/api/sysaudit/run":
+            _okg, _wait = _heavy_gate("sysaudit_run", 2.0)
+            if not _okg:
+                self._json({"ok": False, "busy": True, "msg": f"体检正在进行或过于频繁，请 {_wait:.1f} 秒后再试"}, 429)
+                return
             with m._defguard_lock:
                 dg = dict(m.defguard_state or {})
             res = sysaudit.audit(dg)
@@ -3301,6 +3325,10 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": True, "result": res,
                         "msg": f"体检完成：风险 {c.get('risk', 0)} · 提醒 {c.get('warn', 0)} · 可修复 {len(res.get('fixable') or [])}"})
         elif p == "/api/sysaudit/fix":
+            _okg, _wait = _heavy_gate("sysaudit_fix", 2.0)
+            if not _okg:
+                self._json({"ok": False, "busy": True, "msg": f"修复/体检正在进行或过于频繁，请 {_wait:.1f} 秒后再试"}, 429)
+                return
             fid = str(body.get("fix_id") or "")
             if fid == "defender_enforce":
                 r0 = m.defguard_enforce_now()
@@ -3325,6 +3353,10 @@ class Handler(BaseHTTPRequestHandler):
         elif p == "/api/quarantine/delete":
             self._json(quarantine.delete(str(body.get("id") or "")))
         elif p == "/api/fileguard/analyze":
+            _okg, _wait = _heavy_gate("fileguard_analyze", 1.0)
+            if not _okg:
+                self._json({"ok": False, "busy": True, "msg": f"分析请求过于频繁，请 {_wait:.1f} 秒后再试"}, 429)
+                return
             path = str(body.get("path") or "")
             if not path or m.fileguard is None:
                 self._json({"ok": False, "msg": "文件落盘防护尚未就绪或路径为空"}, 400)
@@ -3335,6 +3367,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": bool(res.get("ok")), "result": res,
                             "msg": "分析完成" if res.get("ok") else "文件不存在"})
         elif p == "/api/persist/scan":
+            _okg, _wait = _heavy_gate("persist_scan", 3.0)
+            if not _okg:
+                self._json({"ok": False, "busy": True, "msg": f"持久化扫描正在进行或过于频繁，请 {_wait:.1f} 秒后再试"}, 429)
+                return
             fs = m.persist_scanner.poll()
             for f in fs:
                 m._aux_alert(f.get("level", "medium"), f.get("title", "持久化面变更"),
@@ -3439,6 +3475,10 @@ class Handler(BaseHTTPRequestHandler):
             r = m.selfdefense_decision(str(body.get("ticket") or ""), str(body.get("action") or ""))
             self._json(r)
         elif p == "/api/defguard/enforce":
+            _okg, _wait = _heavy_gate("defguard_enforce", 10.0)
+            if not _okg:
+                self._json({"ok": False, "busy": True, "msg": f"正在强制恢复 Defender 或操作过于频繁，请 {_wait:.1f} 秒后再试"}, 429)
+                return
             r = m.defguard_enforce_now()
             self._json(r)
         elif p == "/api/mute":

@@ -42,6 +42,9 @@ MAX_SCAN_FILES = 30000
 
 SCRIPT_PATTERNS = [
     ("encoded", re.compile(r"-enc(?:odedcommand)?\b|frombase64string", re.I), 30, "编码/Base64 命令"),
+    # 红队 R48：powershell -e/-ec/-en 等编码参数缩写同样执行 Base64 命令，旧正则只认 -enc。
+    ("encoded_short", re.compile(r"\b(?:powershell|pwsh)(?:\.exe)?\b[^\r\n]*?\s-(?:e|ec|en|enco|encod|encode|encoded)\b", re.I), 30, "编码/Base64 命令（缩写参数）"),
+    ("scriptblock", re.compile(r"\[scriptblock\]::create|invoke-command\b|\bicm\s+", re.I), 25, "动态执行代码块"),
     ("download", re.compile(r"downloadstring|downloadfile|invoke-webrequest|\biwr\b|start-bitstransfer|certutil\b.*-urlcache|bitsadmin\b.*/transfer", re.I), 25, "从网络下载内容"),
     ("iex", re.compile(r"\biex\b|invoke-expression", re.I), 22, "动态执行代码"),
     ("remote_exec", re.compile(r"\b(mshta|regsvr32|rundll32)\b.*(?:https?://|javascript:)", re.I), 22, "远程脚本宿主执行"),
