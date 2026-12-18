@@ -217,8 +217,8 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "6673d25d28b56fa47f001fb2ffa2e574eb41edeee5b652dab740f56129105198",
-      "size": 2415
+      "sha256": "6d1d03ee562afc873694ad168fe7a1f4c07e6e81697eacab4cd3695d71c5d7da",
+      "size": 2416
     },
     {
       "path": "app/watch.py",
@@ -287,8 +287,8 @@
     },
     {
       "path": "app/winapi.py",
-      "sha256": "92c17987ff1eea12b1d1d64738ba5cc3646ac2255f49e87a99b91423b5aeacad",
-      "size": 55296
+      "sha256": "3390402e4b8d6afc6a9d9d8c14591a4a621109f8b6d3e3bd961377bdda95edbf",
+      "size": 55873
     },
     {
       "path": "launcher.pyw",
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "红队100轮第三批：敏感状态迁入ProgramData安全目录(防devtrust/设置/白名单/监控/持久化/审计/签名缓存篡改)、guard备份恢复路径白名单、/api/kill仅允许当前用户会话中低完整性进程、watch路径白名单",
-  "published_at": "2026-12-18T19:08:21Z",
+  "notes": "修复 /api/kill 完整性校验 ctypes 参数类型导致中完整性进程被误拒的回归（R16）。",
+  "published_at": "2026-12-18T19:14:00Z",
   "schema": 1,
-  "sig_v2": "cDEISqRLmXeRy5HmbfmI/BQCktRIxKcNTTTw5jMSC6lCkktk0Bxi5Jo0DiuikbzREqrkKU/GHfiHNDd+TtmqCg==",
-  "tag": "v2026.12.19.9",
-  "version": "2026.12.19.9"
+  "sig_v2": "jISOjPev1ClhEGoS9Up/mFAToftAPjzw01Z9C2mcXUVL8iqRPs0SLXaGX3dneITLr1LyXsNBy6v/wu6iKRmQDw==",
+  "tag": "v2026.12.19.10",
+  "version": "2026.12.19.10"
 }

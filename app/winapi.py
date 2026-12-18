@@ -1182,6 +1182,16 @@ def _token_integrity_rid(pid: int) -> int:
     k32 = ctypes.windll.kernel32
     adv = ctypes.windll.advapi32
     k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    adv.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    adv.OpenProcessToken.restype = wintypes.BOOL
+    adv.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p,
+                                         wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+    adv.GetTokenInformation.restype = wintypes.BOOL
+    adv.GetSidSubAuthorityCount.argtypes = [ctypes.c_void_p]
+    adv.GetSidSubAuthorityCount.restype = ctypes.POINTER(ctypes.c_ubyte)
+    adv.GetSidSubAuthority.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+    adv.GetSidSubAuthority.restype = ctypes.POINTER(wintypes.DWORD)
     h = k32.OpenProcess(0x1000, False, int(pid))  # PROCESS_QUERY_LIMITED_INFORMATION
     if not h:
         return -1
@@ -1198,8 +1208,6 @@ def _token_integrity_rid(pid: int) -> int:
             if not adv.GetTokenInformation(tok, 25, buf, size, ctypes.byref(size)):
                 return -1
             sid = ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0]
-            adv.GetSidSubAuthorityCount.restype = ctypes.POINTER(ctypes.c_ubyte)
-            adv.GetSidSubAuthority.restype = ctypes.POINTER(wintypes.DWORD)
             cnt = adv.GetSidSubAuthorityCount(sid)[0]
             if not cnt:
                 return -1
