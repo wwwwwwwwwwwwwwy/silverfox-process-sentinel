@@ -4200,7 +4200,7 @@ def display_proc_name(p: dict) -> str:
     if nm:
         return nm
     pid = (p or {}).get("pid")
-    return f"（进程名不可读 · PID {pid}）" if pid else "（进程名不可读）"
+    return f"系统受保护进程 · PID {pid}" if pid else "系统受保护进程"
 
 
 def build_report_html(st: dict) -> str:

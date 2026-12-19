@@ -45,6 +45,42 @@ _denied_names: dict[str, float] = {n: float("inf") for n in PROTECTED_IMAGE_NAME
 _denied_this_round = 0
 
 _CACHE_LIMIT = 20000
+_noimage_name_cache: dict[tuple, str] = {}
+
+
+def _resolve_protected_name(pid: int, create_time) -> str:
+    """受保护系统进程（如 PID 308 Secure System / VBS）：psutil 读不到名字时用 tasklist 取显示名。
+
+    只对无镜像、无名字的少量系统进程调用一次并按 (pid, create_time) 缓存，避免每秒拉起子进程。
+    """
+    try:
+        key = (int(pid), int(create_time or 0))
+    except Exception:
+        return ""
+    if key in _noimage_name_cache:
+        return _noimage_name_cache[key]
+    nm = ""
+    try:
+        import subprocess
+        exe = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "tasklist.exe")
+        r = subprocess.run([exe, "/FI", "PID eq %d" % int(pid), "/FO", "CSV", "/NH"],
+                           capture_output=True, timeout=5, creationflags=0x08000000)
+        txt = (r.stdout or b"").decode("mbcs", "replace")
+        target = str(int(pid))
+        for line in txt.splitlines():
+            line = line.strip()
+            if not line.startswith('"'):
+                continue
+            parts = [x.strip().strip('"') for x in line.split('","')]
+            if len(parts) >= 2 and parts[0] and parts[1] == target:
+                cand = parts[0].strip()
+                if cand and cand.upper() not in ("INFO:", "信息:") and "没有运行" not in cand and "No tasks" not in cand:
+                    nm = cand[:120]
+                    break
+    except Exception:
+        nm = ""
+    _noimage_name_cache[key] = nm
+    return nm
 
 
 _CURRENT_USER = (os.environ.get("USERNAME")
@@ -224,6 +260,11 @@ def collect_processes(sig_cache: dict[str, dict] | None = None) -> list[dict]:
         exe = info.get("exe") or ""
         name = info.get("name") or (os.path.basename(exe) if exe else "")
         ct = info.get("create_time") or 0
+        if not name and not exe:
+            # VBS/HVCI 受保护系统进程（如 Secure System）：psutil 名字/路径均不可读，用 tasklist 取显示名
+            _nm = _resolve_protected_name(pid, ct)
+            if _nm:
+                name = _nm
         key = (pid, int(ct))
         live_keys.add(key)
 

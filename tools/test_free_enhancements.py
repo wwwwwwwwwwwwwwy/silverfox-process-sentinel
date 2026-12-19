@@ -424,6 +424,8 @@ check("prune_reports keeps at most 50", len([x for x in os.listdir(server.REPORT
 _disc = server._disclosure_info()
 check("disclosure lists user-visible boundaries", isinstance(_disc.get("boundaries"), list) and len(_disc["boundaries"]) >= 4 and "warnings" in _disc)
 check("disclosure hides token truthfully", _disc.get("current", {}).get("kernel_driver") is False and _disc.get("current", {}).get("token_readable") is True)
+import collector
+check("collector resolves protected/noimage display name via tasklist", "python" in collector._resolve_protected_name(os.getpid(), 0).lower())
 _tcur = {"tasks": {"\\T1": {"name": "T1", "action": "powershell.exe -enc AAA"}}, "services": {"SvcNew": {"image": r"C:\Windows\System32\svchost.exe", "type": 32}}}
 _tprev = {"tasks": {"\\T1": {"name": "T1", "action": "cmd.exe /c ok"}}, "services": {}}
 _fd = persist.diff_snapshots(_tprev, _tcur)

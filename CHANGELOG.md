@@ -15,6 +15,15 @@
 
 ---
 
+## v2026.12.19.23（2026-12-19）
+
+### 受保护系统进程（Secure System / VBS）可读化显示
+- 现象：进程表里 PID 308 显示「(进程名不可读) / (无法读取路径) / 无镜像文件 · 系统伪进程或 VBS …」，容易让用户误以为工具故障。实际 PID 308 是 Windows 11 VBS/HVCI 的 `Secure System`（Session 0，psutil 无法读取其名称/路径，属正常受保护进程）。
+- 修复：`collector._resolve_protected_name()` 对无镜像且无名称的少数系统进程调用 `tasklist.exe /FI "PID eq N" /FO CSV /NH` 取真实显示名并按 (pid, create_time) 缓存（只调一次）；PID 308 现显示 `Secure System`。
+- 文案优化：`app.js` 中英文案把「（进程名不可读）/（无法读取路径）」改为「（系统受保护进程）/（系统受保护进程 · 无镜像路径）」，无镜像提示改为「Windows 受保护系统进程（如 Secure System / VBS / HVCI），本身没有对应的可执行文件，属正常」；`server.py` 兜底名称同步改为「系统受保护进程 · PID N」。
+- 回归套件新增：`collector._resolve_protected_name(当前 PID)` 能通过 tasklist 解析出含 python 的名字。
+- 版本 v2026.12.19.23；更新清单 62 个文件。
+
 ## v2026.12.19.22（2026-12-19）
 
 ### 红队后续加固 · 单实例互斥修复 + 独占端口绑定

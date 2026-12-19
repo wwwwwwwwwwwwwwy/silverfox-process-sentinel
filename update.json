@@ -12,8 +12,8 @@
     },
     {
       "path": "app/collector.py",
-      "sha256": "5a51aa897579970e2e72bcbf72996bd3520b0616b5d9c8503d5a2ec845433826",
-      "size": 19679
+      "sha256": "ff9e4b28d10dfd5654f6eec53f64ccc6dfc46e1619998dfc5a47caa8b6836d1f",
+      "size": 21477
     },
     {
       "path": "app/defguard.py",
@@ -177,8 +177,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "17f1229024bd06d3054a894d23e48f5486f7fe788732c8ccf5f3bf221f69c07d",
-      "size": 247843
+      "sha256": "113207ba2fffae2d24775fb1eb5633aba33c7d25de72b26dcd697a11adde6d7d",
+      "size": 247837
     },
     {
       "path": "app/settings.py",
@@ -217,7 +217,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "29cf3dbfe5c69cf54a531a05ac09a4f3192855dbd498269e8fb2a1f815eb695f",
+      "sha256": "e2f7b8ba5f021046c4ade34bc43b846b7b0831d9b6a01e2b154ebaab219db9cd",
       "size": 2416
     },
     {
@@ -227,8 +227,8 @@
     },
     {
       "path": "app/web/app.js",
-      "sha256": "986b6d375152c123ba388296cae21a2629bf2bca6e508b325064484bbec6a0d7",
-      "size": 137223
+      "sha256": "d4ab78c31aa40e7e715ff56f81c2f7214fc18f54357caed1f235ae36f1743663",
+      "size": 137357
     },
     {
       "path": "app/web/apple-ui.css",
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "修复v19.21互斥体GetLastError读取（改用kernel32.GetLastError）+独占SO_EXCLUSIVEADDRUSE端口，消除重复进程",
-  "published_at": "2026-12-19T04:18:44Z",
+  "notes": "受保护系统进程显示名：Secure System/VBS 通过 tasklist 解析真实名称，文案改为系统受保护进程（不再显示进程名不可读）",
+  "published_at": "2026-12-19T04:35:15Z",
   "schema": 1,
-  "sig_v2": "9e3lim6JrsPiwD4oJLl+xfzMyAqztmN7ASNhmYHUQFZsaK1HHw9sxAHs00m20TY8DYe9THAowARJT8u8tBcUAw==",
-  "tag": "v2026.12.19.22",
-  "version": "2026.12.19.22"
+  "sig_v2": "w67Zrxy0znvbIxlIdAtTGI3nVLXczx2OEUeWBtbrvLoLYMrZdzCFtYaHpP23ARvKW4Z+K+M5kEe5ypMLASX6Cw==",
+  "tag": "v2026.12.19.23",
+  "version": "2026.12.19.23"
 }
