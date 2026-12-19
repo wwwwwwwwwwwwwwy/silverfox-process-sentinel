@@ -1262,9 +1262,15 @@
     });
     const ex = q('#btnExitApp');
     if (ex) ex.addEventListener('click', async () => {
-      if (!confirm('退出监视器？看门狗会同时暂停，下次双击再启动。')) return;
-      try { await api('/api/shutdown'); } catch (e) {}
-      toast('正在退出…');
+      if (!confirm('退出监视器？将立即停止监视器与全部守护进程，下次双击桌面快捷方式重新启动。')) return;
+      let r = null;
+      try { r = await api('/api/shutdown'); } catch (e) {}
+      if (!r || !r.ok) {
+        toast((r && r.msg) || '停止失败', 'err');
+        return;
+      }
+      toast('已停止：监视器与守护进程全部退出', 'ok');
+      setTimeout(() => { try { window.close(); } catch (e) {} }, 180);
     });
 
     // 命令面板

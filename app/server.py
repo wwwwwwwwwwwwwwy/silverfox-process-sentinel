@@ -131,6 +131,71 @@ def _heavy_gate(name: str, cooldown: float) -> tuple[bool, float]:
         return True, 0.0
 
 
+def _kill_guard_helpers() -> list:
+    """立即结束本工具的守护辅助进程（watchdog / defguard / kill_prompt），用于“退出”时全部停掉。"""
+    killed = []
+    try:
+        me = os.getpid()
+        base = os.path.normcase(os.path.abspath(paths.PROGRAM_DIR)).replace("/", "\\")
+        rec = os.path.normcase(os.path.join(paths.DATA_DIR, "recovery")).replace("/", "\\")
+        for p in psutil.process_iter(["pid", "name", "cmdline"]):
+            try:
+                if p.info["pid"] == me:
+                    continue
+                nm = (p.info.get("name") or "").lower()
+                if not nm.startswith("python"):
+                    continue
+                cl = (" ".join(p.info.get("cmdline") or [])).replace("/", "\\")
+                low = os.path.normcase(cl)
+                if (base in low or rec in low) and any(k in cl for k in ("watchdog.py", "defguard.py", "kill_prompt.py")):
+                    psutil.Process(p.info["pid"]).kill()
+                    killed.append(p.info["pid"])
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return killed
+
+
+def _fast_stop(monitor=None) -> None:
+    """点击退出后的立即停止：不等待看门狗/计划任务/HTTP 轮询，直接全部结束并强退主进程。"""
+    try:
+        os.makedirs(os.path.dirname(paths.PAUSE_FILE), exist_ok=True)
+        with open(paths.PAUSE_FILE, "w", encoding="ascii") as _f:
+            _f.write("stop %s pid=%d\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), os.getpid()))
+    except Exception:
+        pass
+    try:
+        if monitor is not None:
+            monitor.running = False
+    except Exception:
+        pass
+    try:
+        if monitor is not None:
+            monitor.shutdown_selfdefense()
+    except Exception:
+        pass
+    try:
+        if monitor is not None:
+            monitor._stop_etw()
+    except Exception:
+        pass
+    try:
+        _kill_guard_helpers()
+    except Exception:
+        pass
+    for _fp in (paths.PORT_FILE, paths.TOKEN_FILE):
+        try:
+            os.remove(_fp)
+        except Exception:
+            pass
+    time.sleep(0.05)
+    try:
+        os._exit(0)
+    except Exception:
+        pass
+
+
 def _disclosure_info() -> dict:
     """给用户的透明披露：保护边界/当前风险提示（用户有权知道哪些能防、哪些防不住）。"""
     try:
@@ -3904,10 +3969,24 @@ class Handler(BaseHTTPRequestHandler):
             r = upd.apply(expected_version=str(body.get("version") or ""), auto=False)
             self._json(r, 200 if r.get("ok") else 400)
         elif p == "/api/shutdown":
-            self._json({"ok": True, "msg": "监视器正在退出"})
-            # 加固：延迟 0.3s 再关停，保证响应送达（初版立即 shutdown，
-            # 实测客户端收到连接重置而不是响应）
-            threading.Timer(0.3, self.server.shutdown).start()
+            # 立即停止：先写管理员保护暂停标记（防看门狗/自愈任务复活），再异步强停辅助进程并退出主进程
+            ok_pause = False
+            try:
+                os.makedirs(os.path.dirname(paths.PAUSE_FILE), exist_ok=True)
+                with open(paths.PAUSE_FILE, "w", encoding="ascii") as _pf:
+                    _pf.write("stop %s pid=%d\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), os.getpid()))
+                ok_pause = True
+            except Exception:
+                ok_pause = False
+            if not ok_pause:
+                self._json({"ok": False, "msg": "停止失败：无法写入暂停标记（需要管理员权限）"}, 500)
+                return
+            try:
+                m.running = False
+            except Exception:
+                pass
+            self._json({"ok": True, "msg": "监视器已停止"})
+            threading.Thread(target=_fast_stop, args=(m,), daemon=True).start()
         elif p in ("/api/net/start", "/api/net/duration", "/api/net/stop"):
             if m.netmon is None:
                 self._json({"ok": False, "msg": "网络检测未启用（启动时用了 --no-net）"})

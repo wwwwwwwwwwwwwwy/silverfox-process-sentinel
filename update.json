@@ -92,8 +92,8 @@
     },
     {
       "path": "app/main.py",
-      "sha256": "2cbcbb90f613432981ba2121fcb257e5561665d1b4e5db48c0d11a8565e533b8",
-      "size": 20497
+      "sha256": "1f879131ef5b7d9af5ff57b35bffb011be189b0512799d8f11b4a1e0a017258b",
+      "size": 20609
     },
     {
       "path": "app/memscan.py",
@@ -177,8 +177,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "ed8d2aea28d33e9050e1aa886c50e597a102eeadc3b2c910d008e1f676352955",
-      "size": 249388
+      "sha256": "40e10dfe7a81643561f1dfaa149573c158eb5fb6a3b820bbc042d8bd061e5d7f",
+      "size": 252278
     },
     {
       "path": "app/settings.py",
@@ -217,7 +217,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "fa9805eb490bccf2cfccc802c6114caff3ae6c94ac5ad3d10a33d315fe6a6a9e",
+      "sha256": "fdce4f98119d31136d9625286c2ab4fbf1026f2eee988361d8c9a4b8273de234",
       "size": 2416
     },
     {
@@ -262,8 +262,8 @@
     },
     {
       "path": "app/web/features.js",
-      "sha256": "182f90453457d581262ab84350fc033b3f4c93def539ff1c309d451ab3c99343",
-      "size": 80259
+      "sha256": "4c5abc32796c0d2e68499f6d6393ae10e478b09f83d07d6d17b7e9d5c6b0f801",
+      "size": 80538
     },
     {
       "path": "app/web/index.html",
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "· 设置 → 运行方式新增「进程守护」开关：关闭后不再后台常驻看门狗 / Defender 守护 / 计划任务自愈，异常退出不会自动拉起；重新打开立即恢复守护。\n· 「后台常驻（关窗后驻留托盘）」和「开机自启」与进程守护拆开，三项可分别控制后台驻留、托盘和开机启动。\n· 轻量查看只管托盘 / 通知 / 历史，不再让人误以为把守护也关了。",
-  "published_at": "2026-12-19T05:44:27Z",
+  "notes": "· 点击「退出监视器」立即全部停止：监视器主进程、看门狗、Defender 守护与弹窗助手同时退出，不再等看门狗反应。\n· 退出时会先写入暂停标记，计划任务自愈不会再把程序拉起来；下次双击桌面快捷方式会自动恢复。\n· 设置里的退出确认文案已同步说明立即停止。",
+  "published_at": "2026-12-19T11:05:33Z",
   "schema": 1,
-  "sig_v2": "oIl47Mc15JDgp/ItJKWVcMQtQeSlVPvUKm/OEKd+rYJTTIu88VfW1/QQM3EaPuOLuitlbQIlUnXfjE4lSUcfAA==",
-  "tag": "v2026.12.19.26",
-  "version": "2026.12.19.26"
+  "sig_v2": "xaisTeYkmncuU5sSJCCaDMAAHTYPGYljrcOgiVFXon9mNU65+r0uO7KFYDFIV3oCWxiVsUsr1xisM2iMGPXcCQ==",
+  "tag": "v2026.12.19.27",
+  "version": "2026.12.19.27"
 }

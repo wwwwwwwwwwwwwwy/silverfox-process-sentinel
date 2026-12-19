@@ -459,6 +459,7 @@ _st.update({"guard": False})
 check("guard false persists", _st.get().get("guard") is False)
 _st.update({"guard": True})
 check("guard true restored", _st.get().get("guard") is True)
+check("immediate stop helpers present", hasattr(server, "_fast_stop") and hasattr(server, "_kill_guard_helpers"))
 
 print("\nRESULT:", "ALL PASS" if not fails else ("FAILURES: " + ", ".join(fails)))
 shutil.rmtree(ROOT, ignore_errors=True)

@@ -326,20 +326,24 @@ def main():
         elif eff.get("lite"):
             monitor.proc_interval = 2.0
         def _pause_and_stop():
-            # 暂停标记位于管理员保护目录（ProgramData）：普通权限下会弹一次 UAC，
-            # 避免同用户普通进程伪造暂停标记关闭自保护（红队 F1）。
+            # 暂停标记位于管理员保护目录（ProgramData）；立即停掉守护辅助进程并强退主进程
             ok = False
             try:
                 import secure_state
-                ok = secure_state.pause_elevated_wait()
+                ok = secure_state.write_pause("stop")
+                if not ok:
+                    ok = secure_state.pause_elevated_wait()
             except Exception:
                 ok = False
             if not ok:
                 return
             try:
-                srv.shutdown()
+                server._fast_stop(monitor)
             except Exception:
-                pass
+                try:
+                    srv.shutdown()
+                except Exception:
+                    pass
 
         tray.configure(url, {
             "open": lambda: launch_window(url),
