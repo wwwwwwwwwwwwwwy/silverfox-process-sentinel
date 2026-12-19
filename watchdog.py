@@ -349,6 +349,14 @@ def main():
         winapi.start_self_harden()
     except Exception:
         pass
+    try:
+        if APP_DIR not in sys.path:
+            sys.path.insert(0, APP_DIR)
+        import settings as _settings
+        if not bool(_settings.load().get("guard", True)) and "--manual" not in sys.argv:
+            return
+    except Exception:
+        pass
     os.makedirs(DATA, exist_ok=True)
     try:
         with open(PID_FILE, "w", encoding="ascii") as f:

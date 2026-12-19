@@ -410,11 +410,15 @@
       <div class="set-group">
         <h3>运行方式</h3>
         <label class="set-row">
-          <span><b>轻量查看</b><small>只开界面看看：不驻留托盘、不弹通知、不写历史</small></span>
+          <span><b>进程守护</b><small>开启后由看门狗 + Defender 守护进程 + 计划任务自愈在后台看护，异常退出会自动拉起；关闭后不后台常驻守护、不自动复活（手动打开仍可用；需要管理员权限）</small></span>
+          <input class="sw" type="checkbox" data-set="guard">
+        </label>
+        <label class="set-row">
+          <span><b>轻量查看</b><small>只开界面看看：不驻留托盘、不弹通知、不写历史（进程守护由上面的开关单独控制）</small></span>
           <input class="sw" type="checkbox" data-set="lite">
         </label>
         <label class="set-row">
-          <span><b>关窗后驻留托盘</b><small>关闭窗口后继续在系统托盘监控</small></span>
+          <span><b>后台常驻（关窗后驻留托盘）</b><small>关闭窗口后继续在系统托盘后台监控</small></span>
           <input class="sw" type="checkbox" data-set="tray">
         </label>
         <label class="set-row">

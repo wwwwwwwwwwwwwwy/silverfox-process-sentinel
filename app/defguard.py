@@ -264,9 +264,19 @@ def agent_alive() -> bool:
     return _pid_alive(pid, "defguard.py")
 
 
+def _guard_enabled() -> bool:
+    try:
+        import settings as _settings
+        return bool(_settings.load().get("guard", True))
+    except Exception:
+        return True
+
+
 def ensure_agent_running(register_pid=None) -> bool:
     """看门狗/主程序调用：独立保护进程 defguard 不在就拉起。"""
     try:
+        if not _guard_enabled():
+            return False
         if agent_alive():
             return False
         script = os.path.join(paths.APP_DIR, "defguard.py")
@@ -437,6 +447,8 @@ def _watchdog_running() -> bool:
 def ensure_watchdog() -> bool:
     """看门狗不在且不是用户主动停止 → 补拉 watchdog.py --run。"""
     try:
+        if not _guard_enabled():
+            return False
         if os.path.isfile(PAUSE_FILE) or _watchdog_running():
             return False
         base = paths.PROGRAM_DIR
@@ -693,6 +705,12 @@ def agent_main() -> int:
         import winapi as _wa
         _wa.harden_process_acl()
         _wa.start_self_harden()
+    except Exception:
+        pass
+    try:
+        import settings as _settings
+        if not bool(_settings.load().get("guard", True)):
+            return 0
     except Exception:
         pass
     kernel32 = ctypes.windll.kernel32

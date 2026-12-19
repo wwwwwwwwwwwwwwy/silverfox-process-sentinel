@@ -25,6 +25,7 @@ DEFAULTS = {
     "notify": True,          # 高危/严重告警弹系统通知
     "history": True,         # 记录进程首次/最近出现时间
     "autostart": False,      # 开机自启
+    "guard": True,           # 进程守护：看门狗/Defender 守护/计划任务自愈（关闭后不后台常驻守护）
     "theme": "auto",         # auto / light / dark
     "poll_ms": 2000,         # 页面刷新频率（1s / 2s / 5s）
     "lowfreq": False,        # 低频模式：进程扫描放宽到 5s
@@ -43,7 +44,7 @@ _loaded = False
 def _coerce(cfg: dict) -> dict:
     out = dict(DEFAULTS)
     out.update(cfg or {})
-    for k in ("lite", "tray", "notify", "history", "autostart",
+    for k in ("lite", "tray", "notify", "history", "autostart", "guard",
               "lowfreq", "daily_report", "dev_mode", "sensitive"):
         out[k] = bool(out.get(k))
     # 开发者模式（白名单/信任）与超级敏感模式（宁肯多报）互斥：开发者模式开启时敏感模式不可用

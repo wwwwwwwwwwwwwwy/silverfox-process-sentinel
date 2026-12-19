@@ -266,7 +266,7 @@ def start_service() -> bool:
                 env.pop(_k, None)
         env["PYTHONNOUSERSITE"] = "1"
         subprocess.Popen(
-            [pyw, wd, "--run"],
+            [pyw, wd, "--run", "--manual"],
             cwd=BASE, env=env, creationflags=CREATE_NO_WINDOW,
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL)

@@ -51,11 +51,11 @@
     qa('#setMask [data-set]').forEach((el) => {
       const k = el.dataset.set;
       // 轻量模式下，从属开关显示“实际生效值”（关），避免看起来开着却不起作用；
-      // lite / dev_mode / sensitive 是独立总开关，不受轻量模式禁用
-      const selfKey = (k === 'lite' || k === 'dev_mode' || k === 'sensitive');
+      // lite / dev_mode / sensitive / guard 是独立总开关，不受轻量模式禁用
+      const selfKey = (k === 'lite' || k === 'dev_mode' || k === 'sensitive' || k === 'guard');
       el.checked = selfKey ? !!S[k] : !!(EFF ? EFF[k] : S[k]);
       let dis = false;
-      if (k !== 'lite' && k !== 'dev_mode' && k !== 'sensitive') dis = !!S.lite;
+      if (k !== 'lite' && k !== 'dev_mode' && k !== 'sensitive' && k !== 'guard') dis = !!S.lite;
       if (k === 'sensitive' && S.dev_mode) dis = true;
       el.disabled = dis;
       if (k === 'sensitive' && el.parentElement) {

@@ -451,6 +451,14 @@ if _okh:
 check("harden_process_acl blocks medium kill", _okh and _denied, (_okh, _denied))
 try: _ch.wait(timeout=8)
 except Exception: pass
+# v19.26 进程守护开关
+import settings as _st
+_st.update({"guard": True, "lite": True})
+check("guard default/independent of lite", _st.get().get("guard") is True and _st.effective(_st.get()).get("guard") is True)
+_st.update({"guard": False})
+check("guard false persists", _st.get().get("guard") is False)
+_st.update({"guard": True})
+check("guard true restored", _st.get().get("guard") is True)
 
 print("\nRESULT:", "ALL PASS" if not fails else ("FAILURES: " + ", ".join(fails)))
 shutil.rmtree(ROOT, ignore_errors=True)

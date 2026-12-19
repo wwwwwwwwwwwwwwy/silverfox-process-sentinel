@@ -108,6 +108,12 @@ def _spawn(pyw: str, script: str, cwd: str, extra_args: list[str] | None = None)
 
 
 def run_heal() -> dict:
+    try:
+        import settings as _settings
+        if not bool(_settings.load().get("guard", True)):
+            return {"guard_off": True}
+    except Exception:
+        pass
     if os.path.isfile(PAUSE_FILE):
         return {"paused": True}
     # 1) 修复主目录 / recovery / 快捷方式（只在缺失/损坏时实际写入）

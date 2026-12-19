@@ -193,6 +193,12 @@ def _run(args: list[str], timeout: int = 25):
 def run() -> int:
     """由 SYSTEM 计划任务执行：修复/启用/触发用户级自愈任务。"""
     try:
+        import settings as _settings
+        if not bool(_settings.load().get("guard", True)):
+            return 0
+    except Exception:
+        pass
+    try:
         with open(CONFIG_FILE, "r", encoding="utf-8") as f:
             cfg = json.load(f)
     except Exception as e:

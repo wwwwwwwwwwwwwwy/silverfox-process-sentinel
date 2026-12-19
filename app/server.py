@@ -831,7 +831,7 @@ class Monitor:
         now = time.time()
         # 三重互保：主进程也看护独立 Defender 守护进程与看门狗（被同时杀掉时由主进程补拉）
         try:
-            if not os.path.isfile(paths.PAUSE_FILE):
+            if not os.path.isfile(paths.PAUSE_FILE) and bool(settings.get().get("guard", True)):
                 if not defguard.agent_alive():
                     defguard.ensure_agent_running(register_pid=winapi._own_child_register)
                 defguard.ensure_watchdog()
@@ -3058,10 +3058,36 @@ class Handler(BaseHTTPRequestHandler):
         self._send(code, json.dumps(obj, ensure_ascii=False, default=str).encode("utf-8"),
                    "application/json; charset=utf-8")
 
-    def _apply_settings(self, cfg: dict) -> str:
-        """开关变更后的副作用：自启、托盘、扫描频率。"""
+    def _apply_settings(self, cfg: dict, old_cfg: dict | None = None) -> str:
+        """开关变更后的副作用：自启、托盘、扫描频率、进程守护。"""
         eff = settings.effective(cfg)
         notes = []
+        try:
+            old_guard = True if old_cfg is None else bool((old_cfg or {}).get("guard", True))
+            new_guard = bool(eff.get("guard", True))
+            if old_cfg is not None and old_guard != new_guard:
+                if new_guard:
+                    try:
+                        if os.path.isfile(paths.PAUSE_FILE):
+                            os.remove(paths.PAUSE_FILE)
+                    except Exception:
+                        pass
+                    try:
+                        defguard.ensure_agent_running(register_pid=winapi._own_child_register)
+                        defguard.ensure_watchdog()
+                        notes.append("已开启进程守护（看门狗/Defender 守护/计划任务自愈）")
+                    except Exception:
+                        notes.append("进程守护启动失败")
+                else:
+                    try:
+                        os.makedirs(os.path.dirname(paths.PAUSE_FILE), exist_ok=True)
+                        with open(paths.PAUSE_FILE, "w", encoding="ascii") as _gf:
+                            _gf.write("guard_off")
+                        notes.append("已关闭进程守护（后台看护/计划任务自愈暂停，手动打开仍可用）")
+                    except Exception:
+                        notes.append("关闭进程守护失败（需要管理员权限）")
+        except Exception:
+            pass
         try:
             if eff.get("autostart") and not autostart.enabled():
                 ok, _msg = autostart.enable()
@@ -3486,8 +3512,9 @@ class Handler(BaseHTTPRequestHandler):
             patch = body.get("settings")
             if not isinstance(patch, dict):
                 patch = {k: v for k, v in body.items() if k in settings.DEFAULTS}
+            old_cfg = settings.get()
             cfg = settings.update(patch)
-            note = self._apply_settings(cfg)
+            note = self._apply_settings(cfg, old_cfg)
             self._json({"ok": True, "settings": cfg,
                         "effective": settings.effective(cfg),
                         "autostart": autostart.enabled(),

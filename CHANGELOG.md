@@ -15,6 +15,15 @@
 
 ---
 
+## v2026.12.19.26（2026-12-19）
+
+### 设置新增「进程守护」开关（后台常驻 / 开机自启独立可选）
+- 设置 → 运行方式新增 `guard`（进程守护）总开关：默认开启；关闭时向 `C:\ProgramData\SilverFoxSentinel\watchdog.pause` 写入 `guard_off`，看门狗/Defender 守护进程退出且主程序不再补拉，用户级/ SYSTEM 级自愈计划任务读取 `settings.guard=False` 后直接跳过（不复活任何东西），监视器主进程本身继续运行；重新开启立即清除暂停标记并把守护进程拉回来。
+- 与现有选项解耦：「轻量查看」不再让人误以为关掉了守护；设置里明确列出「进程守护」「后台常驻（关窗后驻留托盘）」「开机自启」三项可分别控制后台常驻、托盘驻留、开机启动。
+- 后端细节：`settings.DEFAULTS` 增加 `guard: True`；`server._apply_settings(cfg, old_cfg)` 在 guard 变更时执行暂停/恢复；`server._defguard_tick` 在 guard 关闭时跳过补拉；`defguard.ensure_agent_running/ensure_watchdog` 尊重 guard；`heal_task.run_heal`、`heal_system.run` 读不到 guard=True 就直接返回；`watchdog.py` 非 `--manual` 启动在 guard 关闭时退出；`launcher.pyw` 手动启动 watchdog 传 `--manual`，保证关闭守护后手动双击仍能打开界面。
+- 回归套件新增：guard 默认值、独立于 lite、开关持久化与恢复断言。
+- 版本 v2026.12.19.26；更新清单 62 个文件。
+
 ## v2026.12.19.25（2026-12-19）
 
 ### 交互顺滑升级（对齐 OpenCode 式轻量动效）

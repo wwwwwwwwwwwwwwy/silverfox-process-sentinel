@@ -17,8 +17,8 @@
     },
     {
       "path": "app/defguard.py",
-      "sha256": "e632e8dc474aeae215c69d927d14d090bc97cbeb76400a193be2c0674e0c089d",
-      "size": 31883
+      "sha256": "48a64700f8749e2ccae4369115ad0c51bc032e56e1673d80289b6f59da42a7aa",
+      "size": 32336
     },
     {
       "path": "app/devtrust.py",
@@ -62,13 +62,13 @@
     },
     {
       "path": "app/heal_system.py",
-      "sha256": "95c563c4b13c313e0e575d695d00b136eeb5e08fc033e37755015873b7a59ac5",
-      "size": 10270
+      "sha256": "c950ae7f5bdb51f8de7dd8f1f54b6a562f62d6973b4d892405ff348873c6c7dc",
+      "size": 10430
     },
     {
       "path": "app/heal_task.py",
-      "sha256": "7b455fcec88873cd2a7c4d687c0d6a3fe320fbae4fff702add5da9d70ccae9ac",
-      "size": 11138
+      "sha256": "c18b44f81df5c568f642321e04a55d59d9589d4e0a9dcf9c1c3a9012f82153b3",
+      "size": 11316
     },
     {
       "path": "app/history.py",
@@ -177,13 +177,13 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "113207ba2fffae2d24775fb1eb5633aba33c7d25de72b26dcd697a11adde6d7d",
-      "size": 247837
+      "sha256": "ed8d2aea28d33e9050e1aa886c50e597a102eeadc3b2c910d008e1f676352955",
+      "size": 249388
     },
     {
       "path": "app/settings.py",
-      "sha256": "ff856014e68f8f3dbfa406c1b8f972bcd2a533029ee3c7826f13c2da516ec4ec",
-      "size": 4564
+      "sha256": "6145073a0d592d7e8df966781b90f3633547b857fea7901243c9035a83028894",
+      "size": 4700
     },
     {
       "path": "app/stopdjvu.py",
@@ -217,7 +217,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "be8311f9b6d4f90e6074facf2273c00007aae8a1736b3aaaa2aa936351ffe761",
+      "sha256": "fa9805eb490bccf2cfccc802c6114caff3ae6c94ac5ad3d10a33d315fe6a6a9e",
       "size": 2416
     },
     {
@@ -262,13 +262,13 @@
     },
     {
       "path": "app/web/features.js",
-      "sha256": "9bd7c12b627b851ee5cfaff831a02fc83be6e90b6eceda0154916c88bc523796",
-      "size": 80217
+      "sha256": "182f90453457d581262ab84350fc033b3f4c93def539ff1c309d451ab3c99343",
+      "size": 80259
     },
     {
       "path": "app/web/index.html",
-      "sha256": "6f2db1c444e77f688993baa6d9451bdd336924202fbac624e5e6d9efbf751e6c",
-      "size": 33173
+      "sha256": "2898a04bd98b3ee640ae218e5fd7926d395fd1f5630b886eb62b5014a39300cf",
+      "size": 33627
     },
     {
       "path": "app/web/style.css",
@@ -292,8 +292,8 @@
     },
     {
       "path": "launcher.pyw",
-      "sha256": "3629491d1f42e80bf2fbd97a8c6937ba98aacd3beba75f6a47be834a75f22f4f",
-      "size": 14698
+      "sha256": "bb632c577e5dfc6106ef993014e35000489856243209c78ac9a9506f4dedc12c",
+      "size": 14710
     },
     {
       "path": "native_host.ps1",
@@ -302,8 +302,8 @@
     },
     {
       "path": "watchdog.py",
-      "sha256": "837b76e90c4f74eb1cfa1195a10610a8c34a9785e9d9275c0281e452531cd007",
-      "size": 16593
+      "sha256": "c1f3baccc2c96d9d153a416bedfc7666790efd67fac0eb1ad714b26a0845e167",
+      "size": 16858
     },
     {
       "path": "启动银狐监视器.vbs",
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "· 弹窗交互更顺滑：打开/关闭都有淡入淡出和轻微回弹，背景带柔和模糊；按 Esc 或点空白处可关闭。\n· 「更新完成 / 更新公告」的说明改成清晰的分条列表，重点一眼能看清。\n· 按钮和开关补齐按压回弹与键盘焦点描边，标签页切换更自然。\n· 受保护系统进程（Secure System / VBS）显示真实名称，读不到镜像路径时显示「系统受保护进程 · 无镜像路径」。",
-  "published_at": "2026-12-19T05:16:47Z",
+  "notes": "· 设置 → 运行方式新增「进程守护」开关：关闭后不再后台常驻看门狗 / Defender 守护 / 计划任务自愈，异常退出不会自动拉起；重新打开立即恢复守护。\n· 「后台常驻（关窗后驻留托盘）」和「开机自启」与进程守护拆开，三项可分别控制后台驻留、托盘和开机启动。\n· 轻量查看只管托盘 / 通知 / 历史，不再让人误以为把守护也关了。",
+  "published_at": "2026-12-19T05:44:27Z",
   "schema": 1,
-  "sig_v2": "X6RK/cqunHdoW99QWn3g5R8e1Bk979MbXRIPIFZu/RXC16Vfd6DB7Hg/gg6aWX+RPydMkyBw1DP1A54SVwTlAg==",
-  "tag": "v2026.12.19.25",
-  "version": "2026.12.19.25"
+  "sig_v2": "oIl47Mc15JDgp/ItJKWVcMQtQeSlVPvUKm/OEKd+rYJTTIu88VfW1/QQM3EaPuOLuitlbQIlUnXfjE4lSUcfAA==",
+  "tag": "v2026.12.19.26",
+  "version": "2026.12.19.26"
 }
