@@ -217,7 +217,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "a13e2583635b53a23ef6219db8652fb16622caeb92d3cd82609a9d79361e430d",
+      "sha256": "be8311f9b6d4f90e6074facf2273c00007aae8a1736b3aaaa2aa936351ffe761",
       "size": 2416
     },
     {
@@ -227,8 +227,8 @@
     },
     {
       "path": "app/web/app.js",
-      "sha256": "86a629775db90c5dd4315cfa4b44f91f4eb709973440f13df51124e3b9c9ce06",
-      "size": 137435
+      "sha256": "b7b39fa2644f7c3cc3a799578efdca82a21cc355dca5f6e7cf84219be00ab6ec",
+      "size": 137615
     },
     {
       "path": "app/web/apple-ui.css",
@@ -262,8 +262,8 @@
     },
     {
       "path": "app/web/features.js",
-      "sha256": "f4eee3a7da2f74563ab379a45d24a37e0011b10d391437840b09b0f8adc005fa",
-      "size": 80223
+      "sha256": "9bd7c12b627b851ee5cfaff831a02fc83be6e90b6eceda0154916c88bc523796",
+      "size": 80217
     },
     {
       "path": "app/web/index.html",
@@ -277,8 +277,8 @@
     },
     {
       "path": "app/web/theme.css",
-      "sha256": "feb356d609e2e9ae8b333bc58e70d7f2781650d917bcc68330a0fc3d9627d353",
-      "size": 66337
+      "sha256": "c41b87b13243c6bebdebea9fab3c7a26fd62829206e844faac678e6029ebbdae",
+      "size": 69485
     },
     {
       "path": "app/whitelist.py",
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "· 新增「更新完成」提示：更新后第一次打开界面，会把本次更新说明直接显示出来；设置 → 更新 里也能随时回看。\n· 受保护系统进程（Secure System / VBS）显示真实名称，读不到镜像路径时显示「系统受保护进程 · 无镜像路径」。\n· 以后每次更新都会同时附上说明：GitHub Release 和程序内保持一致。",
-  "published_at": "2026-12-19T04:59:12Z",
+  "notes": "· 弹窗交互更顺滑：打开/关闭都有淡入淡出和轻微回弹，背景带柔和模糊；按 Esc 或点空白处可关闭。\n· 「更新完成 / 更新公告」的说明改成清晰的分条列表，重点一眼能看清。\n· 按钮和开关补齐按压回弹与键盘焦点描边，标签页切换更自然。\n· 受保护系统进程（Secure System / VBS）显示真实名称，读不到镜像路径时显示「系统受保护进程 · 无镜像路径」。",
+  "published_at": "2026-12-19T05:16:47Z",
   "schema": 1,
-  "sig_v2": "+cpqvG5lyzhsN7kR548FjQQQkQf1uzKtyk36ZKvTLDh9iDmvoz8qIbGDwj3ZbXYCunXhAmR4/l3TB+FVCLLaDw==",
-  "tag": "v2026.12.19.24",
-  "version": "2026.12.19.24"
+  "sig_v2": "X6RK/cqunHdoW99QWn3g5R8e1Bk979MbXRIPIFZu/RXC16Vfd6DB7Hg/gg6aWX+RPydMkyBw1DP1A54SVwTlAg==",
+  "tag": "v2026.12.19.25",
+  "version": "2026.12.19.25"
 }

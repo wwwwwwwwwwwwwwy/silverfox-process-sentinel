@@ -1190,3 +1190,69 @@ html[data-theme="dark"] .toast.warn{ border-left-color: var(--high) !important; 
   .ransom-drop .btn{ width: 100%; justify-content: center; }
   .ransom-cat-acts, .ransom-tool-acts{ width: 100%; }
 }
+/* ============================================================
+   12. 交互顺滑：弹窗 / 设置面板 / 面板切换（v2026.12.19.25）
+   ============================================================ */
+.modal-mask{
+  display:flex !important;
+  opacity:0; visibility:hidden; pointer-events:none;
+  background:rgba(0,0,0,.34) !important;
+  -webkit-backdrop-filter:blur(10px) saturate(115%) !important;
+  backdrop-filter:blur(10px) saturate(115%) !important;
+  transition:opacity .2s ease, visibility 0s linear .2s;
+}
+.modal-mask.show{
+  opacity:1; visibility:visible; pointer-events:auto;
+  transition:opacity .2s ease, visibility 0s linear 0s;
+}
+.modal{
+  transform:translateY(14px) scale(.96); opacity:0;
+  transition:transform .36s cubic-bezier(.22,1,.36,1), opacity .24s ease !important;
+  animation:none !important;
+  will-change:transform,opacity;
+}
+.modal-mask.show .modal{ transform:translateY(0) scale(1); opacity:1; }
+.set-mask{
+  display:grid !important;
+  opacity:0; visibility:hidden; pointer-events:none;
+  background:rgba(0,0,0,.34) !important;
+  -webkit-backdrop-filter:blur(10px) saturate(115%) !important;
+  backdrop-filter:blur(10px) saturate(115%) !important;
+  transition:opacity .2s ease, visibility 0s linear .2s;
+}
+.set-mask.show{ opacity:1; visibility:visible; pointer-events:auto; transition:opacity .2s ease, visibility 0s linear 0s; }
+.set-sheet{
+  opacity:0; transform:translateY(14px) scale(.965);
+  transition:transform .36s cubic-bezier(.22,1,.36,1), opacity .22s ease !important;
+  will-change:transform,opacity;
+}
+.set-mask.show .set-sheet{ opacity:1; transform:none; }
+.panel.tabpane.active{ animation:paneIn .26s cubic-bezier(.22,1,.36,1) !important; }
+@keyframes paneIn{ from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;} }
+.btn,.iconbtn,.tab,.seg button,.pill{ will-change:transform; }
+.btn:focus-visible,.iconbtn:focus-visible,.tab:focus-visible,.seg button:focus-visible,
+input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{
+  outline:2px solid var(--ui-accent) !important; outline-offset:2px;
+}
+.modal-foot .btn{ min-width:86px; height:34px; padding:0 16px; border-radius:9px !important; font-weight:600 !important; }
+.upd-label{
+  margin:12px 0 6px !important; font-size:11.5px !important; font-weight:600 !important;
+  letter-spacing:.02em; color:var(--ui-dim) !important;
+}
+.upd-notes{
+  display:flex; flex-direction:column; gap:9px;
+  padding:12px 13px; border-radius:12px;
+  background:var(--ui-sub); border:1px solid var(--ui-line-soft);
+  max-height:260px; overflow:auto;
+  font-size:12.5px; line-height:1.65; color:var(--ui-text-2);
+}
+.upd-li{ display:flex; gap:9px; align-items:flex-start; }
+.upd-dot{
+  width:6px; height:6px; border-radius:50%; flex:none; margin-top:7px;
+  background:var(--ui-accent); box-shadow:0 0 0 3px var(--ui-accent-soft);
+}
+.upd-li span:last-child{ min-width:0; word-break:break-word; }
+.modal-mask .modal p:last-of-type{ margin-bottom:0; }
+@media (prefers-reduced-motion:reduce){
+  .modal-mask,.modal,.set-mask,.set-sheet,.panel.tabpane.active{ transition:none !important; animation:none !important; }
+}

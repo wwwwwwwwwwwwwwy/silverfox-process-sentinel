@@ -269,6 +269,14 @@
   function updateData() {
     return (typeof STATE !== 'undefined' && STATE && STATE.update) ? STATE.update : null;
   }
+  function formatUpdateNotes(text) {
+    const lines = String(text || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    if (!lines.length) return '';
+    return lines.map((ln) => {
+      const s = ln.replace(/^[·•\-*]\s*/, '').trim();
+      return `<div class="upd-li"><span class="upd-dot"></span><span>${esc(s)}</span></div>`;
+    }).join('');
+  }
   function syncUpdate() {
     const U = updateData();
     const desc = q('#updateDesc'), note = q('#updateNote');
@@ -348,11 +356,9 @@
     try { localStorage.setItem(seenKey, '1'); } catch (e) {}
     const body = `
       <p>已更新到 <b>v${esc(ver)}</b>，服务已自动重启，现在运行的就是新版本。</p>
-      <p style="margin-bottom:5px"><b>本次更新说明</b></p>
-      <div style="white-space:pre-wrap;line-height:1.7;font-size:12.5px;padding:9px 11px;
-                  border:1px solid var(--border);border-radius:8px;background:var(--panel);
-                  max-height:260px;overflow:auto">${esc(notes)}</div>
-      <p style="margin-top:9px">更新包已通过内置公钥验签，文件完整性已重建；这次更新由你确认后才会安装。</p>`;
+      <div class="upd-label">本次更新说明</div>
+      <div class="upd-notes">${formatUpdateNotes(notes) || esc(notes)}</div>
+      <p style="margin-top:12px">更新包已通过内置公钥验签，文件完整性已重建；这次更新由你确认后才会安装。</p>`;
     try {
       await confirmBox({ title: '更新完成 · v' + ver, body, okText: '知道了', hideCancel: true, danger: false });
     } finally {
@@ -379,11 +385,9 @@
     }
     const body = `
       <p>当前版本 <b>v${esc(cur)}</b> → 新版本 <b>v${esc(ver)}</b>${pub ? '<br><span style="color:var(--dim)">发布时间：' + esc(pub) + '</span>' : ''}</p>
-      <p style="margin-bottom:5px"><b>更新公告</b></p>
-      <div style="white-space:pre-wrap;line-height:1.7;font-size:12.5px;padding:9px 11px;
-                  border:1px solid var(--border);border-radius:8px;background:var(--panel);
-                  max-height:220px;overflow:auto">${esc(notes)}</div>
-      <p style="margin-top:9px">${esc(files)}${files ? ' · ' : ''}${esc(kind)}。更新包会先用内置公钥验证签名，再逐个核对文件；安装完成后服务自动重启，界面自动刷新。</p>
+      <div class="upd-label">更新公告</div>
+      <div class="upd-notes">${formatUpdateNotes(notes) || esc(notes)}</div>
+      <p style="margin-top:10px">${esc(files)}${files ? ' · ' : ''}${esc(kind)}。更新包会先用内置公钥验证签名，再逐个核对文件；安装完成后服务自动重启，界面自动刷新。</p>
       <p style="color:var(--dim)">更新由你决定：点「立即更新」才会下载安装；点「暂不更新」会继续使用当前版本。</p>`;
     try {
       const ok = await confirmBox({

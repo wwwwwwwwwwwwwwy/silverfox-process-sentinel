@@ -2048,6 +2048,8 @@ function confirmBox({ title, body, okText = '确认', cancelText = '取消', dan
   $('#mCancel').textContent = cancelText;
   $('#mCancel').style.display = hideCancel ? 'none' : '';
   $('#modalMask').classList.add('show');
+  $('#modalMask').setAttribute('aria-hidden', 'false');
+  setTimeout(() => { try { $('#mOk').focus(); } catch (e) {} }, 30);
   return new Promise((res) => { modalResolve = res; });
 }
 // 与 confirmBox 同款弹窗，但带一个文本输入框（用于让用户写备注）。
@@ -2075,6 +2077,7 @@ function promptBox({ title, body, okText = '确定', defaultValue = '', placehol
 
 function closeModal(v) {
   $('#modalMask').classList.remove('show');
+  $('#modalMask').setAttribute('aria-hidden', 'true');
   if (modalResolve) { modalResolve(v); modalResolve = null; }
 }
 

@@ -15,6 +15,14 @@
 
 ---
 
+## v2026.12.19.25（2026-12-19）
+
+### 交互顺滑升级（对齐 OpenCode 式轻量动效）
+- 弹窗/设置面板：遮罩改为 opacity + visibility 过渡（背景柔和 blur 10px），关闭不再瞬间消失；弹窗改为 translateY(14px) scale(.96) → 原位，使用 `cubic-bezier(.22,1,.36,1)` 0.36s 回弹曲线；设置面板同款过渡。
+- 更新说明排版：「更新完成 / 更新公告」的说明从纯文本 pre-wrap 框改为分条列表（`.upd-notes` / `.upd-li` / 圆点带柔光），可滚动、行距更舒服；`formatUpdateNotes()` 兼容 `·`、`-`、`*` 前缀与无前缀行。
+- 细节：按钮/焦点描边 `:focus-visible`、`confirmBox` 打开后自动聚焦「知道了/确认」按钮并维护 `aria-hidden`，保留 Esc / 点遮罩关闭；标签页切换增加轻微淡入上移 `paneIn`；`prefers-reduced-motion` 下关闭所有新动画。
+- 版本 v2026.12.19.25；更新清单 62 个文件。
+
 ## v2026.12.19.24（2026-12-19）
 
 ### 更新完成说明：程序内弹窗 + GitHub Release 同步
