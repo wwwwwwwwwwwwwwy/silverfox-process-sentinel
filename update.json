@@ -217,7 +217,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "e2f7b8ba5f021046c4ade34bc43b846b7b0831d9b6a01e2b154ebaab219db9cd",
+      "sha256": "a13e2583635b53a23ef6219db8652fb16622caeb92d3cd82609a9d79361e430d",
       "size": 2416
     },
     {
@@ -227,8 +227,8 @@
     },
     {
       "path": "app/web/app.js",
-      "sha256": "d4ab78c31aa40e7e715ff56f81c2f7214fc18f54357caed1f235ae36f1743663",
-      "size": 137357
+      "sha256": "86a629775db90c5dd4315cfa4b44f91f4eb709973440f13df51124e3b9c9ce06",
+      "size": 137435
     },
     {
       "path": "app/web/apple-ui.css",
@@ -262,8 +262,8 @@
     },
     {
       "path": "app/web/features.js",
-      "sha256": "365c86e6b1dda70572d74f92e94892adcbb9ef43639a097a8f478cfa730678f5",
-      "size": 78586
+      "sha256": "f4eee3a7da2f74563ab379a45d24a37e0011b10d391437840b09b0f8adc005fa",
+      "size": 80223
     },
     {
       "path": "app/web/index.html",
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "受保护系统进程显示名：Secure System/VBS 通过 tasklist 解析真实名称，文案改为系统受保护进程（不再显示进程名不可读）",
-  "published_at": "2026-12-19T04:35:15Z",
+  "notes": "· 新增「更新完成」提示：更新后第一次打开界面，会把本次更新说明直接显示出来；设置 → 更新 里也能随时回看。\n· 受保护系统进程（Secure System / VBS）显示真实名称，读不到镜像路径时显示「系统受保护进程 · 无镜像路径」。\n· 以后每次更新都会同时附上说明：GitHub Release 和程序内保持一致。",
+  "published_at": "2026-12-19T04:59:12Z",
   "schema": 1,
-  "sig_v2": "w67Zrxy0znvbIxlIdAtTGI3nVLXczx2OEUeWBtbrvLoLYMrZdzCFtYaHpP23ARvKW4Z+K+M5kEe5ypMLASX6Cw==",
-  "tag": "v2026.12.19.23",
-  "version": "2026.12.19.23"
+  "sig_v2": "+cpqvG5lyzhsN7kR548FjQQQkQf1uzKtyk36ZKvTLDh9iDmvoz8qIbGDwj3ZbXYCunXhAmR4/l3TB+FVCLLaDw==",
+  "tag": "v2026.12.19.24",
+  "version": "2026.12.19.24"
 }

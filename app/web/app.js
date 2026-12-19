@@ -2040,12 +2040,13 @@ function closeDetail() {
 
 /* ---------------------------- 弹窗 */
 let modalResolve = null;
-function confirmBox({ title, body, okText = '确认', cancelText = '取消', danger = true }) {
+function confirmBox({ title, body, okText = '确认', cancelText = '取消', danger = true, hideCancel = false }) {
   $('#mTitle').textContent = title;
   $('#mBody').innerHTML = body;
   $('#mOk').textContent = okText;
   $('#mOk').className = 'btn ' + (danger ? 'danger' : 'primary');
   $('#mCancel').textContent = cancelText;
+  $('#mCancel').style.display = hideCancel ? 'none' : '';
   $('#modalMask').classList.add('show');
   return new Promise((res) => { modalResolve = res; });
 }

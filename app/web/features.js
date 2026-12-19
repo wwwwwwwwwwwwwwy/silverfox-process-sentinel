@@ -15,6 +15,7 @@
   let restoringNet = false;
   let updating = false;
   let announcedUpdateVersion = '';
+  let updateDoneShowing = false;
   let announcementOpening = false;
 
   /* ---------------------------------------------------- 主题 */
@@ -311,12 +312,14 @@
         }
       } else if (st === 'error' && U.message) {
         bits.push(U.message);
-      } else if (st === 'updated' && U.message) {
-        bits.push(U.message);
+      } else if (st === 'updated') {
+        if (U.message) bits.push(U.message);
+        if (U.notes) bits.push(U.notes);
       }
       note.style.display = bits.length ? '' : 'none';
       note.textContent = bits.join(' · ');
     }
+    maybeShowUpdateDone(U);
     if (st === 'available' && U.available_version && !updating && !announcementOpening
         && announcedUpdateVersion !== U.available_version) {
       const mask = q('#modalMask');
@@ -327,6 +330,36 @@
       }
     }
   }
+  async function maybeShowUpdateDone(U) {
+    if (!U || U.status !== 'updated') return;
+    const ver = String(U.last_applied_version || '');
+    const notes = String(U.notes || '').trim();
+    if (!ver || !notes || updating) return;
+    if (ver !== String(U.current_version || '')) return;
+    const seenKey = 'sf_update_done_' + ver;
+    try { if (localStorage.getItem(seenKey)) return; } catch (e) {}
+    if (updateDoneShowing) return;
+    if (typeof confirmBox !== 'function') return;
+    const mask = q('#modalMask');
+    const sm = q('#setMask');
+    if ((mask && mask.classList.contains('show'))
+        || (sm && sm.classList.contains('show'))) return;
+    updateDoneShowing = true;
+    try { localStorage.setItem(seenKey, '1'); } catch (e) {}
+    const body = `
+      <p>已更新到 <b>v${esc(ver)}</b>，服务已自动重启，现在运行的就是新版本。</p>
+      <p style="margin-bottom:5px"><b>本次更新说明</b></p>
+      <div style="white-space:pre-wrap;line-height:1.7;font-size:12.5px;padding:9px 11px;
+                  border:1px solid var(--border);border-radius:8px;background:var(--panel);
+                  max-height:260px;overflow:auto">${esc(notes)}</div>
+      <p style="margin-top:9px">更新包已通过内置公钥验签，文件完整性已重建；这次更新由你确认后才会安装。</p>`;
+    try {
+      await confirmBox({ title: '更新完成 · v' + ver, body, okText: '知道了', hideCancel: true, danger: false });
+    } finally {
+      updateDoneShowing = false;
+    }
+  }
+
   async function showUpdateAnnouncement(U) {
     if (!U || !U.available_version) return;
     if (announcedUpdateVersion === U.available_version) return;
