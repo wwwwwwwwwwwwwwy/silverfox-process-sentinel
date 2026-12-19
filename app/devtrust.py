@@ -37,8 +37,9 @@ def _norm_val(v: str) -> str:
 
 
 def _filter_valid(entries) -> list:
-    """R18：直接写文件也要过与 API 相同的校验；不合格条目绝不生效。"""
+    """R18/R101：直接写文件也要过与 API 相同的校验；不合格/过期条目绝不生效。"""
     out = []
+    now = time.time()
     for e in entries or []:
         if not isinstance(e, dict):
             continue
@@ -46,8 +47,14 @@ def _filter_valid(entries) -> list:
         if not isinstance(m, dict):
             continue
         ok, _ = validate(str(m.get("type") or ""), str(m.get("value") or ""))
-        if ok:
-            out.append(e)
+        if not ok:
+            continue
+        try:
+            if float(e.get("expires_at") or 0) <= now:
+                continue
+        except Exception:
+            continue
+        out.append(e)
     return out[:500]
 
 
@@ -81,8 +88,10 @@ def listing() -> dict:
         "match_types": [{"type": k, "label": v} for k, v in MATCH_TYPES.items()],
         "entries": [
             {"id": e.get("id"), "match": e.get("match") or {},
-             "note": e.get("note") or "", "created": e.get("created") or ""}
-            for e in d.get("entries", [])
+             "note": e.get("note") or "", "created": e.get("created") or "",
+             "expires": e.get("expires") or "",
+             "expires_at": e.get("expires_at") or 0}
+            for e in load().get("entries", [])
         ],
     }
 
@@ -110,11 +119,15 @@ def validate(match_type: str, value: str) -> tuple[bool, str]:
     return True, ""
 
 
-def add(match_type: str, value: str, note: str = "") -> dict:
+def add(match_type: str, value: str, note: str = "", ttl_hours: float = 24.0) -> dict:
     ok, msg = validate(str(match_type or ""), str(value or ""))
     if not ok:
         raise ValueError(msg)
     v = _norm_val(value)
+    try:
+        ttl = max(0.1, min(72.0, float(ttl_hours or 24.0)))
+    except Exception:
+        ttl = 24.0
     note = (note or "").strip()[:120]
     with _lock:
         # 文件存在但内容损坏时拒绝写入，避免把空表覆盖上去
@@ -135,6 +148,8 @@ def add(match_type: str, value: str, note: str = "") -> dict:
             "match": {"type": match_type, "value": v},
             "note": note,
             "created": time.strftime("%Y-%m-%d %H:%M"),
+            "expires_at": time.time() + ttl * 3600.0,
+            "expires": time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() + ttl * 3600.0)),
         }
         d.setdefault("entries", []).append(entry)
         d["entries"] = d["entries"][-500:]

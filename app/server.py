@@ -131,6 +131,54 @@ def _heavy_gate(name: str, cooldown: float) -> tuple[bool, float]:
         return True, 0.0
 
 
+def _disclosure_info() -> dict:
+    """给用户的透明披露：保护边界/当前风险提示（用户有权知道哪些能防、哪些防不住）。"""
+    try:
+        cfg = settings.get()
+    except Exception:
+        cfg = {}
+    dev = bool(cfg.get("dev_mode"))
+    entries = []
+    try:
+        entries = devtrust.load().get("entries") or []
+    except Exception:
+        pass
+    is_admin = bool(winapi.is_admin())
+    warnings = []
+    if dev:
+        warnings.append("开发者模式已开启：本地同用户令牌可调用 /api/dev/trust/add 添加整程序信任（告警清零），仅建议调试时临时开启。")
+    if entries:
+        warnings.append(f"当前有 {len(entries)} 条开发者白名单生效（每条最长 24 小时）；命中程序的全部告警会被清零。")
+    if not is_admin:
+        warnings.append("当前非管理员运行：ETW/ASR 强制/Sysmon 安装/自愈任务等增强能力不可用或受限。")
+    return {
+        "title": "保护边界与透明披露",
+        "model": "纯用户态工具（无内核驱动、无 PPL）；管理员服务 + 计划任务自愈",
+        "boundaries": [
+            {"id": "B1", "title": "同权管理员可结束/修改",
+             "detail": "管理员/SYSTEM 与工具同权，可强杀进程、删除任务、修改安装目录；自愈只能恢复未被破坏的部分，无法防御同权管理员。"},
+            {"id": "B2", "title": "同用户本地令牌可读",
+             "detail": "runtime_token.txt 对同用户进程可读，可调用控制类 API（开关受控文件夹访问、卸载/重装 Sysmon 等）；但无法借此获得管理员任意文件读写/杀进程能力。"},
+            {"id": "B3", "title": "开发者模式会放宽检测",
+             "detail": "dev_mode 开启时可用令牌把程序加入整程序信任（告警清零）；每条最长 24 小时、需显式确认，仅用于临时调试。"},
+            {"id": "B4", "title": "无内核驱动/PPL",
+             "detail": "无法像 Defender/卡巴斯基/360 在内核层拒绝管理员打开/注入；检测依赖轮询 + ETW + Sysmon + 静态规则预检，可能被新的免杀手法绕过。"},
+            {"id": "B5", "title": "本地同用户可读程序状态",
+             "detail": "GET /api/state 等只读接口依赖 Host/Origin 校验防浏览器跨源，但本机同用户进程可直接读取进程清单/命令行（同用户边界）。"},
+        ],
+        "current": {
+            "admin": is_admin,
+            "dev_mode": dev,
+            "dev_trust_entries": len(entries),
+            "token_readable": True,
+            "kernel_driver": False,
+            "protected_process": False,
+            "dacl_hardening": "enabled（D:P(A;;GA;;;SY)(A;;GA;;;BA)）",
+        },
+        "warnings": warnings,
+    }
+
+
 def _load_instance_secret(workspace: str) -> str:
     """实例密钥：首次运行时生成并落盘，用于 /api/ping 的实例身份验证。"""
     p = os.path.join(workspace, "instance.secret")
@@ -2861,6 +2909,7 @@ class Monitor:
                 },
                                 # 已知项随 state 一起下发：前端 poll() 会整体替换 STATE，
                 # 单独 fetch 挂在 STATE 上的字段会被下一轮冲掉（实测踩过）。
+                "disclosure": _disclosure_info(),
                 "whitelist": whitelist.listing(),
                 "dev_trust": devtrust.listing(),
                 # ⚠️ 必须随 state 一起下发：前端 poll() 是整体替换 STATE，
@@ -3189,6 +3238,8 @@ class Handler(BaseHTTPRequestHandler):
             rel = p[len("/static/"):]
             # 穿越校验在 _file 内完成（realpath 前缀锚定），这里只做拼接
             self._file(os.path.normpath(os.path.join(WEB_DIR, rel)))
+        elif p == "/api/boundaries":
+            self._json(_disclosure_info())
         elif p == "/api/state":
             slim = q.get("slim", ["0"])[0] in ("1", "true")
             self._json(m.state(slim=slim))
@@ -3727,6 +3778,9 @@ class Handler(BaseHTTPRequestHandler):
         elif p == "/api/dev/trust/add":
             if not settings.load().get("dev_mode"):
                 self._json({"ok": False, "msg": "开发者模式未开启：请先在设置（齿轮）里打开「开发者模式」"}, 403)
+                return
+            if str(body.get("confirm") or "") != "TRUST-DEV-PROGRAM":
+                self._json({"ok": False, "msg": "开发者白名单仅用于临时调试：需显式确认 confirm=TRUST-DEV-PROGRAM，条目 24 小时有效"}, 400)
                 return
             try:
                 e = devtrust.add(str(body.get("match_type") or ""),

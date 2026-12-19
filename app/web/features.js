@@ -1556,6 +1556,19 @@
       h += `<div class="wcard"><div class="wsub"><b>SYSTEM 兜底自愈任务</b>：${sg.installed ? '已安装（开机 + 每分钟）' : '未安装'}${sg.config_ok ? '' : ' · 配置缺失'}${sg.last_log ? ' · 最近：' + _fgEsc(sg.last_log) : ''}</div><div class="wnote">用户级自愈任务被禁用/删除时，SYSTEM 任务会用备份 XML 重建并触发它；普通权限无法结束 SYSTEM 进程。</div></div>`;
       saBox.innerHTML = h;
     }
+    const bBox = q('#boundaryBox'), bCnt = q('#boundaryCount');
+    const disc = STATE.disclosure || {};
+    if (bCnt) bCnt.textContent = disc.model ? '用户态工具 · 无内核驱动/PPL' : '';
+    if (bBox) {
+      const bd = disc.boundaries || [], cur = disc.current || {}, warns = disc.warnings || [];
+      let h = `<div class="wcard"><div class="wsub"><b>当前模式：</b>${_fgEsc(disc.model || '')}</div>`;
+      h += `<div class="wsub">管理员：${cur.admin ? '是' : '否'} · 开发者模式：${cur.dev_mode ? '已开启（会放宽检测，仅调试用）' : '关闭'} · 开发者白名单条目：${Number(cur.dev_trust_entries || 0)} · 同用户令牌可读：${cur.token_readable ? '是（边界）' : '否'} · 进程 DACL 加固：${_fgEsc(cur.dacl_hardening || '')}</div>`;
+      if (warns.length) h += `<div class="wnote" style="color:#ffd666">当前提醒：${warns.map(_fgEsc).join('；')}</div>`;
+      h += `<table class="wtable"><thead><tr><th>边界</th><th>说明（用户有权知道）</th></tr></thead><tbody>` +
+        bd.map((b) => `<tr><td><div class="wlabel">${_fgEsc(b.title || '')}</div></td><td><div class="wsub">${_fgEsc(b.detail || '')}</div></td></tr>`).join('') +
+        `</tbody></table></div>`;
+      bBox.innerHTML = h;
+    }
   }
 
   function boot() {

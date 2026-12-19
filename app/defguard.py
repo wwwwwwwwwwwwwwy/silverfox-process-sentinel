@@ -48,7 +48,7 @@ SCAN_INTERVAL = 12 * 3600.0
 SCAN_FIRST_DELAY = 45.0
 SCAN_RETRY_MAX = 3
 CREATE_NO_WINDOW = 0x08000000
-AGENT_MUTEX = "Local\\SilverFoxSentinelDefGuard"
+AGENT_MUTEX = "Global\\SilverFoxSentinelDefGuard"
 AGENT_INTERVAL = 1.2
 
 # Microsoft Defender ASR（Attack Surface Reduction）规则 —— 由 Windows 内核 WdFilter 执行。
@@ -697,8 +697,12 @@ def agent_main() -> int:
         pass
     kernel32 = ctypes.windll.kernel32
     kernel32.CreateMutexW.restype = ctypes.c_void_p
+    ctypes.set_last_error(0)
     handle = kernel32.CreateMutexW(None, False, AGENT_MUTEX)
-    if not handle or kernel32.GetLastError() == 183:
+    if not handle:
+        ctypes.set_last_error(0)
+        handle = kernel32.CreateMutexW(None, False, "Local\\SilverFoxSentinelDefGuard")
+    if not handle or ctypes.get_last_error() == 183:
         return 0
     os.makedirs(DATA_DIR, exist_ok=True)
     try:

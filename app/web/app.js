@@ -2422,7 +2422,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const value = (inp ? inp.value : '').trim();
       const note = (($('#devNote') || {}).value || '').trim();
       if (!value) { toast('请填写匹配内容', 'err'); return; }
-      const r = await api('/api/dev/trust/add', { match_type, value, note });
+      const r = await api('/api/dev/trust/add', { match_type, value, note, confirm: 'TRUST-DEV-PROGRAM' });
       toast(r.msg || (r.ok ? '已加入开发者白名单' : '加入失败'), r.ok ? 'ok' : 'err');
       if (r.ok) poll();
     } else if (act === 'kill') {

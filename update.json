@@ -17,13 +17,13 @@
     },
     {
       "path": "app/defguard.py",
-      "sha256": "884c9a1d63becf539f207e4d8c33e9cf4b8f76dade8a9c60843cfc1e1026622d",
-      "size": 31686
+      "sha256": "ed790303a529f34d68b0867105618d8fc11a80b7169501f80412984828caa8b3",
+      "size": 31856
     },
     {
       "path": "app/devtrust.py",
-      "sha256": "56c4624e5c0ee66cfb9a5c12e1c9e70cb939d8b54762e233ce61477a36b90857",
-      "size": 6627
+      "sha256": "3e10ea583761b8f0cbbe010204a959bea56bd33229956e6fa6432272a1962fe2",
+      "size": 7217
     },
     {
       "path": "app/dnsmon.py",
@@ -92,8 +92,8 @@
     },
     {
       "path": "app/main.py",
-      "sha256": "47d6691be68132bc2b102a319cd8c13cebfd0305acd45e97b47d2d43d72b6dbc",
-      "size": 19860
+      "sha256": "bee2a387fb44c12a9f4beb8f9ed07eeb01e07c4a0e5779e21df4192354748817",
+      "size": 20475
     },
     {
       "path": "app/memscan.py",
@@ -117,8 +117,8 @@
     },
     {
       "path": "app/persist.py",
-      "sha256": "d3df309955d9de5437a7692e728d1ee4640a217206a3b61243e623688268b9bd",
-      "size": 25760
+      "sha256": "4e3c4d70b70b7d439b971e3be3c06f072aafd2d6dcea99df49f5fd9df158f276",
+      "size": 29097
     },
     {
       "path": "app/quarantine.py",
@@ -177,8 +177,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "4eafee9350757e8120b02ca4d129161d00bf97961c5e2697f7f3989995df95af",
-      "size": 244251
+      "sha256": "bd065bda32e64b23aa8f53908907fb6d95b28c706b0e067928200fa0daf2bc06",
+      "size": 247476
     },
     {
       "path": "app/settings.py",
@@ -217,7 +217,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "55c3bb7a235467e0e05b497c9d8ca58b91472666dbf5f0102c8acb9a1434ebb1",
+      "sha256": "a095e15de21fb9fec2c898c5943ad7c4fd0e9174aa12c114c19062b53c5fe6d2",
       "size": 2416
     },
     {
@@ -227,8 +227,8 @@
     },
     {
       "path": "app/web/app.js",
-      "sha256": "4c308b810950791c241a1dd1da0fcca5c3f102aa9ccd8104c2d273b9dc8f89da",
-      "size": 137193
+      "sha256": "986b6d375152c123ba388296cae21a2629bf2bca6e508b325064484bbec6a0d7",
+      "size": 137223
     },
     {
       "path": "app/web/apple-ui.css",
@@ -262,13 +262,13 @@
     },
     {
       "path": "app/web/features.js",
-      "sha256": "dc1e000ffafaf312892a5167fb7cd39e2fcb2345619f13a2b514635e4bdb560a",
-      "size": 77306
+      "sha256": "365c86e6b1dda70572d74f92e94892adcbb9ef43639a097a8f478cfa730678f5",
+      "size": 78586
     },
     {
       "path": "app/web/index.html",
-      "sha256": "b0b7db4fbe97f1f8f03067511e2fa4a2e4ce1f27184117b948e1aed41149b275",
-      "size": 32892
+      "sha256": "6f2db1c444e77f688993baa6d9451bdd336924202fbac624e5e6d9efbf751e6c",
+      "size": 33173
     },
     {
       "path": "app/web/style.css",
@@ -302,8 +302,8 @@
     },
     {
       "path": "watchdog.py",
-      "sha256": "4883d404707cec455c097ea19894f4f6a34ad1d02f21f835114d4df98323c85a",
-      "size": 16332
+      "sha256": "645d9a1cf5b6941ca852c1f6741ba1dd55a76ddcba7c99eb955d79cc04efda8b",
+      "size": 16529
     },
     {
       "path": "启动银狐监视器.vbs",
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "红队100轮：R97 DACL加固最终补强（heal_task/selfdefense/server spawn 后 hardened 子进程），v19.20",
-  "published_at": "2026-12-18T20:49:10Z",
+  "notes": "红队后续加固：透明披露面板(保护边界/当前风险)、dev_mode白名单需确认且24h过期、Global单实例互斥防重复进程、服务/驱动新增修改与任务修改检测",
+  "published_at": "2026-12-19T04:12:07Z",
   "schema": 1,
-  "sig_v2": "TdEZFWbxdP6ANs+O/aw6BWzvbleg392N7fKc7gxV6sdUuG/6tsjhzlCWSmwQUHS9gfHV0fsO3HstQ82L5leWBg==",
-  "tag": "v2026.12.19.20",
-  "version": "2026.12.19.20"
+  "sig_v2": "Qb2Np6Kuf3Ac+lvLj2Z3Ucl5qze+a+vd8Mwjxlpbis4lmgmsptWGV7xuLKcvXermGJuz/iBkqTRfe3R0YE59DQ==",
+  "tag": "v2026.12.19.21",
+  "version": "2026.12.19.21"
 }

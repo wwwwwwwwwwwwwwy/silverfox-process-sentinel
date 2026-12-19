@@ -49,7 +49,8 @@ LAUNCHER = (os.environ.get("YINHU_WATCHDOG_LAUNCHER")
 # 命名互斥体：O_CREAT|O_EXCL 的 PID 文件锁有"创建后还没来得及写 PID"
 # 的窗口，两个看门狗可同时读到空文件并都认为自己拿到锁。内核互斥体
 # 没有这个窗口，是单实例的正确做法。
-_MUTEX_NAME = "Local\\SilverFoxSentinelWatchdog"
+_MUTEX_NAME = "Global\\SilverFoxSentinelWatchdog"
+_MUTEX_FALLBACK = "Local\\SilverFoxSentinelWatchdog"
 _mutex_handle = None
 
 
@@ -58,11 +59,14 @@ def acquire_single_instance() -> bool:
     try:
         k32 = ctypes.windll.kernel32
         k32.CreateMutexW.restype = ctypes.c_void_p
+        ctypes.set_last_error(0)
         _mutex_handle = k32.CreateMutexW(None, False, _MUTEX_NAME)
         if not _mutex_handle:
+            ctypes.set_last_error(0)
+            _mutex_handle = k32.CreateMutexW(None, False, _MUTEX_FALLBACK)
+        if not _mutex_handle:
             return False
-        # ERROR_ALREADY_EXISTS = 183
-        return k32.GetLastError() != 183
+        return ctypes.get_last_error() != 183
     except Exception:
         # 非 Windows / 极端环境：退回 PID 文件锁
         return True

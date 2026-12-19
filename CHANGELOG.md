@@ -15,6 +15,18 @@
 
 ---
 
+## v2026.12.19.21（2026-12-19）
+
+### 红队后续加固：透明披露 + 开发者白名单限时/确认 + 单实例互斥 + 服务/任务修改检测
+- **用户知情权（透明披露）**：
+  - 新增 `server._disclosure_info()`，随 `/api/state` 下发 `disclosure`，并新增只读接口 `GET /api/boundaries`；列出 5 条保护边界（同权管理员可杀/改、同用户令牌可读、开发者模式放宽检测、无内核驱动/PPL、本地同用户可读程序状态）、当前状态（admin/dev_mode/白名单条目/令牌可读/DACL 加固）与实时 warnings（如开发者模式开启提醒）。
+  - 前端「规则与 IOC」页新增「保护边界与透明披露（实话实说）」面板（index.html + features.js），每轮 poll 渲染当前模式、warnings 与边界表；用户可直接看到哪些能防、哪些防不住。
+- **开发者白名单收紧**：`devtrust.add()` 条目默认 24 小时过期（0.1~72h 上限），`load()/match_any()` 过滤过期条目；`/api/dev/trust/add` 必须携带 `confirm=TRUST-DEV-PROGRAM`，界面调用已同步；listing 显示过期时间。
+- **重复进程/自愈竞争修复**：watchdog/defguard 命名互斥体改为 `Global\...`（失败回退 Local），main.py 新增 `Global\SilverFoxSentinelMain` 单实例互斥体，避免计划任务自愈跨会话并发拉起多套 main/watchdog/defguard。
+- **持久化覆盖扩展**：`persist` 新增 PS011「计划任务被修改」（动作变更，高危动作 high 否则 medium）、`_collect_services()` 采集注册表服务/驱动并新增 PS012「服务/驱动注册新增」（驱动或可写/脚本路径 high，其余 medium）与 PS013「服务/驱动注册被修改」（ImagePath/Type 变化）；旧基线缺 `services` 键首轮静默迁移；status counts 增加 services。
+- 回归套件新增：disclosure 边界与真实字段；devtrust 过期过滤与 24h TTL；PS011/PS012/PS013/服务迁移断言。
+- 版本 v2026.12.19.21；更新清单 62 个文件。
+
 ## v2026.12.19.20（2026-12-19）
 
 ### 红队 100 轮 · R97 进程 DACL 加固最终补强

@@ -151,6 +151,21 @@ def main():
         _wa.start_self_harden()
     except Exception:
         pass
+    # 跨会话单实例互斥体（防 heal_task / heal_system / watchdog 并发拉起重复 main）
+    try:
+        import ctypes as _ct
+        _k32 = _ct.windll.kernel32
+        _k32.CreateMutexW.restype = _ct.c_void_p
+        _ct.set_last_error(0)
+        _mh = _k32.CreateMutexW(None, False, r"Global\SilverFoxSentinelMain")
+        if not _mh:
+            _ct.set_last_error(0)
+            _mh = _k32.CreateMutexW(None, False, r"Local\SilverFoxSentinelMain")
+        if _mh and _ct.get_last_error() == 183:
+            return
+        globals()["_MAIN_MUTEX_HANDLE"] = _mh
+    except Exception:
+        pass
     # 卡死诊断：每 15 秒把线程栈写进 service-stack.log（不依赖控制台）
     # ⚠️ 2026-12-15：原来只追加不封顶 —— 挂机 10 小时涨到 9.4MB（约 20MB/天），
     #    磁盘一直在被白白写入。现在文件超过 512KB 就 ftruncate(0)（O_APPEND 下从头写），

@@ -221,6 +221,41 @@ def _collect_tasks() -> dict:
     return out
 
 
+def _collect_services() -> dict:
+    """R102：从注册表采集服务/驱动注册（HKLM\\SYSTEM\\CurrentControlSet\\Services）用于新增/修改比对。"""
+    out = {}
+    base = r"SYSTEM\CurrentControlSet\Services"
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, base) as k:
+            i = 0
+            while i < 1600:
+                try:
+                    sub = winreg.EnumKey(k, i)
+                except OSError:
+                    break
+                i += 1
+                try:
+                    with winreg.OpenKey(k, sub) as sk:
+                        img = ""
+                        typ = 0
+                        try:
+                            img = str(winreg.QueryValueEx(sk, "ImagePath")[0] or "")
+                        except Exception:
+                            pass
+                        try:
+                            typ = int(winreg.QueryValueEx(sk, "Type")[0] or 0)
+                        except Exception:
+                            pass
+                        if not img:
+                            continue
+                        out[str(sub)[:160]] = {"image": img[:500], "type": typ}
+                except Exception:
+                    continue
+    except Exception:
+        pass
+    return out
+
+
 def _collect_bits() -> list[dict]:
     ps = r"try { $j=@(Get-BitsTransfer -AllUsers -ErrorAction Stop); ConvertTo-Json -InputObject @($j | ForEach-Object { [ordered]@{name=[string]$_.DisplayName; state=[string]$_.JobState; owner=[string]$_.OwnerAccount} }) -Compress } catch { '[]' }"
     raw = ""
@@ -246,7 +281,8 @@ def _collect_bits() -> list[dict]:
 
 
 def collect_snapshot(include_wmi: bool = True, include_bits: bool = True,
-                     include_browser: bool = True, include_tasks: bool = True) -> dict:
+                     include_browser: bool = True, include_tasks: bool = True,
+                     include_services: bool = True) -> dict:
     run = {}
     for sub, label, hive in RUN_SUBKEYS:
         for name, val in _reg_values(hive, sub).items():
@@ -316,6 +352,7 @@ def collect_snapshot(include_wmi: bool = True, include_bits: bool = True,
         "wmi": _collect_wmi() if include_wmi else {"filters": [], "cmdline": [], "script": [], "bindings": []},
         "bits": _collect_bits() if include_bits else [],
         "tasks": _collect_tasks() if include_tasks else {},
+        "services": _collect_services() if include_services else {},
     }
 
 
@@ -452,6 +489,35 @@ def diff_snapshots(prev: dict | None, cur: dict) -> list[dict]:
             lvl = "high" if _cmd_risky(act) else "medium"
             out.append(_f("PS010", lvl, "计划任务新增", f"{k} -> {act[:300]}",
                           "新增计划任务可能是软件安装或持久化；请核对任务动作与创建来源，未知任务请禁用并删除"))
+    if "tasks" in prev:
+        _pt2, _ct2 = prev.get("tasks") or {}, cur.get("tasks") or {}
+        for _k, _v in _ct2.items():
+            _ov = _pt2.get(_k)
+            if not isinstance(_ov, dict):
+                continue
+            _oa = str(_ov.get("action") or "")
+            _na = str((_v or {}).get("action") or "")
+            if _na and _oa != _na:
+                _lvl = "high" if (_cmd_risky(_na) or _cmd_risky(_oa)) else "medium"
+                out.append(_f("PS011", _lvl, "计划任务被修改", f"{_k} -> {_na[:300]}",
+                              "既有计划任务动作被修改可能是持久化或劫持；请核对任务动作与创建来源"))
+    if "services" in prev:
+        _psv, _csv = prev.get("services") or {}, cur.get("services") or {}
+        for _k, _v in _csv.items():
+            _v = _v or {}
+            _img = str(_v.get("image") or "")
+            _is_drv = bool(int(_v.get("type") or 0) & 3)
+            _risky = _cmd_risky(_img) or any(m in _img.lower() for m in WRITABLE_MARKERS)
+            _ov = _psv.get(_k)
+            if not isinstance(_ov, dict):
+                _lvl = "high" if (_is_drv or _risky) else "medium"
+                out.append(_f("PS012", _lvl, "系统服务/驱动注册新增", f"{_k} -> {_img[:300]}",
+                              "新增服务/驱动可能是软件安装或持久化；请核对 ImagePath 与数字签名来源"))
+            elif str(_ov.get("image") or "") != _img or int(_ov.get("type") or 0) != int(_v.get("type") or 0):
+                _lvl = "high" if (_is_drv or _risky) else "medium"
+                out.append(_f("PS013", _lvl, "系统服务/驱动注册被修改",
+                              f"{_k} -> {_img[:300]} (原 {str(_ov.get('image') or '')[:160]})",
+                              "服务/驱动注册表项被修改可能是持久化或劫持；请核对来源"))
     pbits, cbits = prev.get("bits") or [], cur.get("bits") or []
     seen_p = {(b.get("name"), b.get("owner")) for b in pbits if isinstance(b, dict)}
     for b in cbits:
@@ -552,6 +618,7 @@ class PersistScanner:
                 "wmi_consumers": len((cur.get("wmi") or {}).get("cmdline") or []) + len((cur.get("wmi") or {}).get("script") or []),
                 "bits": len(cur.get("bits") or []),
                 "tasks": len(cur.get("tasks") or {}),
+                "services": len(cur.get("services") or {}),
             },
             "total_findings": self.total,
             "findings": list(self.last_findings[:30]),

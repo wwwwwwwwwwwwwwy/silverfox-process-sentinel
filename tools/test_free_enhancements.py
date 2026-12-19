@@ -287,10 +287,14 @@ check("guard config in state dir", guard.CONFIG_FILE.lower().startswith(paths.SE
 # devtrust 直接写文件也要过滤不合格条目
 os.makedirs(os.path.dirname(devtrust.FILE), exist_ok=True)
 open(devtrust.FILE, "w", encoding="utf-8").write(json.dumps({"version": 1, "entries": [
-    {"id": "bad", "match": {"type": "exe_prefix", "value": "C:\\"}},
-    {"id": "bad2", "match": {"type": "proc_name", "value": "a"}},
-    {"id": "ok", "match": {"type": "exe_prefix", "value": "D:\\Tools\\App"}}]}))
-check("devtrust filters invalid entries on load", [e.get("id") for e in devtrust.load().get("entries", [])] == ["ok"])
+    {"id": "bad", "match": {"type": "exe_prefix", "value": "C:\\"}, "expires_at": time.time() + 3600},
+    {"id": "bad2", "match": {"type": "proc_name", "value": "a"}, "expires_at": time.time() + 3600},
+    {"id": "expired", "match": {"type": "exe_prefix", "value": "D:\\Tools\\Old"}, "expires_at": time.time() - 10},
+    {"id": "ok", "match": {"type": "exe_prefix", "value": "D:\\Tools\\App"}, "expires_at": time.time() + 3600}]}))
+check("devtrust filters invalid/expired entries on load", [e.get("id") for e in devtrust.load().get("entries", [])] == ["ok"])
+_de = devtrust.add("exe_prefix", r"D:\Tools\Dev", "unit")
+check("devtrust add sets 24h expiry", float(_de.get("expires_at") or 0) > time.time() + 3600)
+check("devtrust match works for added entry", bool(devtrust.match_any({"exe": r"D:\Tools\Dev\a.exe"})))
 try: os.remove(devtrust.FILE)
 except Exception: pass
 # guard 备份/恢复路径限制
@@ -416,6 +420,20 @@ for _i in range(60):
     os.utime(_rp, (time.time() - (60 - _i), time.time() - (60 - _i)))
 server._prune_reports(50)
 check("prune_reports keeps at most 50", len([x for x in os.listdir(server.REPORT_DIR) if x.startswith("r72-")]) <= 50)
+# R101-R102 透明披露 / 任务修改 / 服务驱动 diff
+_disc = server._disclosure_info()
+check("disclosure lists user-visible boundaries", isinstance(_disc.get("boundaries"), list) and len(_disc["boundaries"]) >= 4 and "warnings" in _disc)
+check("disclosure hides token truthfully", _disc.get("current", {}).get("kernel_driver") is False and _disc.get("current", {}).get("token_readable") is True)
+_tcur = {"tasks": {"\\T1": {"name": "T1", "action": "powershell.exe -enc AAA"}}, "services": {"SvcNew": {"image": r"C:\Windows\System32\svchost.exe", "type": 32}}}
+_tprev = {"tasks": {"\\T1": {"name": "T1", "action": "cmd.exe /c ok"}}, "services": {}}
+_fd = persist.diff_snapshots(_tprev, _tcur)
+check("modified task -> PS011 high", any(f["rule_id"] == "PS011" and f["level"] == "high" for f in _fd), [(f.get("rule_id"), f.get("level")) for f in _fd])
+check("new service -> PS012 medium", any(f["rule_id"] == "PS012" and f["level"] == "medium" for f in _fd), [(f.get("rule_id"), f.get("level")) for f in _fd])
+_drv = persist.diff_snapshots({"services": {}}, {"services": {"DrvX": {"image": r"C:\Temp\evil.sys", "type": 1}}})
+check("new kernel driver -> PS012 high", any(f["rule_id"] == "PS012" and f["level"] == "high" for f in _drv), [(f.get("rule_id"), f.get("level")) for f in _drv])
+_mods = persist.diff_snapshots({"services": {"SvcX": {"image": r"C:\a.exe", "type": 16}}}, {"services": {"SvcX": {"image": r"C:\Temp\b.exe", "type": 16}}})
+check("service image changed -> PS013 high", any(f["rule_id"] == "PS013" and f["level"] == "high" for f in _mods), [(f.get("rule_id"), f.get("level")) for f in _mods])
+check("legacy baseline without services key migrates silently", not any(f["rule_id"] in ("PS012", "PS013") for f in persist.diff_snapshots({"run": {}}, _tcur)))
 # R96 进程 DACL 加固：medium 无法结束加固后的进程
 import psutil as _ps
 _ch = _sp.Popen([os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "cmd.exe"), "/c", "ping -n 2 127.0.0.1 >nul"],
