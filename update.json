@@ -177,8 +177,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "40c124684c226627954c25774de9f4f818ceebba4daa9ca1b36c6a86cfe1cd60",
-      "size": 252503
+      "sha256": "5332f212acf6e054c810da2525e0a884e4cc17f98820ac85cddd9e1045ebd2f4",
+      "size": 252624
     },
     {
       "path": "app/settings.py",
@@ -217,7 +217,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "a25c1e2fe64c5ebf867e25129507e7de0b01b84528097d2ce0e73ba284a2048f",
+      "sha256": "df75ed41694d0fbebb55b875e89775ff1026dcca1f0162fd0920d08151cec3da",
       "size": 2416
     },
     {
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "· 点击「退出监视器」立即全部停止：先结束看门狗 / Defender 守护 / 弹窗助手，再强退主进程，不再被 ETW 清理卡住。\n· 退出前写入暂停标记，计划任务自愈不会把工具重新拉起；下次双击桌面快捷方式自动恢复。\n· 退出确认文案已同步说明会立即停止全部相关进程。",
-  "published_at": "2026-12-19T11:12:23Z",
+  "notes": "· 修复点击「退出监视器」仍会多等几秒的问题：不再在退出时读取受保护系统进程的命令行，只检查工具自己的 Python 进程。\n· 现在点击后立刻写入暂停标记、结束看门狗 / Defender 守护 / 弹窗助手并强退主进程；计划任务自愈不会复活，下次双击快捷方式恢复。",
+  "published_at": "2026-12-19T11:18:43Z",
   "schema": 1,
-  "sig_v2": "bMxiUocUap6tEit0p0mdiLqbajXu6OXyylRagE1x3SoE2SsZJBUde1wmQPzjz7tpEMnX/d/u8CAUx5bDxRzGDw==",
-  "tag": "v2026.12.19.28",
-  "version": "2026.12.19.28"
+  "sig_v2": "jMR6S06Qi4cB4m2aLuNicF1+3iVDBhrFl8KRJoU61Du+Rp2V3OG/4YxJLnQMqbZYmpE+SO3ilc9xmP6Zix8QDg==",
+  "tag": "v2026.12.19.29",
+  "version": "2026.12.19.29"
 }

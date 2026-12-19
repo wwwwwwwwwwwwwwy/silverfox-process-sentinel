@@ -138,14 +138,18 @@ def _kill_guard_helpers() -> list:
         me = os.getpid()
         base = os.path.normcase(os.path.abspath(paths.PROGRAM_DIR)).replace("/", "\\")
         rec = os.path.normcase(os.path.join(paths.DATA_DIR, "recovery")).replace("/", "\\")
-        for p in psutil.process_iter(["pid", "name", "cmdline"]):
+        for p in psutil.process_iter(["pid", "name"]):
             try:
                 if p.info["pid"] == me:
                     continue
                 nm = (p.info.get("name") or "").lower()
                 if not nm.startswith("python"):
                     continue
-                cl = (" ".join(p.info.get("cmdline") or [])).replace("/", "\\")
+                try:
+                    cmd = psutil.Process(p.info["pid"]).cmdline()
+                except Exception:
+                    continue
+                cl = (" ".join(cmd or [])).replace("/", "\\")
                 low = os.path.normcase(cl)
                 if (base in low or rec in low) and any(k in cl for k in ("watchdog.py", "defguard.py", "kill_prompt.py")):
                     psutil.Process(p.info["pid"]).kill()
