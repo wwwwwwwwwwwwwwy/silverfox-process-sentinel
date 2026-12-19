@@ -171,16 +171,6 @@ def _fast_stop(monitor=None) -> None:
     except Exception:
         pass
     try:
-        if monitor is not None:
-            monitor.shutdown_selfdefense()
-    except Exception:
-        pass
-    try:
-        if monitor is not None:
-            monitor._stop_etw()
-    except Exception:
-        pass
-    try:
         _kill_guard_helpers()
     except Exception:
         pass
@@ -189,9 +179,28 @@ def _fast_stop(monitor=None) -> None:
             os.remove(_fp)
         except Exception:
             pass
-    time.sleep(0.05)
+
+    def _bye():
+        time.sleep(0.05)
+        try:
+            os._exit(0)
+        except Exception:
+            pass
     try:
-        os._exit(0)
+        threading.Thread(target=_bye, daemon=True, name="fast-exit").start()
+    except Exception:
+        try:
+            os._exit(0)
+        except Exception:
+            pass
+    try:
+        if monitor is not None:
+            monitor.shutdown_selfdefense()
+    except Exception:
+        pass
+    try:
+        if monitor is not None:
+            monitor._stop_etw()
     except Exception:
         pass
 

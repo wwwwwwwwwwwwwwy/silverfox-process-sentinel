@@ -177,8 +177,8 @@
     },
     {
       "path": "app/server.py",
-      "sha256": "40e10dfe7a81643561f1dfaa149573c158eb5fb6a3b820bbc042d8bd061e5d7f",
-      "size": 252278
+      "sha256": "40c124684c226627954c25774de9f4f818ceebba4daa9ca1b36c6a86cfe1cd60",
+      "size": 252503
     },
     {
       "path": "app/settings.py",
@@ -217,7 +217,7 @@
     },
     {
       "path": "app/version.py",
-      "sha256": "fdce4f98119d31136d9625286c2ab4fbf1026f2eee988361d8c9a4b8273de234",
+      "sha256": "a25c1e2fe64c5ebf867e25129507e7de0b01b84528097d2ce0e73ba284a2048f",
       "size": 2416
     },
     {
@@ -313,10 +313,10 @@
   ],
   "ioc_version": "2026.10.04-r2",
   "min_version": "2026.12.16.5",
-  "notes": "· 点击「退出监视器」立即全部停止：监视器主进程、看门狗、Defender 守护与弹窗助手同时退出，不再等看门狗反应。\n· 退出时会先写入暂停标记，计划任务自愈不会再把程序拉起来；下次双击桌面快捷方式会自动恢复。\n· 设置里的退出确认文案已同步说明立即停止。",
-  "published_at": "2026-12-19T11:05:33Z",
+  "notes": "· 点击「退出监视器」立即全部停止：先结束看门狗 / Defender 守护 / 弹窗助手，再强退主进程，不再被 ETW 清理卡住。\n· 退出前写入暂停标记，计划任务自愈不会把工具重新拉起；下次双击桌面快捷方式自动恢复。\n· 退出确认文案已同步说明会立即停止全部相关进程。",
+  "published_at": "2026-12-19T11:12:23Z",
   "schema": 1,
-  "sig_v2": "xaisTeYkmncuU5sSJCCaDMAAHTYPGYljrcOgiVFXon9mNU65+r0uO7KFYDFIV3oCWxiVsUsr1xisM2iMGPXcCQ==",
-  "tag": "v2026.12.19.27",
-  "version": "2026.12.19.27"
+  "sig_v2": "bMxiUocUap6tEit0p0mdiLqbajXu6OXyylRagE1x3SoE2SsZJBUde1wmQPzjz7tpEMnX/d/u8CAUx5bDxRzGDw==",
+  "tag": "v2026.12.19.28",
+  "version": "2026.12.19.28"
 }
