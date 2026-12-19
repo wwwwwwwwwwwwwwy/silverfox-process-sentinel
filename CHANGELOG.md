@@ -15,6 +15,13 @@
 
 ---
 
+## v2026.12.19.22（2026-12-19）
+
+### 红队后续加固 · 单实例互斥修复 + 独占端口绑定
+- **v19.21 回归修复**：v19.21 的 Global 互斥体用 `ctypes.get_last_error()` 读取错误码（ctypes.windll 默认 `use_last_error=False` 恒为 0），导致 `ERROR_ALREADY_EXISTS(183)` 永远识别不到，实测仍出现 4×main/4×watchdog/4×defguard 重复实例。修复：main/watchdog/defguard 改为紧接 `CreateMutexW` 调用 `kernel32.GetLastError()`；双进程实测 p1 err=0、p2 err=183。
+- **独占端口**：`ThreadingHTTPServer` 子类化 `_ExclusiveHTTPServer`（`allow_reuse_address=False` + Windows `SO_EXCLUSIVEADDRUSE`），防止多个实例/本机其它进程通过 SO_REUSEADDR 同时绑定 127.0.0.1:8787 造成请求落到旧实例/假实例。
+- 版本 v2026.12.19.22；更新清单 62 个文件。
+
 ## v2026.12.19.21（2026-12-19）
 
 ### 红队后续加固：透明披露 + 开发者白名单限时/确认 + 单实例互斥 + 服务/任务修改检测

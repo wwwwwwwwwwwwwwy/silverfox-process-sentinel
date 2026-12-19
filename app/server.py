@@ -4663,7 +4663,18 @@ def serve(host: str = "127.0.0.1", port: int = 8787,
     m.bind_addr = f"{host}:{port}"
     m.start()
     Handler.monitor = m
-    srv = ThreadingHTTPServer((host, port), Handler)
+    class _ExclusiveHTTPServer(ThreadingHTTPServer):
+        allow_reuse_address = False
+
+        def server_bind(self):
+            try:
+                import socket as _sock
+                self.socket.setsockopt(_sock.SOL_SOCKET, getattr(_sock, "SO_EXCLUSIVEADDRUSE", -5), 1)
+            except Exception:
+                pass
+            super().server_bind()
+
+    srv = _ExclusiveHTTPServer((host, port), Handler)
     # 签名自动更新：始终创建管理器（界面/API 可查），仅正式启动时启动后台自动检查线程
     try:
         upd = updater.UpdateManager()

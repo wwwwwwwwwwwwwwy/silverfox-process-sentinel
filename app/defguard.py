@@ -697,12 +697,12 @@ def agent_main() -> int:
         pass
     kernel32 = ctypes.windll.kernel32
     kernel32.CreateMutexW.restype = ctypes.c_void_p
-    ctypes.set_last_error(0)
     handle = kernel32.CreateMutexW(None, False, AGENT_MUTEX)
+    _err = kernel32.GetLastError() if handle else 0
     if not handle:
-        ctypes.set_last_error(0)
         handle = kernel32.CreateMutexW(None, False, "Local\\SilverFoxSentinelDefGuard")
-    if not handle or ctypes.get_last_error() == 183:
+        _err = kernel32.GetLastError() if handle else 0
+    if not handle or _err == 183:
         return 0
     os.makedirs(DATA_DIR, exist_ok=True)
     try:

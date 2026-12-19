@@ -156,12 +156,12 @@ def main():
         import ctypes as _ct
         _k32 = _ct.windll.kernel32
         _k32.CreateMutexW.restype = _ct.c_void_p
-        _ct.set_last_error(0)
         _mh = _k32.CreateMutexW(None, False, r"Global\SilverFoxSentinelMain")
+        _err = _k32.GetLastError() if _mh else 0
         if not _mh:
-            _ct.set_last_error(0)
             _mh = _k32.CreateMutexW(None, False, r"Local\SilverFoxSentinelMain")
-        if _mh and _ct.get_last_error() == 183:
+            _err = _k32.GetLastError() if _mh else 0
+        if _mh and _err == 183:
             return
         globals()["_MAIN_MUTEX_HANDLE"] = _mh
     except Exception:

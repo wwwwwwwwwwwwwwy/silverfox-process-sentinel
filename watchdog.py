@@ -61,12 +61,13 @@ def acquire_single_instance() -> bool:
         k32.CreateMutexW.restype = ctypes.c_void_p
         ctypes.set_last_error(0)
         _mutex_handle = k32.CreateMutexW(None, False, _MUTEX_NAME)
+        _err = k32.GetLastError() if _mutex_handle else 0
         if not _mutex_handle:
-            ctypes.set_last_error(0)
             _mutex_handle = k32.CreateMutexW(None, False, _MUTEX_FALLBACK)
+            _err = k32.GetLastError() if _mutex_handle else 0
         if not _mutex_handle:
             return False
-        return ctypes.get_last_error() != 183
+        return _err != 183
     except Exception:
         # 非 Windows / 极端环境：退回 PID 文件锁
         return True
